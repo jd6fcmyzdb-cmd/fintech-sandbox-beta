@@ -2,6 +2,7 @@ from contextlib import closing
 from decimal import Decimal, InvalidOperation
 from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.cookies import SimpleCookie, CookieError
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -17,6 +18,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+from accounts import Accounts, SESSION_SECONDS
 
 ROOT = Path(__file__).resolve().parent
 STOCKS = {'005930': '삼성전자', '000660': 'SK하이닉스', 'TSLA': '테슬라'}
@@ -76,14 +78,14 @@ def get_quote(symbol, key):
 
 
 class App:
-    def __init__(self, path):
+    def __init__(self, path, allow_mail=True):
         self.path = path
         self.key = os.getenv('TWELVE_DATA_API_KEY', '')
         self.demo = not self.key
         self.lock = threading.Lock()
         self.smtp = {name: os.getenv('SMTP_' + name.upper(), '') for name in
                      ('host', 'port', 'user', 'password', 'from', 'to')}
-        self.mail_enabled = not self.demo and all(self.smtp[k] for k in ('host', 'user', 'password', 'from', 'to'))
+        self.mail_enabled = allow_mail and not self.demo and all(self.smtp[k] for k in ('host', 'user', 'password', 'from', 'to'))
         with closing(self.db()) as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS holdings (
@@ -258,6 +260,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', content_type)
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
+        if getattr(self, 'session_cookie', None):
+            self.send_header('Set-Cookie', self.session_cookie)
         self.send_header('Content-Length', len(body))
         self.end_headers()
         self.wfile.write(body)
@@ -269,13 +273,29 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_port
         return self.headers.get('Host') in (f'localhost:{port}', f'127.0.0.1:{port}')
 
+    def token(self):
+        try:
+            cookie = SimpleCookie(self.headers.get('Cookie', ''))
+        except CookieError:
+            return ''
+        return cookie['sandbox_session'].value if 'sandbox_session' in cookie else ''
+
+    def set_session(self, token, max_age):
+        self.session_cookie = f'sandbox_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}'
+
     def do_GET(self):
         if not self.valid_host():
             return self.reply({'error': '허용되지 않은 주소입니다.'}, 403)
         if self.path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
+        elif self.path == '/api/session':
+            user = self.server.accounts.session(self.token())
+            self.reply({'username': user['username'] if user else None})
         elif self.path == '/api/state':
-            self.reply(self.server.app.state())
+            user = self.server.accounts.session(self.token())
+            if not user:
+                return self.reply({'error': '로그인해 주세요.'}, 401)
+            self.reply(self.server.portfolio(user['id']).state())
         else:
             self.reply({'error': '페이지가 없습니다.'}, 404)
 
@@ -283,8 +303,15 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.valid_host() or self.headers.get('X-Sandbox-Request') != '1'
                 or self.headers.get('Origin') not in (None, 'http://' + self.headers.get('Host', ''))):
             return self.reply({'error': '허용되지 않은 요청입니다.'}, 403)
-        app = self.server.app
         try:
+            if self.path == '/api/logout':
+                self.server.accounts.logout(self.token())
+                self.set_session('', 0)
+                return self.reply({'ok': True})
+            auth_route = self.path in ('/api/login', '/api/signup')
+            user = None if auth_route else self.server.accounts.session(self.token())
+            if not auth_route and not user:
+                return self.reply({'error': '로그인해 주세요.'}, 401)
             length = int(self.headers.get('Content-Length', '0'))
             limit = 8_000_000 if self.path == '/api/ocr' else 64_000
             if not 0 < length <= limit:
@@ -293,6 +320,19 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/api/ocr':
                 return self.reply(read_image(content))
             data = json.loads(content)
+            if auth_route:
+                if not self.server.auth_slots.acquire(blocking=False):
+                    return self.reply({'error': '잠시 후 다시 시도해 주세요.'}, 429)
+                try:
+                    result = self.server.accounts.authenticate(data['username'], data['password'], self.path == '/api/signup')
+                finally:
+                    self.server.auth_slots.release()
+                if result is None:
+                    return self.reply({'error': '아이디 또는 비밀번호를 확인하세요.'}, 401)
+                username, token = result
+                self.set_session(token, SESSION_SECONDS)
+                return self.reply({'username': username})
+            app = self.server.portfolio(user['id'])
             if self.path == '/api/holdings':
                 app.save_holdings(data['rows'])
             elif self.path == '/api/rules':
@@ -321,23 +361,38 @@ class Handler(BaseHTTPRequestHandler):
             self.reply({'error': '처리를 완료하지 못했습니다. 다시 시도하세요.'}, 503)
 
 
+class SandboxServer(ThreadingHTTPServer):
+    def __init__(self, port, directory):
+        self.accounts = Accounts(directory)
+        self.auth_slots = threading.BoundedSemaphore(2)
+        self.portfolios = {}
+        self.portfolio_lock = threading.Lock()
+        super().__init__(('127.0.0.1', port), Handler)
+
+    def portfolio(self, user_id):
+        with self.portfolio_lock:
+            if user_id not in self.portfolios:
+                path = self.accounts.directory / f'portfolio-{user_id}.sqlite3'
+                self.portfolios[user_id] = App(path, allow_mail=False)
+            return self.portfolios[user_id]
+
+
 if __name__ == '__main__':
-    path = Path(os.getenv('SANDBOX_DB', str(ROOT/'portfolio.sqlite3')))
-    app = App(path)
-    server = ThreadingHTTPServer(('127.0.0.1', int(os.getenv('SANDBOX_PORT', '8771'))), Handler)
-    server.app = app
+    server = SandboxServer(int(os.getenv('SANDBOX_PORT', '8771')),
+                           os.getenv('SANDBOX_DATA_DIR', str(ROOT/'data')))
 
     def monitor():
         while True:
             try:
-                outcome = app.poll()
-                if outcome['failures']:
-                    print('시세 확인 실패:', ', '.join(outcome['failures']), flush=True)
+                for user_id in server.accounts.user_ids():
+                    outcome = server.portfolio(user_id).poll()
+                    if outcome['failures']:
+                        print('시세 확인 실패:', ', '.join(outcome['failures']), flush=True)
             except (ValueError, sqlite3.Error):
                 pass
             time.sleep(300)
 
-    if not app.demo:
+    if os.getenv('TWELVE_DATA_API_KEY'):
         threading.Thread(target=monitor, daemon=True).start()
-    print(f'Fintech Sandbox: http://127.0.0.1:{server.server_port}/ ({app.mode})', flush=True)
+    print(f'Fintech Sandbox: http://127.0.0.1:{server.server_port}/', flush=True)
     server.serve_forever()

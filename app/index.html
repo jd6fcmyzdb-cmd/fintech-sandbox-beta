@@ -38,6 +38,18 @@ small { color: #496557; }
 <header><p>Fintech Sandbox</p><h1>내 포트폴리오에 알림을 설정하세요</h1><p id="mode"></p></header>
 <main>
 <p id="status" role="status" aria-live="polite"></p>
+<section id="account">
+<h2>로그인 또는 회원가입</h2>
+<form id="account-form">
+<label>아이디 <input id="username" autocomplete="username" pattern="[A-Za-z0-9_]{3,24}" maxlength="24" required></label>
+<label>비밀번호 <input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label>
+<button value="login">로그인</button>
+<button value="signup" class="secondary">회원가입</button>
+</form>
+<p><small>아이디는 영문·숫자·밑줄 3~24자, 비밀번호는 8자 이상으로 입력하세요.</small></p>
+</section>
+<div id="workspace" hidden>
+<section class="actions"><span id="signed-in"></span><button id="logout" type="button" class="secondary">로그아웃</button></section>
 <section aria-labelledby="portfolio-title">
 <h2 id="portfolio-title">1. 보유 종목 등록</h2>
 <p>증권 앱 캡처를 선택하면 이 PC에서 글자를 읽습니다. 종목 코드와 평균 매수가를 확인한 뒤 저장하세요.</p>
@@ -75,6 +87,7 @@ small { color: #496557; }
 <p id="delivery"></p>
 <ul id="alerts"></ul>
 </section>
+</div>
 </main>
 <script>
 const byId = id => document.getElementById(id);
@@ -83,6 +96,27 @@ const deliveryLabels = {app: '앱 기록', pending: '이메일 대기', sending:
 let state;
 let latestAlert = null;
 let refreshSequence = 0;
+let currentUser = null;
+let accountGeneration = 0;
+
+function showAccount(username) {
+  if (username !== currentUser) accountGeneration++;
+  currentUser = username;
+  byId('account').hidden = Boolean(username);
+  byId('workspace').hidden = !username;
+  byId('signed-in').textContent = username ? username + '님' : '';
+  if (!username) {
+    refreshSequence++;
+    latestAlert = null;
+    state = null;
+    byId('mode').textContent = '';
+    for (const id of ['holdings', 'rules', 'alerts', 'drafts', 'symbol', 'test-symbol']) byId(id).replaceChildren();
+    for (const id of ['capture-form', 'holdings-form', 'rule-form', 'test-form']) byId(id).reset();
+    byId('raw-text').value = '';
+    byId('recognized').hidden = true;
+    byId('save-drafts').hidden = true;
+  }
+}
 
 function status(message, error = false) {
   const node = byId('status');
@@ -91,9 +125,12 @@ function status(message, error = false) {
 }
 
 async function api(path, data) {
+  const generation = accountGeneration;
   const options = data === undefined ? {} : {method: 'POST', headers: {'X-Sandbox-Request': '1'}, body: data instanceof File ? data : JSON.stringify(data)};
   const response = await fetch('/api/' + path, options);
   const result = await response.json();
+  if (generation !== accountGeneration) throw new Error('계정이 바뀌었습니다. 다시 시도하세요.');
+  if (response.status === 401 && !['login', 'signup'].includes(path)) showAccount(null);
   if (!response.ok) throw new Error(result.error);
   return result;
 }
@@ -269,8 +306,33 @@ byId('enable').onclick = event => run(event.currentTarget, async () => {
   if (!('Notification' in window)) return '이 브라우저에서는 앱 안에서 알림을 확인하세요.';
   return await Notification.requestPermission() === 'granted' ? '앱을 열어둔 동안 브라우저 알림을 표시합니다.' : '브라우저 알림 권한이 필요합니다.';
 });
-refresh().catch(error => status(error.message, true));
-setInterval(() => refresh().catch(error => status(error.message, true)), 12000);
+byId('account-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const buttons = [...event.currentTarget.querySelectorAll('button')];
+  const action = event.submitter?.value || 'login';
+  buttons.forEach(button => { button.disabled = true; });
+  api(action, {username: byId('username').value, password: byId('password').value})
+    .then(async ({username}) => {
+      byId('account-form').reset();
+      showAccount(username);
+      await refresh();
+      status(action === 'signup' ? '가입이 완료되었습니다.' : '로그인했습니다.');
+    })
+    .catch(error => status(error.message, true))
+    .finally(() => buttons.forEach(button => { button.disabled = false; }));
+});
+byId('logout').onclick = event => run(event.currentTarget, async () => {
+  await api('logout', {});
+  showAccount(null);
+  return '로그아웃했습니다.';
+});
+api('session').then(({username}) => {
+  showAccount(username);
+  if (username) return refresh();
+}).catch(error => status(error.message, true));
+setInterval(() => {
+  if (currentUser) refresh().catch(error => status(error.message, true));
+}, 12000);
 </script>
 </body>
 </html>

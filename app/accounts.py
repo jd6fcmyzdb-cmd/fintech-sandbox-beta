@@ -1,0 +1,77 @@
+"""Local accounts and expiring sessions for the classroom beta."""
+from contextlib import closing
+from hashlib import pbkdf2_hmac, sha256
+from hmac import compare_digest
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import time
+
+SESSION_SECONDS = 7 * 24 * 60 * 60
+
+
+def password_hash(password, salt):
+    return pbkdf2_hmac('sha256', password.encode('utf-8'), salt, 600_000)
+
+
+class Accounts:
+    def __init__(self, directory):
+        self.directory = Path(directory)
+        self.directory.mkdir(parents=True, exist_ok=True)
+        with closing(self.connect()) as db, db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL,
+                    salt BLOB NOT NULL, password_hash BLOB NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS sessions (
+                    digest BLOB PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+                    expires INTEGER NOT NULL
+                );
+            """)
+
+    def connect(self):
+        db = sqlite3.connect(self.directory / 'accounts.sqlite3')
+        db.row_factory = sqlite3.Row
+        db.execute('PRAGMA foreign_keys=ON')
+        return db
+
+    def authenticate(self, username, password, signup=False):
+        if not isinstance(username, str) or not isinstance(password, str):
+            raise ValueError('아이디와 비밀번호를 입력하세요.')
+        username = username.strip().lower()
+        if not re.fullmatch(r'[a-z0-9_]{3,24}', username) or not 8 <= len(password) <= 128:
+            raise ValueError('아이디는 영문·숫자·밑줄 3~24자, 비밀번호는 8~128자로 입력하세요.')
+        with closing(self.connect()) as db, db:
+            if signup:
+                salt = secrets.token_bytes(16)
+                try:
+                    user_id = db.execute('INSERT INTO users(username,salt,password_hash) VALUES(?,?,?)',
+                                         (username, salt, password_hash(password, salt))).lastrowid
+                except sqlite3.IntegrityError:
+                    raise ValueError('이미 사용 중인 아이디입니다.') from None
+            else:
+                row = db.execute('SELECT * FROM users WHERE username=?', (username,)).fetchone()
+                digest = password_hash(password, row['salt'] if row else bytes(16))
+                if not row or not compare_digest(digest, row['password_hash']):
+                    return None
+                user_id = row['id']
+            token = secrets.token_urlsafe(32)
+            db.execute('DELETE FROM sessions WHERE expires<=?', (int(time.time()),))
+            db.execute('INSERT INTO sessions VALUES(?,?,?)',
+                       (sha256(token.encode()).digest(), user_id, int(time.time()) + SESSION_SECONDS))
+        return username, token
+
+    def session(self, token):
+        with closing(self.connect()) as db:
+            return db.execute('SELECT users.id, users.username FROM sessions JOIN users ON users.id=sessions.user_id '
+                              'WHERE digest=? AND expires>?', (sha256(token.encode()).digest(), int(time.time()))).fetchone()
+
+    def logout(self, token):
+        with closing(self.connect()) as db, db:
+            db.execute('DELETE FROM sessions WHERE digest=?', (sha256(token.encode()).digest(),))
+
+    def user_ids(self):
+        with closing(self.connect()) as db:
+            return [row[0] for row in db.execute('SELECT id FROM users')]
