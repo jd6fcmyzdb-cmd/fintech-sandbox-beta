@@ -1,0 +1,343 @@
+from contextlib import closing
+from decimal import Decimal, InvalidOperation
+from email.message import EmailMessage
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+import json
+import math
+import os
+import re
+import smtplib
+import sqlite3
+import ssl
+import subprocess
+import tempfile
+import threading
+import time
+import unicodedata
+
+ROOT = Path(__file__).resolve().parent
+STOCKS = {'005930': '삼성전자', '000660': 'SK하이닉스', 'TSLA': '테슬라'}
+ALIASES = {'삼성전자': '005930', 'SK하이닉스': '000660', '테슬라': 'TSLA',
+           '애플': 'AAPL', '엔비디아': 'NVDA', '마이크로소프트': 'MSFT'}
+TYPES = {'above': '목표가 이상', 'below': '목표가 이하', 'stop': '손절', 'profit': '익절'}
+
+
+def candidates(text):
+    rows = {}
+    for line in text.splitlines():
+        line = unicodedata.normalize('NFKC', line)
+        compact = re.sub(r'\s+', '', line).upper()
+        matches = {symbol for name, symbol in ALIASES.items() if name.upper() in compact}
+        matches.update(re.findall(r'(?<![\d,.])\d{6}(?![\d,.])', line))
+        matches.update(re.findall(r'\(([A-Z]{1,5}(?:[.-][A-Z]{1,2})?)\)', line))
+        matches.update(token for token in re.findall(r'\b[A-Z]{1,5}\b', line)
+                       if token in {'TSLA', 'AAPL', 'NVDA', 'MSFT', 'AMZN', 'GOOG', 'GOOGL', 'META', 'AMD', 'QQQ', 'SPY'})
+        for symbol in sorted(matches):
+            row = rows.setdefault(symbol, dict(symbol=symbol, name=STOCKS.get(symbol, symbol), average='', quantity=''))
+            for field, pattern in [('average', r'(?:평균\s*매수\s*(?:가|단가)|평단가|매입단가)'),
+                                   ('quantity', r'(?:보유\s*수량|수량)')]:
+                match = re.search(pattern + r'\s*[:：]?\s*[₩$]?\s*(\d[\d,]*(?:\.\d+)?)', line)
+                if match and len(matches) == 1:
+                    row[field] = match.group(1).replace(',', '')
+    return list(rows.values())[:50]
+
+
+def number(value, label, optional=False):
+    if optional and value in ('', None):
+        return None
+    try:
+        result = Decimal(str(value))
+        if not result.is_finite() or not Decimal(0) < result <= Decimal('1000000000000'):
+            raise ValueError
+        return str(result)
+    except (InvalidOperation, ValueError):
+        raise ValueError(f'{label}에 올바른 양수를 입력하세요.') from None
+
+
+def get_quote(symbol, key):
+    korean = symbol.isdigit()
+    params = {'symbol': symbol, 'interval': '1day'}
+    if korean:
+        params['mic_code'] = 'XKRX'
+    request = Request('https://api.twelvedata.com/quote?' + urlencode(params),
+                      headers={'Authorization': f'apikey {key}'})
+    with urlopen(request, timeout=10) as response:
+        data = json.load(response)
+    currency = 'KRW' if korean else 'USD'
+    if data.get('status') == 'error' or data.get('currency') != currency or data.get('symbol') != symbol:
+        raise ValueError('시세 응답을 확인할 수 없습니다.')
+    timestamp = int(data['last_quote_at'])
+    if not 0 < timestamp <= time.time() + 60:
+        raise ValueError('시세 시각이 올바르지 않습니다.')
+    return dict(price=number(data['close'], '시세'), timestamp=timestamp, currency=currency)
+
+
+class App:
+    def __init__(self, path):
+        self.path = path
+        self.key = os.getenv('TWELVE_DATA_API_KEY', '')
+        self.demo = not self.key
+        self.lock = threading.Lock()
+        self.smtp = {name: os.getenv('SMTP_' + name.upper(), '') for name in
+                     ('host', 'port', 'user', 'password', 'from', 'to')}
+        self.mail_enabled = not self.demo and all(self.smtp[k] for k in ('host', 'user', 'password', 'from', 'to'))
+        with closing(self.db()) as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS holdings (
+                    symbol TEXT PRIMARY KEY, name TEXT NOT NULL, average TEXT, quantity TEXT
+                );
+                CREATE TABLE IF NOT EXISTS rules (
+                    id INTEGER PRIMARY KEY, symbol TEXT NOT NULL REFERENCES holdings ON DELETE CASCADE,
+                    kind TEXT NOT NULL, value TEXT NOT NULL, threshold TEXT NOT NULL,
+                    created REAL NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+                    mode TEXT NOT NULL, last_quote REAL NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS quotes (
+                    symbol TEXT NOT NULL, mode TEXT NOT NULL, price TEXT NOT NULL,
+                    timestamp REAL NOT NULL, PRIMARY KEY(symbol, mode)
+                );
+                CREATE TABLE IF NOT EXISTS alerts (
+                    id INTEGER PRIMARY KEY, rule_id INTEGER NOT NULL UNIQUE,
+                    symbol TEXT NOT NULL, kind TEXT NOT NULL, threshold TEXT NOT NULL,
+                    price TEXT NOT NULL, timestamp REAL NOT NULL, created REAL NOT NULL,
+                    mode TEXT NOT NULL, delivery TEXT NOT NULL
+                );
+            """)
+
+    @property
+    def mode(self):
+        return 'test' if self.demo else 'market'
+
+    def db(self):
+        db = sqlite3.connect(self.path)
+        db.row_factory = sqlite3.Row
+        db.execute('PRAGMA foreign_keys=ON')
+        return db
+
+    def save_holdings(self, rows):
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 50:
+            raise ValueError('종목을 1~50개 확인해 주세요.')
+        validated = []
+        symbols = set()
+        for row in rows:
+            symbol = row['symbol'].strip().upper()
+            name = row.get('name', '').strip() or STOCKS.get(symbol, symbol)
+            if not re.fullmatch(r'(?:\d{6}|[A-Z]{1,5}(?:[.-][A-Z]{1,2})?)', symbol) or len(name) > 80:
+                raise ValueError('국내 6자리 종목 코드 또는 미국 종목 티커를 입력하세요.')
+            if symbol in symbols:
+                raise ValueError('같은 종목이 중복되었습니다.')
+            symbols.add(symbol)
+            validated.append((symbol, name, number(row.get('average'), '평균 매수가', True),
+                              number(row.get('quantity'), '수량', True)))
+        with closing(self.db()) as db, db:
+            db.executemany('INSERT INTO holdings VALUES(?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET '
+                           'name=excluded.name, average=excluded.average, quantity=excluded.quantity', validated)
+
+    def save_rule(self, data):
+        symbol, kind = data['symbol'], data['kind']
+        if kind not in TYPES:
+            raise ValueError('조건을 선택하세요.')
+        value = Decimal(number(data['value'], '조건 값'))
+        with closing(self.db()) as db, db:
+            holding = db.execute('SELECT * FROM holdings WHERE symbol=?', (symbol,)).fetchone()
+            if not holding:
+                raise ValueError('보유 종목을 먼저 등록하세요.')
+            threshold = value
+            if kind in ('stop', 'profit'):
+                if not holding['average'] or (kind == 'stop' and value >= 100):
+                    raise ValueError('평균 매수가와 유효한 변동률이 필요합니다. 손절률은 100% 미만입니다.')
+                sign = -1 if kind == 'stop' else 1
+                threshold = Decimal(holding['average']) * (1 + sign * value / 100)
+            if db.execute('SELECT count(*) FROM rules WHERE enabled=1').fetchone()[0] >= 100:
+                raise ValueError('활성 룰은 최대 100개입니다.')
+            db.execute('INSERT INTO rules(symbol,kind,value,threshold,created,mode) VALUES(?,?,?,?,?,?)',
+                       (symbol, kind, str(value), str(threshold), time.time(), self.mode))
+
+    def evaluate(self, symbol, quote):
+        observed = quote['timestamp']
+        with closing(self.db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            prior = db.execute('SELECT timestamp FROM quotes WHERE symbol=? AND mode=?',
+                               (symbol, self.mode)).fetchone()
+            if prior and prior['timestamp'] >= observed:
+                return
+            db.execute('INSERT OR REPLACE INTO quotes VALUES(?,?,?,?)',
+                       (symbol, self.mode, quote['price'], observed))
+            rules = db.execute('SELECT * FROM rules WHERE symbol=? AND mode=? AND enabled=1 AND created<=? AND last_quote<?',
+                               (symbol, self.mode, observed, observed)).fetchall()
+            for rule in rules:
+                price, threshold = map(Decimal, (quote['price'], rule['threshold']))
+                reached = price >= threshold if rule['kind'] in ('above', 'profit') else price <= threshold
+                db.execute('UPDATE rules SET last_quote=?, enabled=? WHERE id=?', (observed, int(not reached), rule['id']))
+                if reached:
+                    db.execute('INSERT INTO alerts(rule_id,symbol,kind,threshold,price,timestamp,created,mode,delivery) '
+                               'VALUES(?,?,?,?,?,?,?,?,?)', (rule['id'], symbol, rule['kind'], rule['threshold'],
+                               str(price), observed, time.time(), self.mode, 'pending' if self.mail_enabled else 'app'))
+
+    def deliver(self):
+        if not self.mail_enabled:
+            return
+        with closing(self.db()) as db:
+            while True:
+                with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    alert = db.execute("SELECT * FROM alerts WHERE mode='market' AND delivery='pending' ORDER BY id LIMIT 1").fetchone()
+                    if not alert:
+                        break
+                    db.execute("UPDATE alerts SET delivery='sending' WHERE id=?", (alert['id'],))
+                try:
+                    message = EmailMessage()
+                    message['From'], message['To'] = self.smtp['from'], self.smtp['to']
+                    message['Subject'] = f"Fintech Sandbox | {alert['symbol']} {TYPES[alert['kind']]} 조건 충족"
+                    message.set_content(f"관측 가격 {alert['price']} / 기준 {alert['threshold']}\n"
+                                        "사용자가 등록한 조건에 도달했습니다. 앱에서 기록을 확인하세요.")
+                    with smtplib.SMTP_SSL(self.smtp['host'], int(self.smtp['port'] or 465),
+                                          timeout=15, context=ssl.create_default_context()) as smtp:
+                        smtp.login(self.smtp['user'], self.smtp['password'])
+                        smtp.send_message(message)
+                    status = 'sent'
+                except (OSError, ValueError, smtplib.SMTPException):
+                    status = 'failed'
+                with db:
+                    db.execute('UPDATE alerts SET delivery=? WHERE id=?', (status, alert['id']))
+
+    def poll(self):
+        if self.demo:
+            raise ValueError('시세 키가 연결되면 시세를 조회할 수 있습니다.')
+        if not self.lock.acquire(blocking=False):
+            raise ValueError('시세를 확인 중입니다.')
+        try:
+            with closing(self.db()) as db:
+                symbols = [r[0] for r in db.execute("SELECT DISTINCT symbol FROM rules WHERE enabled=1 AND mode='market'")]
+            failures = []
+            for symbol in symbols:
+                try:
+                    self.evaluate(symbol, get_quote(symbol, self.key))
+                except (OSError, ValueError, KeyError, TypeError):
+                    failures.append(symbol)
+            self.deliver()
+            return {'checked': len(symbols) - len(failures), 'failures': failures}
+        finally:
+            self.lock.release()
+
+    def state(self):
+        with closing(self.db()) as db:
+            result = {}
+            for table in ('holdings', 'rules', 'alerts', 'quotes'):
+                query = 'SELECT * FROM ' + table
+                if table == 'alerts':
+                    query += ' ORDER BY id DESC LIMIT 100'
+                result[table] = [dict(row) for row in db.execute(query)]
+        return dict(result, mode=self.mode, mail=self.mail_enabled)
+
+
+def read_image(content):
+    if content.startswith(b'\x89PNG\r\n\x1a\n'):
+        suffix = '.png'
+    elif content.startswith(b'\xff\xd8\xff'):
+        suffix = '.jpg'
+    else:
+        raise ValueError('PNG 또는 JPG 캡처를 선택하세요.')
+    with tempfile.TemporaryDirectory() as directory:
+        file = Path(directory) / ('capture' + suffix)
+        file.write_bytes(content)
+        result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-File',
+                                 str(ROOT/'ocr.ps1'), '-Path', str(file)], capture_output=True, timeout=40)
+    if result.returncode:
+        raise ValueError('캡처를 읽을 수 없습니다. 선명한 PNG 또는 JPG로 다시 시도하세요.')
+    text = result.stdout.decode('utf-8').strip()
+    return {'text': text, 'rows': candidates(text)}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send_data(self, status, body, content_type):
+        self.send_response(status)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Content-Length', len(body))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def reply(self, data, status=200):
+        self.send_data(status, json.dumps(data, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
+
+    def valid_host(self):
+        port = self.server.server_port
+        return self.headers.get('Host') in (f'localhost:{port}', f'127.0.0.1:{port}')
+
+    def do_GET(self):
+        if not self.valid_host():
+            return self.reply({'error': '허용되지 않은 주소입니다.'}, 403)
+        if self.path == '/':
+            self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
+        elif self.path == '/api/state':
+            self.reply(self.server.app.state())
+        else:
+            self.reply({'error': '페이지가 없습니다.'}, 404)
+
+    def do_POST(self):
+        if (not self.valid_host() or self.headers.get('X-Sandbox-Request') != '1'
+                or self.headers.get('Origin') not in (None, 'http://' + self.headers.get('Host', ''))):
+            return self.reply({'error': '허용되지 않은 요청입니다.'}, 403)
+        app = self.server.app
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            limit = 8_000_000 if self.path == '/api/ocr' else 64_000
+            if not 0 < length <= limit:
+                raise ValueError('파일 또는 요청 크기를 확인하세요. 캡처는 최대 8MB입니다.')
+            content = self.rfile.read(length)
+            if self.path == '/api/ocr':
+                return self.reply(read_image(content))
+            data = json.loads(content)
+            if self.path == '/api/holdings':
+                app.save_holdings(data['rows'])
+            elif self.path == '/api/rules':
+                app.save_rule(data)
+            elif self.path == '/api/cancel':
+                with closing(app.db()) as db, db:
+                    db.execute('UPDATE rules SET enabled=0 WHERE id=?', (int(data['id']),))
+            elif self.path == '/api/test-quote':
+                if not app.demo:
+                    raise ValueError('테스트 시세는 테스트 모드에서만 사용할 수 있습니다.')
+                symbol = data['symbol']
+                with closing(app.db()) as db:
+                    if not db.execute('SELECT 1 FROM holdings WHERE symbol=?', (symbol,)).fetchone():
+                        raise ValueError('등록 종목을 선택하세요.')
+                app.evaluate(symbol, dict(price=number(data['price'], '테스트 가격'), timestamp=time.time()))
+            elif self.path == '/api/check':
+                return self.reply(app.poll())
+            else:
+                return self.reply({'error': '페이지가 없습니다.'}, 404)
+            self.reply({'ok': True})
+        except ValueError as error:
+            self.reply({'error': str(error)}, 400)
+        except (KeyError, TypeError, AttributeError, OverflowError):
+            self.reply({'error': '입력값을 확인하세요.'}, 400)
+        except (OSError, subprocess.TimeoutExpired, sqlite3.Error):
+            self.reply({'error': '처리를 완료하지 못했습니다. 다시 시도하세요.'}, 503)
+
+
+if __name__ == '__main__':
+    path = Path(os.getenv('SANDBOX_DB', str(ROOT/'portfolio.sqlite3')))
+    app = App(path)
+    server = ThreadingHTTPServer(('127.0.0.1', int(os.getenv('SANDBOX_PORT', '8771'))), Handler)
+    server.app = app
+
+    def monitor():
+        while True:
+            try:
+                outcome = app.poll()
+                if outcome['failures']:
+                    print('시세 확인 실패:', ', '.join(outcome['failures']), flush=True)
+            except (ValueError, sqlite3.Error):
+                pass
+            time.sleep(300)
+
+    if not app.demo:
+        threading.Thread(target=monitor, daemon=True).start()
+    print(f'Fintech Sandbox: http://127.0.0.1:{server.server_port}/ ({app.mode})', flush=True)
+    server.serve_forever()

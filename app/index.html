@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fintech Sandbox | 투자 알림</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #f4f6f1; color: #183227; font: 16px/1.55 "Malgun Gothic", sans-serif; }
+header { background: #15372a; color: white; padding: 28px max(20px, calc((100vw - 1100px) / 2)); }
+header p { margin: 0; color: #bed8c6; }
+h1 { margin: 8px 0; font-size: clamp(28px, 5vw, 44px); }
+main { width: min(1100px, calc(100% - 32px)); margin: 24px auto; }
+section { background: white; padding: 24px; border: 1px solid #d6e1d7; border-radius: 14px; margin-bottom: 16px; }
+h2 { margin: 0 0 10px; font-size: 23px; }
+p { margin: 8px 0 14px; }
+form, .actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+label { display: grid; gap: 4px; font-size: 14px; }
+button, input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid #9bac9f; border-radius: 7px; }
+input, select, textarea { background: white; color: inherit; min-width: 0; }
+button { background: #246449; color: white; border-color: #246449; cursor: pointer; }
+button.secondary { background: white; color: #246449; }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #839f54; outline-offset: 2px; }
+ul { padding: 0; list-style: none; margin: 12px 0 0; }
+li { padding: 10px 0; border-top: 1px solid #e1e7e0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.draft { display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr auto; gap: 8px; margin: 12px 0; }
+.draft input { width: 100%; }
+textarea { width: 100%; min-height: 100px; }
+#status { min-height: 24px; color: #275b42; }
+#status.error { color: #9c2929; }
+small { color: #496557; }
+[hidden] { display: none !important; }
+@media (max-width: 600px) { section { padding: 16px; } .draft { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header><p>Fintech Sandbox</p><h1>내 포트폴리오에 알림을 설정하세요</h1><p id="mode"></p></header>
+<main>
+<p id="status" role="status" aria-live="polite"></p>
+<section aria-labelledby="portfolio-title">
+<h2 id="portfolio-title">1. 보유 종목 등록</h2>
+<p>증권 앱 캡처를 선택하면 이 PC에서 글자를 읽습니다. 종목 코드와 평균 매수가를 확인한 뒤 저장하세요.</p>
+<form id="capture-form">
+<label>포트폴리오 캡처 <input id="capture" type="file" accept="image/png,image/jpeg" required></label>
+<button>캡처 읽기</button>
+</form>
+<details id="recognized" hidden><summary>인식한 텍스트 확인</summary><textarea id="raw-text" readonly aria-label="인식한 텍스트"></textarea></details>
+<form id="holdings-form">
+<div id="drafts" style="width:100%"></div>
+<button id="add-draft" type="button" class="secondary">종목 직접 입력</button>
+<button id="save-drafts" hidden>확인한 종목 저장</button>
+</form>
+<ul id="holdings"></ul>
+</section>
+<section aria-labelledby="rules-title">
+<h2 id="rules-title">2. 알림 룰 설정</h2>
+<form id="rule-form">
+<label>종목 <select id="symbol" required></select></label>
+<label>조건 <select id="kind"><option value="above">목표가 이상</option><option value="below">목표가 이하</option><option value="stop">평균 매수가 대비 손절률</option><option value="profit">평균 매수가 대비 익절률</option></select></label>
+<label id="value-label">조건 값 <input id="value" type="number" step="any" min="0.00000001" required></label>
+<button id="save-rule">룰 등록</button>
+</form>
+<p><small>룰은 등록 후 들어온 시세를 확인합니다. 조건이 충족되면 한 번 알리고 종료합니다. 손절·익절 기준가는 룰을 등록할 때의 평균 매수가로 계산합니다.</small></p>
+<ul id="rules"></ul>
+</section>
+<section aria-labelledby="alerts-title">
+<h2 id="alerts-title">3. 알림 기록</h2>
+<form id="test-form" hidden>
+<label>테스트 종목 <select id="test-symbol" required></select></label>
+<label>테스트 가격 <input id="test-price" type="number" step="any" min="0.00000001" required></label>
+<button id="test-submit">조건 확인</button>
+</form>
+<div class="actions"><button id="check" type="button" hidden>시세 지금 확인</button><button id="enable" type="button" class="secondary">브라우저 알림 켜기</button></div>
+<p id="delivery"></p>
+<ul id="alerts"></ul>
+</section>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const types = {above: '목표가 이상', below: '목표가 이하', stop: '손절', profit: '익절'};
+const deliveryLabels = {app: '앱 기록', pending: '이메일 대기', sending: '이메일 전송 중', sent: '이메일 발송', failed: '이메일 발송 실패'};
+let state;
+let latestAlert = null;
+let refreshSequence = 0;
+
+function status(message, error = false) {
+  const node = byId('status');
+  node.textContent = message;
+  node.classList.toggle('error', error);
+}
+
+async function api(path, data) {
+  const options = data === undefined ? {} : {method: 'POST', headers: {'X-Sandbox-Request': '1'}, body: data instanceof File ? data : JSON.stringify(data)};
+  const response = await fetch('/api/' + path, options);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+
+function createRow(values = {}) {
+  const row = document.createElement('div');
+  row.className = 'draft';
+  for (const [field, title] of [['symbol', '종목 코드'], ['name', '종목 이름'], ['average', '평균 매수가'], ['quantity', '수량']]) {
+    const label = document.createElement('label');
+    label.textContent = title;
+    const input = document.createElement('input');
+    input.name = field;
+    input.value = values[field] ?? '';
+    if (field === 'symbol') input.required = true;
+    if (field === 'average' || field === 'quantity') {
+      input.type = 'number';
+      input.step = 'any';
+      input.min = '0.00000001';
+    }
+    label.append(input);
+    row.append(label);
+  }
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'secondary';
+  remove.textContent = '제거';
+  remove.onclick = () => {
+    row.remove();
+    byId('save-drafts').hidden = !byId('drafts').children.length;
+  };
+  row.append(remove);
+  byId('drafts').append(row);
+  byId('save-drafts').hidden = false;
+}
+
+function list(id, rows, empty, render) {
+  const node = byId(id);
+  node.replaceChildren();
+  if (!rows.length) {
+    const item = document.createElement('li');
+    item.textContent = empty;
+    node.append(item);
+  }
+  rows.forEach(row => {
+    const item = document.createElement('li');
+    render(item, row);
+    node.append(item);
+  });
+}
+
+function money(value, symbol) {
+  if (!value) return '미입력';
+  return new Intl.NumberFormat('ko-KR', {style: 'currency', currency: /^\d/.test(symbol) ? 'KRW' : 'USD', maximumFractionDigits: 4}).format(Number(value));
+}
+
+function options(select, rows) {
+  const selected = select.value;
+  select.replaceChildren(...rows.map(row => new Option(row.name + ' · ' + row.symbol, row.symbol)));
+  if (rows.some(row => row.symbol === selected)) select.value = selected;
+}
+
+function render() {
+  const demo = state.mode === 'test';
+  byId('mode').textContent = demo ? '테스트 모드 · 직접 입력한 가격으로 알림을 체험합니다.' : '시장 데이터 모드 · 5분마다 서버에서 시세를 확인합니다.';
+  byId('delivery').textContent = state.mail ? '이메일 전송 설정 연결됨' : '알림은 앱에 기록됩니다. SMTP 설정을 연결하면 시장 데이터 알림을 이메일로 받을 수 있습니다.';
+  byId('test-form').hidden = !demo;
+  byId('check').hidden = demo;
+  for (const id of ['symbol', 'test-symbol']) options(byId(id), state.holdings);
+  byId('save-rule').disabled = !state.holdings.length;
+  byId('test-submit').disabled = !state.holdings.length;
+  list('holdings', state.holdings, '아직 등록한 종목이 없습니다.', (item, row) => {
+    item.textContent = row.name + ' · ' + row.symbol + ' | 평균 매수가 ' + money(row.average, row.symbol) + ' | 수량 ' + (row.quantity || '미입력');
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'secondary';
+    edit.textContent = '수정';
+    edit.onclick = () => createRow(row);
+    item.append(edit);
+  });
+  list('rules', state.rules, '아직 설정한 룰이 없습니다.', (item, row) => {
+    const alert = state.alerts.find(entry => entry.rule_id === row.id);
+    const phase = alert ? '충족' : row.enabled ? '감시 중' : '종료';
+    const mode = row.mode === 'test' ? '테스트' : '시장';
+    item.textContent = row.symbol + ' · ' + types[row.kind] + ' ' + money(row.threshold, row.symbol) + ' · ' + mode + ' · ' + phase;
+    if (row.enabled) {
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'secondary';
+      cancel.textContent = '중지';
+      cancel.onclick = () => run(cancel, async () => { await api('cancel', {id: row.id}); await refresh(); return '룰을 중지했습니다.'; });
+      item.append(cancel);
+    }
+  });
+  list('alerts', state.alerts, '조건이 충족되면 이곳에 표시됩니다.', (item, row) => {
+    const label = row.mode === 'test' ? '[테스트] ' : '';
+    item.textContent = label + row.symbol + ' · ' + types[row.kind] + ' 충족 · 관측 ' + money(row.price, row.symbol)
+      + ' · ' + new Date(row.timestamp * 1000).toLocaleString('ko-KR') + ' · ' + deliveryLabels[row.delivery];
+  });
+}
+
+async function refresh() {
+  const sequence = ++refreshSequence;
+  const result = await api('state');
+  if (sequence !== refreshSequence) return;
+  state = result;
+  render();
+  const newest = state.alerts[0]?.id ?? 0;
+  if (latestAlert !== null && 'Notification' in window && Notification.permission === 'granted') {
+    for (const row of state.alerts.filter(item => item.id > latestAlert).reverse()) {
+      try {
+        new Notification((row.mode === 'test' ? '[테스트] ' : '') + row.symbol + ' 조건 충족', {body: types[row.kind] + ' · ' + money(row.price, row.symbol)});
+      } catch {
+        status('알림 기록이 추가되었습니다. 이 브라우저에서는 알림 표시를 지원하지 않습니다.');
+      }
+    }
+  }
+  latestAlert = newest;
+}
+
+async function run(button, action) {
+  button.disabled = true;
+  try { status(await action()); }
+  catch (error) { status(error.message, true); }
+  finally { if (button.isConnected) button.disabled = false; }
+}
+
+function form(id, action) {
+  byId(id).addEventListener('submit', event => {
+    event.preventDefault();
+    run(event.submitter, action);
+  });
+}
+
+form('capture-form', async () => {
+  const file = byId('capture').files[0];
+  if (!file || file.size > 8000000) throw new Error('8MB 이하의 PNG 또는 JPG를 선택하세요.');
+  status('캡처를 읽고 있습니다.');
+  const result = await api('ocr', file);
+  byId('raw-text').value = result.text;
+  byId('recognized').hidden = !result.text;
+  result.rows.forEach(createRow);
+  if (!result.rows.length) createRow();
+  return result.rows.length ? '인식한 종목과 숫자를 확인한 뒤 저장하세요.' : '종목 코드를 확인해 직접 입력하세요.';
+});
+byId('add-draft').onclick = () => createRow();
+form('holdings-form', async () => {
+  const rows = [...byId('drafts').children].map(row => Object.fromEntries([...row.querySelectorAll('input')].map(input => [input.name, input.value])));
+  await api('holdings', {rows});
+  byId('drafts').replaceChildren();
+  byId('save-drafts').hidden = true;
+  byId('raw-text').value = '';
+  byId('recognized').hidden = true;
+  byId('capture').value = '';
+  await refresh();
+  return rows.length + '개 종목을 저장했습니다.';
+});
+form('rule-form', async () => {
+  await api('rules', {symbol: byId('symbol').value, kind: byId('kind').value, value: byId('value').value});
+  await refresh();
+  return '알림 룰을 등록했습니다.';
+});
+form('test-form', async () => {
+  await api('test-quote', {symbol: byId('test-symbol').value, price: byId('test-price').value});
+  await refresh();
+  return '테스트 가격으로 조건을 확인했습니다.';
+});
+byId('check').onclick = event => run(event.currentTarget, async () => {
+  const result = await api('check', {});
+  await refresh();
+  return result.checked + '개 종목 확인' + (result.failures.length ? ' · 조회 실패: ' + result.failures.join(', ') : '');
+});
+byId('enable').onclick = event => run(event.currentTarget, async () => {
+  if (!('Notification' in window)) return '이 브라우저에서는 앱 안에서 알림을 확인하세요.';
+  return await Notification.requestPermission() === 'granted' ? '앱을 열어둔 동안 브라우저 알림을 표시합니다.' : '브라우저 알림 권한이 필요합니다.';
+});
+refresh().catch(error => status(error.message, true));
+setInterval(() => refresh().catch(error => status(error.message, true)), 12000);
+</script>
+</body>
+</html>
