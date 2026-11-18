@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: fintech-sandbox-beta
+    runtime: python
+    plan: free
+    buildCommand: python -m compileall -q app
+    startCommand: python app/server.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: KIS_APP_KEY
+        sync: false
+      - key: KIS_APP_SECRET
+        sync: false
+      - key: KIS_MODE
+        value: real
+      - key: SANDBOX_INVITE_CODE
+        generateValue: true

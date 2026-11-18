@@ -30,6 +30,9 @@ textarea { width: 100%; min-height: 100px; }
 #status { min-height: 24px; color: #275b42; }
 #status.error { color: #9c2929; }
 small { color: #496557; }
+#rule-preview { background: #f1f6f2; border: 1px solid #c9dacd; border-radius: 10px; padding: 14px; }
+#rule-chart { display: block; width: 100%; height: 230px; }
+#preview-alert { background: white; border-left: 4px solid #246449; padding: 10px 12px; }
 [hidden] { display: none !important; }
 @media (max-width: 600px) { section { padding: 16px; } .draft { grid-template-columns: 1fr 1fr; } }
 </style>
@@ -43,6 +46,7 @@ small { color: #496557; }
 <form id="account-form">
 <label>아이디 <input id="username" autocomplete="username" pattern="[A-Za-z0-9_]{3,24}" maxlength="24" required></label>
 <label>비밀번호 <input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label>
+<label id="invite-field" hidden>초대 코드 (회원가입 시) <input id="invite" type="password" maxlength="128" autocomplete="off"></label>
 <button value="login">로그인</button>
 <button value="signup" class="secondary">회원가입</button>
 </form>
@@ -72,7 +76,17 @@ small { color: #496557; }
 <label>조건 <select id="kind"><option value="above">목표가 이상</option><option value="below">목표가 이하</option><option value="stop">평균 매수가 대비 손절률</option><option value="profit">평균 매수가 대비 익절률</option></select></label>
 <label id="value-label">조건 값 <input id="value" type="number" step="any" min="0.00000001" required></label>
 <button id="save-rule">룰 등록</button>
+<button id="preview-rule" type="button" class="secondary">과거 차트로 미리 보기</button>
+<label>미리 보기 시세 <select id="preview-source"><option value="market">KIS 실제 과거 시세</option><option value="sample">시연용 예제 시세</option></select></label>
 </form>
+<div id="rule-preview" hidden>
+<p id="preview-status" role="status"></p>
+<div id="preview-result" hidden>
+<canvas id="rule-chart" role="img" aria-label="일별 종가, 알림 기준가 및 첫 조건 충족 위치"></canvas>
+<p id="preview-alert"></p>
+<small>기간 시작부터 매 거래일 종가를 비교해 첫 충족만 표시합니다. 장중에는 다른 시점에 조건이 충족될 수 있습니다. 이 화면의 결과는 시뮬레이션입니다.</small>
+</div>
+</div>
 <p><small>룰은 등록 후 들어온 시세를 확인합니다. 조건이 충족되면 한 번 알리고 종료합니다. 손절·익절 기준가는 룰을 등록할 때의 평균 매수가로 계산합니다.</small></p>
 <ul id="rules"></ul>
 </section>
@@ -98,6 +112,12 @@ let latestAlert = null;
 let refreshSequence = 0;
 let currentUser = null;
 let accountGeneration = 0;
+const hosted = location.protocol === 'https:';
+byId('invite-field').hidden = !hosted;
+byId('capture-form').hidden = hosted;
+if (hosted) byId('capture-form').previousElementSibling.textContent = '종목 코드와 평균 매수가를 직접 입력해 주세요.';
+let previewSequence = 0;
+let previewResult;
 
 function showAccount(username) {
   if (username !== currentUser) accountGeneration++;
@@ -115,6 +135,7 @@ function showAccount(username) {
     byId('raw-text').value = '';
     byId('recognized').hidden = true;
     byId('save-drafts').hidden = true;
+    clearPreview();
   }
 }
 
@@ -186,6 +207,103 @@ function money(value, symbol) {
   return new Intl.NumberFormat('ko-KR', {style: 'currency', currency: /^\d/.test(symbol) ? 'KRW' : 'USD', maximumFractionDigits: 4}).format(Number(value));
 }
 
+function ruleInput() {
+  return {symbol: byId('symbol').value, kind: byId('kind').value, value: byId('value').value};
+}
+
+function clearPreview() {
+  previewSequence++;
+  previewResult = null;
+  byId('rule-preview').hidden = true;
+  byId('preview-result').hidden = true;
+  byId('preview-rule').disabled = !state?.holdings.length;
+}
+
+function drawPreview() {
+  if (!previewResult) return;
+  const {points, threshold, first_alert: hit, symbol} = previewResult;
+  const chart = byId('rule-chart');
+  const width = chart.clientWidth;
+  const height = chart.clientHeight;
+  const scale = window.devicePixelRatio || 1;
+  chart.width = width * scale;
+  chart.height = height * scale;
+  const ctx = chart.getContext('2d');
+  ctx.scale(scale, scale);
+  ctx.font = '12px sans-serif';
+  const prices = points.map(point => Number(point.price));
+  const low = Math.min(...prices);
+  const high = Math.max(...prices);
+  const spread = Math.max(high - low, high * 0.01);
+  const bottom = low - spread * 0.12;
+  const top = high + spread * 0.12;
+  const left = 12, right = width - 12, upper = 24, lower = height - 32;
+  const x = i => points.length === 1 ? (left + right) / 2 : left + i * (right - left) / (points.length - 1);
+  const y = price => lower - (price - bottom) * (lower - upper) / (top - bottom);
+  const level = Number(threshold);
+  const lineY = Math.max(upper, Math.min(lower, y(level)));
+  ctx.fillStyle = '#653c18';
+  const edge = level > top ? ' ↑' : level < bottom ? ' ↓' : '';
+  ctx.fillText('기준 ' + money(threshold, symbol) + edge, left, lineY - 5);
+  ctx.strokeStyle = '#925316';
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.moveTo(left, lineY);
+  ctx.lineTo(right, lineY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = '#246449';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  prices.forEach((price, i) => i ? ctx.lineTo(x(i), y(price)) : ctx.moveTo(x(i), y(price)));
+  ctx.stroke();
+  if (hit !== null || points.length === 1) {
+    const i = hit ?? 0;
+    ctx.fillStyle = hit === null ? '#246449' : '#9c4317';
+    ctx.beginPath();
+    ctx.arc(x(i), y(prices[i]), 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#183227';
+  ctx.fillText(points[0].date, left, height - 8);
+  if (points.length > 1) {
+    ctx.textAlign = 'right';
+    ctx.fillText(points.at(-1).date, right, height - 8);
+  }
+}
+
+byId('rule-form').addEventListener('input', clearPreview);
+window.addEventListener('resize', drawPreview);
+byId('preview-rule').onclick = async () => {
+  if (!byId('rule-form').reportValidity()) return;
+  const sequence = ++previewSequence;
+  const button = byId('preview-rule');
+  button.disabled = true;
+  previewResult = null;
+  byId('rule-preview').hidden = false;
+  byId('preview-result').hidden = true;
+  byId('preview-status').textContent = '과거 시세를 확인하고 있습니다.';
+  try {
+    const result = await api('rule-preview', {...ruleInput(), source: byId('preview-source').value});
+    if (sequence !== previewSequence) return;
+    previewResult = result;
+    const point = result.points[result.first_alert];
+    const source = result.source === 'market' ? 'KIS 실제 일봉' : '시연용 예제 시세';
+    byId('preview-status').textContent = result.name + ' · ' + source + ' · 최근 90일';
+    const target = '기준 ' + money(result.threshold, result.symbol);
+    byId('preview-alert').textContent = point
+      ? point.date + ' 알림 예시 · ' + result.name + ' ' + types[result.kind]
+        + ' 조건 충족 · 종가 ' + money(point.price, result.symbol) + ' · ' + target
+      : '이 기간에 조건을 충족한 거래일이 없습니다. · ' + target;
+    byId('preview-result').hidden = false;
+    drawPreview();
+  } catch (error) {
+    if (sequence === previewSequence) byId('preview-status').textContent = error.message;
+  } finally {
+    if (sequence === previewSequence) button.disabled = !state?.holdings.length;
+  }
+};
+
 function options(select, rows) {
   const selected = select.value;
   select.replaceChildren(...rows.map(row => new Option(row.name + ' · ' + row.symbol, row.symbol)));
@@ -200,6 +318,12 @@ function render() {
   byId('check').hidden = demo;
   for (const id of ['symbol', 'test-symbol']) options(byId(id), state.holdings);
   byId('save-rule').disabled = !state.holdings.length;
+  if (!state.holdings.length) clearPreview();
+  else if (byId('rule-preview').hidden) byId('preview-rule').disabled = false;
+  if (demo && !byId('preview-source').options[0].disabled) {
+    byId('preview-source').value = 'sample';
+    byId('preview-source').options[0].disabled = true;
+  }
   byId('test-submit').disabled = !state.holdings.length;
   list('holdings', state.holdings, '아직 등록한 종목이 없습니다.', (item, row) => {
     item.textContent = row.name + ' · ' + row.symbol + ' | 평균 매수가 ' + money(row.average, row.symbol) + ' | 수량 ' + (row.quantity || '미입력');
@@ -288,7 +412,7 @@ form('holdings-form', async () => {
   return rows.length + '개 종목을 저장했습니다.';
 });
 form('rule-form', async () => {
-  await api('rules', {symbol: byId('symbol').value, kind: byId('kind').value, value: byId('value').value});
+  await api('rules', ruleInput());
   await refresh();
   return '알림 룰을 등록했습니다.';
 });
@@ -311,7 +435,8 @@ byId('account-form').addEventListener('submit', event => {
   const buttons = [...event.currentTarget.querySelectorAll('button')];
   const action = event.submitter?.value || 'login';
   buttons.forEach(button => { button.disabled = true; });
-  api(action, {username: byId('username').value, password: byId('password').value})
+  api(action, {username: byId('username').value, password: byId('password').value,
+    invite: action === 'signup' ? byId('invite').value : undefined})
     .then(async ({username}) => {
       byId('account-form').reset();
       showAccount(username);

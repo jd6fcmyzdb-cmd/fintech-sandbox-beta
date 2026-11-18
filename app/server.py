@@ -3,9 +3,8 @@ from decimal import Decimal, InvalidOperation
 from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie, CookieError
+from hmac import compare_digest
 from pathlib import Path
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 import json
 import math
 import os
@@ -18,7 +17,10 @@ import tempfile
 import threading
 import time
 import unicodedata
+from urllib.parse import urlsplit
 from accounts import Accounts, SESSION_SECONDS
+from history import sample_history
+from kis import KisClient
 
 ROOT = Path(__file__).resolve().parent
 STOCKS = {'005930': '삼성전자', '000660': 'SK하이닉스', 'TSLA': '테슬라'}
@@ -59,29 +61,28 @@ def number(value, label, optional=False):
         raise ValueError(f'{label}에 올바른 양수를 입력하세요.') from None
 
 
-def get_quote(symbol, key):
-    korean = symbol.isdigit()
-    params = {'symbol': symbol, 'interval': '1day'}
-    if korean:
-        params['mic_code'] = 'XKRX'
-    request = Request('https://api.twelvedata.com/quote?' + urlencode(params),
-                      headers={'Authorization': f'apikey {key}'})
-    with urlopen(request, timeout=10) as response:
-        data = json.load(response)
-    currency = 'KRW' if korean else 'USD'
-    if data.get('status') == 'error' or data.get('currency') != currency or data.get('symbol') != symbol:
-        raise ValueError('시세 응답을 확인할 수 없습니다.')
-    timestamp = int(data['last_quote_at'])
-    if not 0 < timestamp <= time.time() + 60:
-        raise ValueError('시세 시각이 올바르지 않습니다.')
-    return dict(price=number(data['close'], '시세'), timestamp=timestamp, currency=currency)
+def rule_values(data, holding):
+    kind = data['kind']
+    if kind not in TYPES:
+        raise ValueError('조건을 선택하세요.')
+    value = Decimal(number(data['value'], '조건 값'))
+    if kind not in ('stop', 'profit'):
+        return value, value
+    if not holding['average'] or (kind == 'stop' and value >= 100):
+        raise ValueError('평균 매수가와 유효한 변동률이 필요합니다. 손절률은 100% 미만입니다.')
+    sign = -1 if kind == 'stop' else 1
+    return value, Decimal(holding['average']) * (1 + sign * value / 100)
+
+
+def condition_reached(kind, price, threshold):
+    return price >= threshold if kind in ('above', 'profit') else price <= threshold
 
 
 class App:
-    def __init__(self, path, allow_mail=True):
+    def __init__(self, path, allow_mail=True, kis=None):
         self.path = path
-        self.key = os.getenv('TWELVE_DATA_API_KEY', '')
-        self.demo = not self.key
+        self.kis = kis
+        self.demo = kis is None
         self.lock = threading.Lock()
         self.smtp = {name: os.getenv('SMTP_' + name.upper(), '') for name in
                      ('host', 'port', 'user', 'password', 'from', 'to')}
@@ -140,23 +141,34 @@ class App:
 
     def save_rule(self, data):
         symbol, kind = data['symbol'], data['kind']
-        if kind not in TYPES:
-            raise ValueError('조건을 선택하세요.')
-        value = Decimal(number(data['value'], '조건 값'))
         with closing(self.db()) as db, db:
             holding = db.execute('SELECT * FROM holdings WHERE symbol=?', (symbol,)).fetchone()
             if not holding:
                 raise ValueError('보유 종목을 먼저 등록하세요.')
-            threshold = value
-            if kind in ('stop', 'profit'):
-                if not holding['average'] or (kind == 'stop' and value >= 100):
-                    raise ValueError('평균 매수가와 유효한 변동률이 필요합니다. 손절률은 100% 미만입니다.')
-                sign = -1 if kind == 'stop' else 1
-                threshold = Decimal(holding['average']) * (1 + sign * value / 100)
+            value, threshold = rule_values(data, holding)
             if db.execute('SELECT count(*) FROM rules WHERE enabled=1').fetchone()[0] >= 100:
                 raise ValueError('활성 룰은 최대 100개입니다.')
             db.execute('INSERT INTO rules(symbol,kind,value,threshold,created,mode) VALUES(?,?,?,?,?,?)',
                        (symbol, kind, str(value), str(threshold), time.time(), self.mode))
+
+    def preview_rule(self, data):
+        symbol, kind = data['symbol'], data['kind']
+        source = data['source']
+        if source not in ('market', 'sample'):
+            raise ValueError('시세 종류를 선택하세요.')
+        with closing(self.db()) as db:
+            holding = db.execute('SELECT * FROM holdings WHERE symbol=?', (symbol,)).fetchone()
+        if not holding:
+            raise ValueError('보유 종목을 먼저 등록하세요.')
+        _, threshold = rule_values(data, holding)
+        if source == 'market' and self.demo:
+            raise ValueError('실제 과거 시세를 보려면 서버에 한국투자증권 API 키를 연결하세요.')
+        history = self.kis.history(symbol) if source == 'market' else sample_history(symbol)
+        points = [dict(date=day, price=price) for day, price in history]
+        first_alert = next((i for i, point in enumerate(points)
+                            if condition_reached(kind, Decimal(point['price']), threshold)), None)
+        return dict(symbol=symbol, name=holding['name'], kind=kind, threshold=str(threshold),
+                    points=points, first_alert=first_alert, source=source)
 
     def evaluate(self, symbol, quote):
         observed = quote['timestamp']
@@ -172,7 +184,7 @@ class App:
                                (symbol, self.mode, observed, observed)).fetchall()
             for rule in rules:
                 price, threshold = map(Decimal, (quote['price'], rule['threshold']))
-                reached = price >= threshold if rule['kind'] in ('above', 'profit') else price <= threshold
+                reached = condition_reached(rule['kind'], price, threshold)
                 db.execute('UPDATE rules SET last_quote=?, enabled=? WHERE id=?', (observed, int(not reached), rule['id']))
                 if reached:
                     db.execute('INSERT INTO alerts(rule_id,symbol,kind,threshold,price,timestamp,created,mode,delivery) '
@@ -217,7 +229,9 @@ class App:
             failures = []
             for symbol in symbols:
                 try:
-                    self.evaluate(symbol, get_quote(symbol, self.key))
+                    quote = self.kis.quote(symbol)
+                    quote['price'] = number(quote['price'], '시세')
+                    self.evaluate(symbol, quote)
                 except (OSError, ValueError, KeyError, TypeError):
                     failures.append(symbol)
             self.deliver()
@@ -270,6 +284,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_data(status, json.dumps(data, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
 
     def valid_host(self):
+        if self.server.public_origin:
+            return self.headers.get('Host') == urlsplit(self.server.public_origin).netloc
         port = self.server.server_port
         return self.headers.get('Host') in (f'localhost:{port}', f'127.0.0.1:{port}')
 
@@ -282,8 +298,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def set_session(self, token, max_age):
         self.session_cookie = f'sandbox_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}'
+        if self.server.public_origin:
+            self.session_cookie += '; Secure'
 
     def do_GET(self):
+        if self.path == '/healthz':
+            return self.reply({'ok': True})
         if not self.valid_host():
             return self.reply({'error': '허용되지 않은 주소입니다.'}, 403)
         if self.path == '/':
@@ -301,7 +321,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (not self.valid_host() or self.headers.get('X-Sandbox-Request') != '1'
-                or self.headers.get('Origin') not in (None, 'http://' + self.headers.get('Host', ''))):
+                or self.headers.get('Origin') not in
+                (None, self.server.public_origin or 'http://' + self.headers.get('Host', ''))):
             return self.reply({'error': '허용되지 않은 요청입니다.'}, 403)
         try:
             if self.path == '/api/logout':
@@ -318,9 +339,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('파일 또는 요청 크기를 확인하세요. 캡처는 최대 8MB입니다.')
             content = self.rfile.read(length)
             if self.path == '/api/ocr':
+                if self.server.public_origin:
+                    return self.reply({'error': '배포판에서는 종목을 직접 입력해 주세요.'}, 400)
                 return self.reply(read_image(content))
             data = json.loads(content)
             if auth_route:
+                if self.path == '/api/signup' and self.server.public_origin:
+                    invite = data.get('invite', '')
+                    if not isinstance(invite, str) or not compare_digest(invite.encode(), self.server.invite.encode()):
+                        return self.reply({'error': '초대 코드를 확인하세요.'}, 403)
                 if not self.server.auth_slots.acquire(blocking=False):
                     return self.reply({'error': '잠시 후 다시 시도해 주세요.'}, 429)
                 try:
@@ -337,6 +364,8 @@ class Handler(BaseHTTPRequestHandler):
                 app.save_holdings(data['rows'])
             elif self.path == '/api/rules':
                 app.save_rule(data)
+            elif self.path == '/api/rule-preview':
+                return self.reply(app.preview_rule(data))
             elif self.path == '/api/cancel':
                 with closing(app.db()) as db, db:
                     db.execute('UPDATE rules SET enabled=0 WHERE id=?', (int(data['id']),))
@@ -363,22 +392,27 @@ class Handler(BaseHTTPRequestHandler):
 
 class SandboxServer(ThreadingHTTPServer):
     def __init__(self, port, directory):
+        self.kis = KisClient.from_env()
+        self.public_origin = (os.getenv('SANDBOX_PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL', '')).rstrip('/')
+        self.invite = os.getenv('SANDBOX_INVITE_CODE', '')
+        if self.public_origin and (not self.public_origin.startswith('https://') or not self.kis or len(self.invite) < 16):
+            raise ValueError('Hosted mode requires an HTTPS URL, KIS credentials and a signup invite of at least 16 characters.')
         self.accounts = Accounts(directory)
         self.auth_slots = threading.BoundedSemaphore(2)
         self.portfolios = {}
         self.portfolio_lock = threading.Lock()
-        super().__init__(('127.0.0.1', port), Handler)
+        super().__init__(('0.0.0.0' if self.public_origin else '127.0.0.1', port), Handler)
 
     def portfolio(self, user_id):
         with self.portfolio_lock:
             if user_id not in self.portfolios:
                 path = self.accounts.directory / f'portfolio-{user_id}.sqlite3'
-                self.portfolios[user_id] = App(path, allow_mail=False)
+                self.portfolios[user_id] = App(path, allow_mail=False, kis=self.kis)
             return self.portfolios[user_id]
 
 
 if __name__ == '__main__':
-    server = SandboxServer(int(os.getenv('SANDBOX_PORT', '8771')),
+    server = SandboxServer(int(os.getenv('PORT') or os.getenv('SANDBOX_PORT', '8771')),
                            os.getenv('SANDBOX_DATA_DIR', str(ROOT/'data')))
 
     def monitor():
@@ -392,7 +426,7 @@ if __name__ == '__main__':
                 pass
             time.sleep(300)
 
-    if os.getenv('TWELVE_DATA_API_KEY'):
+    if server.kis:
         threading.Thread(target=monitor, daemon=True).start()
     print(f'Fintech Sandbox: http://127.0.0.1:{server.server_port}/', flush=True)
     server.serve_forever()
