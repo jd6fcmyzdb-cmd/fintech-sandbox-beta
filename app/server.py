@@ -509,6 +509,8 @@ class SandboxServer(ThreadingHTTPServer):
         if provider == 'kis' and self.market is None:
             raise ValueError('KIS 키를 설정하세요.')
         self.public_origin = (os.getenv('SANDBOX_PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL', '')).rstrip('/')
+        if os.getenv('SANDBOX_HOSTED') == '1' and not self.public_origin:
+            raise ValueError('SANDBOX_PUBLIC_ORIGIN에 공개 HTTPS 주소를 설정하세요.')
         self.invite = os.getenv('SANDBOX_INVITE_CODE', '')
         origin = urlsplit(self.public_origin)
         if self.public_origin and (origin.scheme != 'https' or not origin.hostname or origin.username
@@ -572,8 +574,13 @@ if __name__ == '__main__':
         while True:
             if time.monotonic() >= next_check:
                 next_check = time.monotonic() + 300
-                with closing(server.accounts.connect()) as db:
-                    users = [dict(row) for row in db.execute('SELECT id,username FROM users')]
+                try:
+                    with closing(server.accounts.connect()) as db:
+                        users = [dict(row) for row in db.execute('SELECT id,username FROM users')]
+                except (sqlite3.Error, OSError):
+                    print('계정 목록 조회 재시도 필요', flush=True)
+                    next_check = time.monotonic() + 10
+                    users = []
                 for user in users:
                     try:
                         outcome = server.portfolio(user['id']).poll()

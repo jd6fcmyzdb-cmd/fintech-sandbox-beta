@@ -138,6 +138,11 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(self.call('/app/data/accounts.sqlite3')[0], 404)
         self.assertEqual(self.call('/.env')[0], 404)
 
+    def test_hosted_container_requires_explicit_https_origin(self):
+        with patch.dict(os.environ, {'SANDBOX_HOSTED': '1', 'SANDBOX_PUBLIC_ORIGIN': '', 'RENDER_EXTERNAL_URL': ''}):
+            with self.assertRaises(ValueError):
+                SandboxServer(0, self.directory.name)
+
 
 if __name__ == '__main__':
     unittest.main()

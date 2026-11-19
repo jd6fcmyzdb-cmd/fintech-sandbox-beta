@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!app/
+!app/*.py
+!app/*.html
+!app/*.js
+!app/*.svg
+!app/*.webmanifest
+app/data/
+app/__pycache__/
