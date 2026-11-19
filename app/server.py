@@ -4,6 +4,8 @@ from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie, CookieError
 from hmac import compare_digest
+from hashlib import sha256
+from base64 import b64encode
 from pathlib import Path
 import json
 import math
@@ -21,6 +23,7 @@ from urllib.parse import urlsplit
 from accounts import Accounts, SESSION_SECONDS
 from history import sample_history
 from kis import KisClient
+from security import RateLimiter
 
 ROOT = Path(__file__).resolve().parent
 STOCKS = {'005930': '삼성전자', '000660': 'SK하이닉스', 'TSLA': '테슬라'}
@@ -136,12 +139,17 @@ class App:
             validated.append((symbol, name, number(row.get('average'), '평균 매수가', True),
                               number(row.get('quantity'), '수량', True)))
         with closing(self.db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            existing = {row[0] for row in db.execute('SELECT symbol FROM holdings')}
+            if len(existing | symbols) > 50:
+                raise ValueError('보유 종목은 계정당 최대 50개입니다.')
             db.executemany('INSERT INTO holdings VALUES(?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET '
                            'name=excluded.name, average=excluded.average, quantity=excluded.quantity', validated)
 
     def save_rule(self, data):
         symbol, kind = data['symbol'], data['kind']
         with closing(self.db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
             holding = db.execute('SELECT * FROM holdings WHERE symbol=?', (symbol,)).fetchone()
             if not holding:
                 raise ValueError('보유 종목을 먼저 등록하세요.')
@@ -269,11 +277,38 @@ def read_image(content):
 
 
 class Handler(BaseHTTPRequestHandler):
+    server_version = 'Sandbox'
+    sys_version = ''
+
+    def setup(self):
+        self.request.settimeout(15)
+        super().setup()
+
+    def log_message(self, format, *args):
+        # Do not log request paths, user identifiers, cookies or request bodies.
+        pass
+
     def send_data(self, status, body, content_type):
         self.send_response(status)
         self.send_header('Content-Type', content_type)
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+        if content_type.startswith('text/html'):
+            script = re.search(rb'<script>(.*?)</script>', body, re.S).group(1)
+            style = re.search(rb'<style>(.*?)</style>', body, re.S).group(1)
+            script_hash = b64encode(sha256(script).digest()).decode()
+            style_hash = b64encode(sha256(style).digest()).decode()
+            self.send_header('Content-Security-Policy',
+                f"default-src 'none'; script-src 'sha256-{script_hash}'; "
+                f"style-src 'sha256-{style_hash}'; style-src-attr 'unsafe-inline'; "
+                "connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+        if self.server.public_origin:
+            self.send_header('Strict-Transport-Security', 'max-age=31536000')
+        if status == 429:
+            self.send_header('Retry-After', '60')
         if getattr(self, 'session_cookie', None):
             self.send_header('Set-Cookie', self.session_cookie)
         self.send_header('Content-Length', len(body))
@@ -306,6 +341,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'ok': True})
         if not self.valid_host():
             return self.reply({'error': '허용되지 않은 주소입니다.'}, 403)
+        if not self.server.limits.allow(('read', self.client_address[0]), 600, 60):
+            return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
         if self.path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
         elif self.path == '/api/session':
@@ -325,6 +362,8 @@ class Handler(BaseHTTPRequestHandler):
                 (None, self.server.public_origin or 'http://' + self.headers.get('Host', ''))):
             return self.reply({'error': '허용되지 않은 요청입니다.'}, 403)
         try:
+            if not self.server.limits.allow('writes', 300, 60):
+                return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
             if self.path == '/api/logout':
                 self.server.accounts.logout(self.token())
                 self.set_session('', 0)
@@ -334,6 +373,8 @@ class Handler(BaseHTTPRequestHandler):
             if not auth_route and not user:
                 return self.reply({'error': '로그인해 주세요.'}, 401)
             length = int(self.headers.get('Content-Length', '0'))
+            if self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length', [])) != 1:
+                raise ValueError('요청 형식을 확인하세요.')
             limit = 8_000_000 if self.path == '/api/ocr' else 64_000
             if not 0 < length <= limit:
                 raise ValueError('파일 또는 요청 크기를 확인하세요. 캡처는 최대 8MB입니다.')
@@ -343,7 +384,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply({'error': '배포판에서는 종목을 직접 입력해 주세요.'}, 400)
                 return self.reply(read_image(content))
             data = json.loads(content)
+            if not isinstance(data, dict):
+                raise ValueError('입력값을 확인하세요.')
             if auth_route:
+                if not self.server.limits.allow('auth', 60, 60):
+                    return self.reply({'error': '로그인 요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
+                username = data.get('username')
+                if not isinstance(username, str) or len(username) > 24:
+                    raise ValueError('아이디를 확인하세요.')
+                identity = sha256(username.strip().lower().encode()).digest()
+                if not self.server.limits.allow(('auth-user', identity), 10, 300):
+                    return self.reply({'error': '잠시 후 다시 로그인하세요.'}, 429)
                 if self.path == '/api/signup' and self.server.public_origin:
                     invite = data.get('invite', '')
                     if not isinstance(invite, str) or not compare_digest(invite.encode(), self.server.invite.encode()):
@@ -360,6 +411,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.set_session(token, SESSION_SECONDS)
                 return self.reply({'username': username})
             app = self.server.portfolio(user['id'])
+            if not self.server.limits.allow(('write-user', user['id']), 30, 60):
+                return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
+            if self.path in ('/api/check', '/api/rule-preview'):
+                if not self.server.limits.allow(('market-user', user['id']), 6, 60):
+                    return self.reply({'error': '시세 조회는 분당 6회까지 가능합니다.'}, 429)
             if self.path == '/api/holdings':
                 app.save_holdings(data['rows'])
             elif self.path == '/api/rules':
@@ -391,17 +447,40 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class SandboxServer(ThreadingHTTPServer):
+    daemon_threads = True
+
     def __init__(self, port, directory):
         self.kis = KisClient.from_env()
         self.public_origin = (os.getenv('SANDBOX_PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL', '')).rstrip('/')
         self.invite = os.getenv('SANDBOX_INVITE_CODE', '')
-        if self.public_origin and (not self.public_origin.startswith('https://') or not self.kis or len(self.invite) < 16):
+        origin = urlsplit(self.public_origin)
+        if self.public_origin and (origin.scheme != 'https' or not origin.hostname or origin.username
+                or origin.password or origin.path or origin.query or origin.fragment
+                or not self.kis or len(self.invite) < 16):
             raise ValueError('Hosted mode requires an HTTPS URL, KIS credentials and a signup invite of at least 16 characters.')
         self.accounts = Accounts(directory)
         self.auth_slots = threading.BoundedSemaphore(2)
+        self.connections = threading.BoundedSemaphore(32)
+        self.limits = RateLimiter()
         self.portfolios = {}
         self.portfolio_lock = threading.Lock()
         super().__init__(('0.0.0.0' if self.public_origin else '127.0.0.1', port), Handler)
+
+    def process_request(self, request, client_address):
+        if not self.connections.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.connections.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.connections.release()
 
     def portfolio(self, user_id):
         with self.portfolio_lock:

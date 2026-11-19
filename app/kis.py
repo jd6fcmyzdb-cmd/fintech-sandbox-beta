@@ -6,7 +6,21 @@ import os
 import threading
 import time
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import Request, HTTPRedirectHandler, build_opener
+from security import RateLimiter
+
+
+READ_ENDPOINTS = {
+    '/uapi/domestic-stock/v1/quotations/inquire-price': 'FHKST01010100',
+    '/uapi/overseas-price/v1/quotations/price': 'HHDFS00000300',
+    '/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice': 'FHKST03010100',
+    '/uapi/overseas-price/v1/quotations/dailyprice': 'HHDFS76240000',
+}
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 class KisClient:
@@ -19,6 +33,11 @@ class KisClient:
         self.token = ''
         self.expires = 0
         self.last_issue = float('-inf')
+        self.quotes = {}
+        self.quote_lock = threading.Lock()
+        self.history_lock = threading.Lock()
+        self.budget = RateLimiter()
+        self.http = build_opener(NoRedirect())
 
     @classmethod
     def from_env(cls):
@@ -29,10 +48,23 @@ class KisClient:
         return cls(key, secret, mode) if key else None
 
     def request(self, path, headers, body=None):
+        endpoint = path.split('?', 1)[0]
+        if endpoint != '/oauth2/tokenP' and (body is not None or endpoint not in READ_ENDPOINTS):
+            raise ValueError('허용되지 않은 KIS 요청입니다.')
+        if endpoint == '/oauth2/tokenP' and (path != endpoint or body is None):
+            raise ValueError('허용되지 않은 인증 요청입니다.')
+        if not self.budget.allow('all', 30, 60):
+            raise ValueError('시세 조회 한도에 도달했습니다. 잠시 후 다시 확인하세요.')
         request = Request(self.base + path, data=body, headers=headers)
         try:
-            with urlopen(request, timeout=10) as response:
-                return json.load(response)
+            with self.http.open(request, timeout=10) as response:
+                payload = response.read(2_000_001)
+                if len(payload) > 2_000_000:
+                    raise ValueError
+                result = json.loads(payload)
+                if not isinstance(result, dict):
+                    raise ValueError
+                return result
         except (OSError, ValueError):
             raise ValueError('한국투자증권 API 연결에 실패했습니다. 키와 네트워크를 확인하세요.') from None
 
@@ -55,6 +87,8 @@ class KisClient:
             return 'Bearer ' + self.token
 
     def query(self, path, tr_id, params):
+        if READ_ENDPOINTS.get(path) != tr_id:
+            raise ValueError('허용되지 않은 KIS 시세 요청입니다.')
         headers = dict(authorization=self.authorization(), appkey=self.key,
                        appsecret=self.secret, tr_id=tr_id, custtype='P')
         data = self.request(path + '?' + urlencode(params), headers)
@@ -63,6 +97,22 @@ class KisClient:
         return data
 
     def quote(self, symbol):
+        # Share results across accounts and coalesce concurrent calls.
+        with self.quote_lock:
+            now = time.monotonic()
+            cached = self.quotes.get(symbol)
+            if cached and now - cached[0] < 30:
+                if cached[1] is None:
+                    raise ValueError('이 종목의 시세 조회에 실패했습니다. 잠시 후 다시 확인하세요.')
+                return dict(cached[1])
+            self.quotes[symbol] = (now, None)
+            if len(self.quotes) > 256:
+                del self.quotes[next(iter(self.quotes))]
+            result = self._quote(symbol)
+            self.quotes[symbol] = (time.monotonic(), result)
+            return dict(result)
+
+    def _quote(self, symbol):
         if symbol.isdigit():
             result = self.query('/uapi/domestic-stock/v1/quotations/inquire-price', 'FHKST01010100',
                                 dict(FID_COND_MRKT_DIV_CODE='J', FID_INPUT_ISCD=symbol))
@@ -74,7 +124,8 @@ class KisClient:
         return dict(price=price, timestamp=time.time())
 
     def history(self, symbol):
-        return self._history(symbol, int(time.time() // 900))
+        with self.history_lock:
+            return self._history(symbol, int(time.time() // 900))
 
     @lru_cache(maxsize=64)
     def _history(self, symbol, cache_window):
