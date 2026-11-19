@@ -58,6 +58,14 @@ class PushTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_subscription(dict(self.subscription, keys={'p256dh': 'bad', 'auth': 'bad'}))
 
+    def test_automatic_push_key_persists_and_is_not_exposed(self):
+        with patch.dict(os.environ, {'VAPID_PRIVATE_KEY': '', 'VAPID_SUBJECT': ''}):
+            first = Push(self.accounts, auto_subject='https://classroom.example')
+            second = Push(self.accounts, auto_subject='https://classroom.example')
+        self.assertTrue(first.enabled)
+        self.assertEqual(first.public_key, second.public_key)
+        self.assertNotIn(first.private_key, str(first.state(self.user['id'], self.token)))
+
     def test_push_is_encrypted_signed_and_redirects_are_disabled(self):
         from requests import Response
         response = Response()

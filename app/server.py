@@ -518,7 +518,8 @@ class SandboxServer(ThreadingHTTPServer):
                 or self.market is None or len(self.invite) < 16):
             raise ValueError('Hosted mode requires an HTTPS URL, a market provider and a signup invite of at least 16 characters.')
         self.accounts = Accounts(directory)
-        self.push = Push(self.accounts)
+        self.push = Push(self.accounts, auto_subject=self.public_origin
+                         if os.getenv('SANDBOX_AUTO_PUSH') == '1' else '')
         self.auth_slots = threading.BoundedSemaphore(2)
         self.connections = threading.BoundedSemaphore(32)
         self.limits = RateLimiter()

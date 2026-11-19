@@ -6,11 +6,39 @@ import os
 from pathlib import Path
 import re
 import threading
+import tempfile
 import time
 from urllib.parse import urlsplit
 
 
 PUSH_HOSTS = {'fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com'}
+
+
+def valid_subject(subject):
+    if re.fullmatch(r'mailto:[^\s@]+@[^\s@]+', subject):
+        return True
+    url = urlsplit(subject)
+    return url.scheme == 'https' and bool(url.hostname) and not url.username and not url.password
+
+
+def create_configuration(path, subject):
+    from cryptography.hazmat.primitives.asymmetric import ec
+    if not valid_subject(subject):
+        raise ValueError('푸시 발송자의 연락 주소를 확인하세요.')
+    private = ec.generate_private_key(ec.SECP256R1()).private_numbers().private_value
+    settings = dict(private_key=urlsafe_b64encode(private.to_bytes(32, 'big')).rstrip(b'=').decode(),
+                    subject=subject)
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as file:
+        temporary = Path(file.name)
+        json.dump(settings, file)
+    try:
+        os.chmod(temporary, 0o600)
+        try:
+            os.link(temporary, path)
+        except FileExistsError:
+            pass
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def validate_subscription(data):
@@ -45,12 +73,14 @@ def validate_subscription(data):
 
 
 class Push:
-    def __init__(self, accounts):
+    def __init__(self, accounts, auto_subject=''):
         self.accounts = accounts
         self.lock = threading.Lock()
         self.private_key = os.getenv('VAPID_PRIVATE_KEY', '').strip()
         self.contact = os.getenv('VAPID_SUBJECT', '').strip()
         config = accounts.directory / 'push-config.json'
+        if auto_subject and not self.private_key and not config.exists():
+            create_configuration(config, self.contact or auto_subject)
         if not self.private_key and config.is_file():
             settings = json.loads(config.read_text(encoding='utf-8'))
             self.private_key = settings['private_key']
@@ -63,12 +93,12 @@ class Push:
             try:
                 vapid = Vapid.from_string(self.private_key)
                 key = vapid.public_key
-                if not isinstance(key.curve, ec.SECP256R1) or not re.fullmatch(r'mailto:[^\s@]+@[^\s@]+', self.contact):
+                if not isinstance(key.curve, ec.SECP256R1) or not valid_subject(self.contact):
                     raise ValueError
                 raw = key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
                 self.public_key = urlsafe_b64encode(raw).rstrip(b'=').decode()
             except (ValueError, TypeError):
-                raise ValueError('VAPID_PRIVATE_KEY와 VAPID_SUBJECT(mailto:이메일)를 확인하세요.') from None
+                raise ValueError('VAPID_PRIVATE_KEY와 VAPID_SUBJECT(연락 주소)를 확인하세요.') from None
         with closing(accounts.connect()) as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS push_subscriptions (
@@ -204,20 +234,16 @@ class Push:
 
 if __name__ == '__main__':
     import argparse
-    from cryptography.hazmat.primitives.asymmetric import ec
     parser = argparse.ArgumentParser(description='Create a private local Web Push configuration.')
     parser.add_argument('--subject', required=True, help='Operator contact, e.g. mailto:you@example.com')
     parser.add_argument('--directory', default=str(Path(__file__).resolve().parent / 'data'))
     args = parser.parse_args()
-    if not re.fullmatch(r'mailto:[^\s@]+@[^\s@]+', args.subject):
-        parser.error('Supply a mailto: operator contact.')
+    if not valid_subject(args.subject):
+        parser.error('Supply a mailto: or HTTPS operator contact.')
     directory = Path(args.directory)
     directory.mkdir(parents=True, exist_ok=True)
-    private = ec.generate_private_key(ec.SECP256R1()).private_numbers().private_value
-    settings = dict(private_key=urlsafe_b64encode(private.to_bytes(32, 'big')).rstrip(b'=').decode(),
-                    subject=args.subject)
     path = directory / 'push-config.json'
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, 'w', encoding='utf-8') as file:
-        json.dump(settings, file)
+    if path.exists():
+        parser.error('Configuration already exists; it was not replaced.')
+    create_configuration(path, args.subject)
     print('Created local Push configuration. Keep this file private:', path)
