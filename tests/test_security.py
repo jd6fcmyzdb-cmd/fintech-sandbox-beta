@@ -60,6 +60,7 @@ class KisSecurityTests(unittest.TestCase):
 class HttpSecurityTests(unittest.TestCase):
     def setUp(self):
         self.environment = patch.dict(os.environ, {
+            'MARKET_PROVIDER': 'kis',
             'KIS_APP_KEY': 'fake-server-secret', 'KIS_APP_SECRET': 'fake-server-value',
             'SANDBOX_PUBLIC_ORIGIN': 'https://classroom.example',
             'SANDBOX_INVITE_CODE': 'invitation-test-only-2026',
@@ -116,7 +117,7 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(self.call('/api/signup', dict(
             username='badinvite', password='test-password', invite='wrong'))[0], 403)
         cookie = self.signup('alice')
-        with patch.object(self.server.kis, 'quote') as quote:
+        with patch.object(self.server.market, 'quote') as quote:
             for _ in range(6):
                 self.assertEqual(self.call('/api/check', {}, cookie)[0], 200)
             self.assertEqual(self.call('/api/check', {}, cookie)[0], 429)

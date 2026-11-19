@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fintech Sandbox | 투자 알림</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#15372a">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; background: #f4f6f1; color: #183227; font: 16px/1.55 "Malgun Gothic", sans-serif; }
@@ -77,7 +81,7 @@ small { color: #496557; }
 <label id="value-label">조건 값 <input id="value" type="number" step="any" min="0.00000001" required></label>
 <button id="save-rule">룰 등록</button>
 <button id="preview-rule" type="button" class="secondary">과거 차트로 미리 보기</button>
-<label>미리 보기 시세 <select id="preview-source"><option value="market">KIS 실제 과거 시세</option><option value="sample">시연용 예제 시세</option></select></label>
+<label>미리 보기 시세 <select id="preview-source"><option value="market">실제 과거 시세</option><option value="sample">시연용 예제 시세</option></select></label>
 </form>
 <div id="rule-preview" hidden>
 <p id="preview-status" role="status"></p>
@@ -97,8 +101,10 @@ small { color: #496557; }
 <label>테스트 가격 <input id="test-price" type="number" step="any" min="0.00000001" required></label>
 <button id="test-submit">조건 확인</button>
 </form>
-<div class="actions"><button id="check" type="button" hidden>시세 지금 확인</button><button id="enable" type="button" class="secondary">브라우저 알림 켜기</button></div>
+<div class="actions"><button id="check" type="button" hidden>시세 지금 확인</button><button id="enable" type="button" class="secondary">휴대폰 푸시 알림 켜기</button><button id="push-test" type="button" class="secondary" hidden>알림 수신 확인</button><button id="push-off" type="button" class="secondary" hidden>이 기기 알림 끄기</button></div>
 <p id="delivery"></p>
+<p id="monitor-status" role="status"></p>
+<ul id="quotes"></ul>
 <ul id="alerts"></ul>
 </section>
 </div>
@@ -118,6 +124,7 @@ byId('capture-form').hidden = hosted;
 if (hosted) byId('capture-form').previousElementSibling.textContent = '종목 코드와 평균 매수가를 직접 입력해 주세요.';
 let previewSequence = 0;
 let previewResult;
+let workerRegistration;
 
 function showAccount(username) {
   if (username !== currentUser) accountGeneration++;
@@ -130,7 +137,7 @@ function showAccount(username) {
     latestAlert = null;
     state = null;
     byId('mode').textContent = '';
-    for (const id of ['holdings', 'rules', 'alerts', 'drafts', 'symbol', 'test-symbol']) byId(id).replaceChildren();
+    for (const id of ['holdings', 'rules', 'alerts', 'quotes', 'drafts', 'symbol', 'test-symbol']) byId(id).replaceChildren();
     for (const id of ['capture-form', 'holdings-form', 'rule-form', 'test-form']) byId(id).reset();
     byId('raw-text').value = '';
     byId('recognized').hidden = true;
@@ -288,7 +295,7 @@ byId('preview-rule').onclick = async () => {
     if (sequence !== previewSequence) return;
     previewResult = result;
     const point = result.points[result.first_alert];
-    const source = result.source === 'market' ? 'KIS 실제 일봉' : '시연용 예제 시세';
+    const source = result.source === 'market' ? result.provider + ' 실제 일봉' : '시연용 예제 시세';
     byId('preview-status').textContent = result.name + ' · ' + source + ' · 최근 90일';
     const target = '기준 ' + money(result.threshold, result.symbol);
     byId('preview-alert').textContent = point
@@ -312,8 +319,31 @@ function options(select, rows) {
 
 function render() {
   const demo = state.mode === 'test';
-  byId('mode').textContent = demo ? '테스트 모드 · 직접 입력한 가격으로 알림을 체험합니다.' : '시장 데이터 모드 · 5분마다 서버에서 시세를 확인합니다.';
-  byId('delivery').textContent = state.mail ? '이메일 전송 설정 연결됨' : '알림은 앱에 기록됩니다. SMTP 설정을 연결하면 시장 데이터 알림을 이메일로 받을 수 있습니다.';
+  byId('mode').textContent = demo ? '테스트 모드 · 직접 입력한 가격으로 알림을 체험합니다.'
+    : state.provider + ' · 서버가 5분마다 확인합니다.'
+      + (state.provider_id === 'yahoo' ? ' 국내 주식은 지연 시세이며, 5분봉 가격을 기준으로 판단합니다.' : '');
+  const push = state.push || {};
+  byId('enable').disabled = !push.enabled;
+  byId('push-test').hidden = !push.subscribed;
+  byId('push-off').hidden = !push.subscribed;
+  byId('delivery').textContent = push.subscribed
+    ? '이 기기의 푸시 알림이 연결되었습니다. 로그인 유지 중 앱을 닫아도 알림을 받을 수 있습니다.'
+    : push.enabled
+      ? '알림을 허용해 주세요. iPhone은 Safari에서 홈 화면에 추가한 뒤 앱을 열어 설정하세요.'
+      : '푸시 발송을 위한 서버 설정이 필요합니다. 조건 충족 기록은 아래에서 확인할 수 있습니다.';
+  const check = state.last_check;
+  byId('monitor-status').textContent = check
+    ? '마지막 확인 ' + new Date(check.timestamp * 1000).toLocaleString('ko-KR') + ' · '
+      + check.checked + '개 종목 확인' + (check.skipped?.length ? ' · 장 종료 또는 오래된 시세로 판정 보류 ' + check.skipped.join(', ') : '')
+      + (check.failures.length
+        ? ' · ' + check.failures.map(symbol => symbol + ': ' + (check.errors?.[symbol] || '조회 실패')).join(' / ') : '')
+    : '룰 등록 후 시세 지금 확인을 누르면 실제 현재가를 확인합니다.';
+  list('quotes', state.quotes.filter(row => row.mode === state.mode && row.source === state.provider_id), '아직 확인된 시세가 없습니다.', (item, row) => {
+    item.textContent = row.symbol + ' · ' + money(row.price, row.symbol) + ' · 가격 기준 '
+      + new Date(row.timestamp * 1000).toLocaleString('ko-KR') + ' · 서버 확인 '
+      + new Date((row.received_at || row.timestamp) * 1000).toLocaleString('ko-KR')
+      + (!row.eligible ? ' · 알림 판정 보류' : '');
+  });
   byId('test-form').hidden = !demo;
   byId('check').hidden = demo;
   for (const id of ['symbol', 'test-symbol']) options(byId(id), state.holdings);
@@ -351,7 +381,9 @@ function render() {
   list('alerts', state.alerts, '조건이 충족되면 이곳에 표시됩니다.', (item, row) => {
     const label = row.mode === 'test' ? '[테스트] ' : '';
     item.textContent = label + row.symbol + ' · ' + types[row.kind] + ' 충족 · 관측 ' + money(row.price, row.symbol)
-      + ' · ' + new Date(row.timestamp * 1000).toLocaleString('ko-KR') + ' · ' + deliveryLabels[row.delivery];
+      + ' · 가격 기준 ' + new Date(row.timestamp * 1000).toLocaleString('ko-KR') + ' · '
+      + ({yahoo: 'Yahoo 지연 시세', kis: 'KIS', legacy: '이전 기록', test: '테스트'}[row.source] || '시장')
+      + ' · ' + deliveryLabels[row.delivery];
   });
 }
 
@@ -362,7 +394,7 @@ async function refresh() {
   state = result;
   render();
   const newest = state.alerts[0]?.id ?? 0;
-  if (latestAlert !== null && 'Notification' in window && Notification.permission === 'granted') {
+  if (!state.push?.enabled && latestAlert !== null && 'Notification' in window && Notification.permission === 'granted') {
     for (const row of state.alerts.filter(item => item.id > latestAlert).reverse()) {
       try {
         new Notification((row.mode === 'test' ? '[테스트] ' : '') + row.symbol + ' 조건 충족', {body: types[row.kind] + ' · ' + money(row.price, row.symbol)});
@@ -424,11 +456,39 @@ form('test-form', async () => {
 byId('check').onclick = event => run(event.currentTarget, async () => {
   const result = await api('check', {});
   await refresh();
-  return result.checked + '개 종목 확인' + (result.failures.length ? ' · 조회 실패: ' + result.failures.join(', ') : '');
+  return result.checked + '개 종목 확인' + (result.failures.length
+    ? ' · ' + result.failures.map(symbol => symbol + ': ' + (result.errors?.[symbol] || '조회 실패')).join(' / ') : '');
 });
 byId('enable').onclick = event => run(event.currentTarget, async () => {
-  if (!('Notification' in window)) return '이 브라우저에서는 앱 안에서 알림을 확인하세요.';
-  return await Notification.requestPermission() === 'granted' ? '앱을 열어둔 동안 브라우저 알림을 표시합니다.' : '브라우저 알림 권한이 필요합니다.';
+  if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+    return '푸시를 지원하는 브라우저가 필요합니다. iPhone은 홈 화면에 추가한 웹 앱에서 설정하세요.';
+  }
+  if (await Notification.requestPermission() !== 'granted') return '브라우저 설정에서 알림을 허용해 주세요.';
+  const generation = accountGeneration;
+  const registration = await navigator.serviceWorker.register('/sw.js');
+  workerRegistration = await navigator.serviceWorker.ready;
+  if (generation !== accountGeneration) throw new Error('다시 로그인한 뒤 설정해 주세요.');
+  const encoded = state.push.public_key;
+  const key = Uint8Array.from(atob(encoded.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - encoded.length % 4) % 4)), ch => ch.charCodeAt(0));
+  let subscription = await registration.pushManager.getSubscription();
+  if (!subscription) subscription = await registration.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
+  await api('push/subscribe', subscription.toJSON());
+  await refresh();
+  return '푸시 알림이 연결되었습니다. 알림 수신 확인 버튼으로 확인하세요.';
+});
+byId('push-test').onclick = event => run(event.currentTarget, async () => {
+  await api('push/test', {});
+  return '확인 알림을 발송 대기열에 넣었습니다. 잠시 후 기기 알림을 확인하세요.';
+});
+byId('push-off').onclick = event => run(event.currentTarget, async () => {
+  const registration = workerRegistration || await navigator.serviceWorker.getRegistration();
+  const subscription = await registration?.pushManager.getSubscription();
+  if (subscription) {
+    await api('push/unsubscribe', {endpoint: subscription.endpoint});
+    await subscription.unsubscribe();
+  }
+  await refresh();
+  return '이 기기의 푸시 알림을 껐습니다.';
 });
 byId('account-form').addEventListener('submit', event => {
   event.preventDefault();

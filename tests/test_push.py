@@ -1,0 +1,133 @@
+from base64 import urlsafe_b64encode
+from contextlib import closing
+from pathlib import Path
+import os
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from accounts import Accounts
+from push import Push, validate_subscription
+from server import App
+
+
+def encode(data):
+    return urlsafe_b64encode(data).rstrip(b'=').decode()
+
+
+class PushTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.accounts = Accounts(self.directory.name)
+        self.username, self.token = self.accounts.authenticate('alice', 'only-for-tests-2026', True)
+        self.user = dict(self.accounts.session(self.token))
+        key = ec.generate_private_key(ec.SECP256R1())
+        self.environment = patch.dict(os.environ, dict(
+            VAPID_PRIVATE_KEY=encode(key.private_numbers().private_value.to_bytes(32, 'big')),
+            VAPID_SUBJECT='mailto:test@example.com'))
+        self.environment.start()
+        self.push = Push(self.accounts)
+        public = key.public_key().public_bytes(serialization.Encoding.X962,
+                                               serialization.PublicFormat.UncompressedPoint)
+        self.subscription = dict(endpoint='https://fcm.googleapis.com/fcm/send/test-endpoint',
+                                 keys=dict(p256dh=encode(public), auth=encode(os.urandom(16))))
+        self.push.register(self.user['id'], self.token, self.subscription)
+
+    def tearDown(self):
+        self.environment.stop()
+        self.directory.cleanup()
+
+    def jobs(self):
+        with closing(self.accounts.connect()) as db:
+            return [dict(row) for row in db.execute('SELECT * FROM push_jobs')]
+
+    def queue(self, alert_id=1, created=None):
+        self.push.queue(self.user, alert_id, created or time.time(), 'Rule reached', 'Observed price')
+
+    def test_endpoint_validation_blocks_private_hosts_and_bad_keys(self):
+        for endpoint in ['http://fcm.googleapis.com/test', 'https://127.0.0.1/private',
+                         'https://fcm.googleapis.com.evil.example/test', 'https://fcm.googleapis.com:8443/test',
+                         'https://user:password@web.push.apple.com/test']:
+            with self.subTest(endpoint=endpoint), self.assertRaises(ValueError):
+                validate_subscription(dict(self.subscription, endpoint=endpoint))
+        with self.assertRaises(ValueError):
+            validate_subscription(dict(self.subscription, keys={'p256dh': 'bad', 'auth': 'bad'}))
+
+    def test_push_is_encrypted_signed_and_redirects_are_disabled(self):
+        from requests import Response
+        response = Response()
+        response.status_code = 201
+        response._content = b''
+        with patch('requests.Session.request', return_value=response) as request:
+            result = self.push.send(self.subscription, '{"title":"Private stock alert"}')
+        self.assertEqual(result, 'accepted')
+        kwargs = request.call_args.kwargs
+        self.assertFalse(kwargs['allow_redirects'])
+        self.assertEqual(kwargs['timeout'], 10)
+        self.assertNotIn(b'Private stock alert', kwargs['data'])
+        self.assertIn('vapid', kwargs['headers']['authorization'])
+
+    def test_real_rule_evaluation_queues_once_and_survives_restart(self):
+        app = App(Path(self.directory.name) / 'portfolio.sqlite3', kis=object())
+        app.save_holdings([dict(symbol='005930', average='75000')])
+        app.save_rule(dict(symbol='005930', kind='profit', value='5'))
+        app.evaluate('005930', dict(price='78750', timestamp=time.time()))
+        app.evaluate('005930', dict(price='80000', timestamp=time.time()))
+        alerts = app.state()['alerts']
+        self.assertEqual(len(alerts), 1)
+        self.queue(alerts[0]['id'], alerts[0]['created'])
+        self.queue(alerts[0]['id'], alerts[0]['created'])
+        self.assertEqual(len(self.jobs()), 1)
+        restarted = Push(self.accounts)
+        with patch.object(restarted, 'send', return_value='accepted') as send:
+            restarted.deliver()
+            restarted.deliver()
+            send.assert_called_once()
+        self.assertEqual(self.jobs()[0]['status'], 'accepted')
+
+    def test_retry_and_expired_subscription(self):
+        self.queue()
+        with patch.object(self.push, 'send', return_value='pending') as send:
+            self.push.deliver()
+            self.push.deliver()
+            self.assertEqual(send.call_count, 1)
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('UPDATE push_jobs SET due=0')
+        with patch.object(self.push, 'send', return_value='expired'):
+            self.push.deliver()
+        self.assertFalse(self.push.state(self.user['id'], self.token)['subscribed'])
+        self.assertEqual(self.jobs(), [])
+
+    def test_logout_and_account_switch_revoke_old_deliveries(self):
+        self.queue()
+        username, token = self.accounts.authenticate('bob', 'only-for-tests-2026', True)
+        bob = dict(self.accounts.session(token))
+        self.push.register(bob['id'], token, self.subscription)
+        self.assertEqual(self.jobs(), [])
+        self.assertFalse(self.push.state(self.user['id'], self.token)['subscribed'])
+        self.push.queue(bob, 2, time.time(), 'Bob', 'Private')
+        self.accounts.logout(token)
+        self.assertEqual(self.jobs(), [])
+        with patch.object(self.push, 'send') as send:
+            self.push.deliver()
+            send.assert_not_called()
+
+    def test_old_alert_is_not_replayed_and_expired_job_is_not_sent(self):
+        self.queue(created=time.time() - 3600)
+        self.assertEqual(self.jobs(), [])
+        self.queue()
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('UPDATE push_jobs SET expires=0')
+        with patch.object(self.push, 'send') as send:
+            self.push.deliver()
+            send.assert_not_called()
+        self.assertEqual(self.jobs()[0]['status'], 'failed')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -5,5 +5,7 @@ __pycache__/
 .env
 .env.*
 .venv/
+app/data/
+*.pem
 uploads/
 tmp/

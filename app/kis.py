@@ -24,6 +24,8 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 class KisClient:
+    name = '한국투자증권 KIS'
+    source = 'kis'
     def __init__(self, key, secret, mode):
         self.key = key
         self.secret = secret
@@ -38,6 +40,8 @@ class KisClient:
         self.history_lock = threading.Lock()
         self.budget = RateLimiter()
         self.http = build_opener(NoRedirect())
+        self.request_lock = threading.Lock()
+        self.last_request = float('-inf')
 
     @classmethod
     def from_env(cls):
@@ -56,17 +60,22 @@ class KisClient:
         if not self.budget.allow('all', 30, 60):
             raise ValueError('시세 조회 한도에 도달했습니다. 잠시 후 다시 확인하세요.')
         request = Request(self.base + path, data=body, headers=headers)
-        try:
-            with self.http.open(request, timeout=10) as response:
-                payload = response.read(2_000_001)
-                if len(payload) > 2_000_000:
-                    raise ValueError
-                result = json.loads(payload)
-                if not isinstance(result, dict):
-                    raise ValueError
-                return result
-        except (OSError, ValueError):
-            raise ValueError('한국투자증권 API 연결에 실패했습니다. 키와 네트워크를 확인하세요.') from None
+        with self.request_lock:
+            delay = 1 - (time.monotonic() - self.last_request)
+            if delay > 0:
+                time.sleep(delay)
+            self.last_request = time.monotonic()
+            try:
+                with self.http.open(request, timeout=10) as response:
+                    payload = response.read(2_000_001)
+                    if len(payload) > 2_000_000:
+                        raise ValueError
+                    result = json.loads(payload)
+                    if not isinstance(result, dict):
+                        raise ValueError
+                    return result
+            except (OSError, ValueError):
+                raise ValueError('한국투자증권 API 연결에 실패했습니다. 키와 네트워크를 확인하세요.') from None
 
     def authorization(self):
         with self.lock:

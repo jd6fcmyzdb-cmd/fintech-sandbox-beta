@@ -1,0 +1,223 @@
+from base64 import urlsafe_b64decode, urlsafe_b64encode
+from contextlib import closing
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import threading
+import time
+from urllib.parse import urlsplit
+
+
+PUSH_HOSTS = {'fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com'}
+
+
+def validate_subscription(data):
+    if not isinstance(data, dict):
+        raise ValueError('알림 구독 정보를 확인하세요.')
+    endpoint = data.get('endpoint', '')
+    if not isinstance(endpoint, str) or len(endpoint) > 2048:
+        raise ValueError('알림 서버 주소를 확인하세요.')
+    url = urlsplit(endpoint)
+    if (url.scheme != 'https' or url.hostname not in PUSH_HOSTS or url.port not in (None, 443)
+            or url.username or url.password or url.fragment or not url.path or url.path == '/'):
+        raise ValueError('지원하지 않는 알림 서버입니다.')
+    keys = data.get('keys', {})
+    if not isinstance(keys, dict):
+        raise ValueError('알림 암호화 키를 확인하세요.')
+    for name, size in [('p256dh', 65), ('auth', 16)]:
+        value = keys.get(name, '')
+        if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]{20,100}={0,2}', value):
+            raise ValueError('알림 암호화 키를 확인하세요.')
+        try:
+            decoded = urlsafe_b64decode(value + '=' * (-len(value) % 4))
+        except ValueError:
+            raise ValueError('알림 암호화 키를 확인하세요.') from None
+        if len(decoded) != size or (name == 'p256dh' and decoded[0] != 4):
+            raise ValueError('알림 암호화 키를 확인하세요.')
+    from cryptography.hazmat.primitives.asymmetric import ec
+    try:
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), urlsafe_b64decode(keys['p256dh'] + '==='))
+    except ValueError:
+        raise ValueError('알림 공개키를 확인하세요.') from None
+    return dict(endpoint=endpoint, keys={name: keys[name] for name in ('p256dh', 'auth')})
+
+
+class Push:
+    def __init__(self, accounts):
+        self.accounts = accounts
+        self.lock = threading.Lock()
+        self.private_key = os.getenv('VAPID_PRIVATE_KEY', '').strip()
+        self.contact = os.getenv('VAPID_SUBJECT', '').strip()
+        config = accounts.directory / 'push-config.json'
+        if not self.private_key and config.is_file():
+            settings = json.loads(config.read_text(encoding='utf-8'))
+            self.private_key = settings['private_key']
+            self.contact = settings['subject']
+        self.public_key = ''
+        if self.private_key:
+            from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric import ec
+            from py_vapid import Vapid
+            try:
+                vapid = Vapid.from_string(self.private_key)
+                key = vapid.public_key
+                if not isinstance(key.curve, ec.SECP256R1) or not re.fullmatch(r'mailto:[^\s@]+@[^\s@]+', self.contact):
+                    raise ValueError
+                raw = key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+                self.public_key = urlsafe_b64encode(raw).rstrip(b'=').decode()
+            except (ValueError, TypeError):
+                raise ValueError('VAPID_PRIVATE_KEY와 VAPID_SUBJECT(mailto:이메일)를 확인하세요.') from None
+        with closing(accounts.connect()) as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS push_subscriptions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id),
+                    session_digest BLOB NOT NULL REFERENCES sessions(digest) ON DELETE CASCADE,
+                    endpoint TEXT NOT NULL UNIQUE, subscription TEXT NOT NULL, created REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS push_jobs (
+                    id INTEGER PRIMARY KEY,
+                    subscription_id INTEGER NOT NULL REFERENCES push_subscriptions(id) ON DELETE CASCADE,
+                    alert_id INTEGER NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+                    attempts INTEGER NOT NULL DEFAULT 0, due REAL NOT NULL,
+                    expires REAL NOT NULL DEFAULT 0,
+                    UNIQUE(subscription_id, alert_id)
+                );
+                CREATE INDEX IF NOT EXISTS push_jobs_due ON push_jobs(status,due);
+            """)
+            if 'expires' not in {row[1] for row in db.execute('PRAGMA table_info(push_jobs)')}:
+                db.execute('ALTER TABLE push_jobs ADD COLUMN expires REAL NOT NULL DEFAULT 0')
+
+    @property
+    def enabled(self):
+        return bool(self.public_key)
+
+    def register(self, user_id, token, data):
+        if not self.enabled:
+            raise ValueError('서버의 푸시 알림 설정이 필요합니다.')
+        subscription = validate_subscription(data)
+        digest = sha256(token.encode()).digest()
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            session = db.execute('SELECT 1 FROM sessions WHERE digest=? AND user_id=? AND expires>?',
+                                 (digest, user_id, time.time())).fetchone()
+            if not session:
+                raise ValueError('다시 로그인해 주세요.')
+            old = db.execute('SELECT * FROM push_subscriptions WHERE endpoint=?', (subscription['endpoint'],)).fetchone()
+            if old and old['session_digest'] == digest:
+                db.execute('UPDATE push_subscriptions SET subscription=? WHERE id=?',
+                           (json.dumps(subscription), old['id']))
+                return
+            if db.execute('SELECT count(*) FROM push_subscriptions WHERE user_id=?', (user_id,)).fetchone()[0] >= 5:
+                raise ValueError('푸시 기기는 계정당 최대 5개입니다.')
+            db.execute('DELETE FROM push_subscriptions WHERE endpoint=?', (subscription['endpoint'],))
+            db.execute('INSERT INTO push_subscriptions(user_id,session_digest,endpoint,subscription,created) VALUES(?,?,?,?,?)',
+                       (user_id, digest, subscription['endpoint'], json.dumps(subscription), time.time()))
+
+    def remove(self, user_id, endpoint):
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?', (user_id, endpoint))
+
+    def state(self, user_id, token):
+        with closing(self.accounts.connect()) as db:
+            subscribed = db.execute('SELECT count(*) FROM push_subscriptions WHERE user_id=? AND session_digest=?',
+                                    (user_id, sha256(token.encode()).digest())).fetchone()[0]
+            counts = dict(db.execute("""
+                SELECT j.status,count(*) FROM push_jobs j JOIN push_subscriptions p ON p.id=j.subscription_id
+                WHERE p.user_id=? GROUP BY j.status
+            """, (user_id,)))
+        return dict(enabled=self.enabled, public_key=self.public_key, subscribed=bool(subscribed), jobs=counts)
+
+    def queue(self, user, alert_id, created, title, body):
+        if not self.enabled:
+            return
+        payload = json.dumps(dict(account=user['username'], title=title, body=body,
+                                  tag=f"rule-{user['id']}-{alert_id}"), ensure_ascii=False)
+        with closing(self.accounts.connect()) as db, db:
+            db.execute("""
+                INSERT OR IGNORE INTO push_jobs(subscription_id,alert_id,payload,due,expires)
+                SELECT p.id,?,?,?,? FROM push_subscriptions p JOIN sessions s ON p.session_digest=s.digest
+                WHERE p.user_id=? AND p.created<=? AND s.expires>?
+            """, (alert_id, payload, time.time(), created + 900, user['id'], created, time.time()))
+
+    def send(self, subscription, payload):
+        from pywebpush import webpush, WebPushException
+        from requests import Session, RequestException
+
+        class NoRedirectSession(Session):
+            def request(self, method, url, **kwargs):
+                kwargs['allow_redirects'] = False
+                return super().request(method, url, **kwargs)
+
+        try:
+            validate_subscription(subscription)
+            with NoRedirectSession() as session:
+                session.trust_env = False
+                response = webpush(subscription, data=payload, vapid_private_key=self.private_key,
+                                   vapid_claims={'sub': self.contact}, timeout=10, ttl=300,
+                                   requests_session=session)
+                code = response.status_code
+        except WebPushException as error:
+            code = error.response.status_code if error.response is not None else 503
+        except (RequestException, OSError, ValueError):
+            code = 503
+        if code in (404, 410):
+            return 'expired'
+        if 200 <= code < 300:
+            return 'accepted'
+        return 'pending' if code == 429 or code >= 500 else 'failed'
+
+    def deliver(self):
+        if not self.enabled or not self.lock.acquire(blocking=False):
+            return
+        try:
+            for _ in range(10):
+                with closing(self.accounts.connect()) as db, db:
+                    db.execute('BEGIN IMMEDIATE')
+                    db.execute("UPDATE push_jobs SET status='failed' WHERE status IN ('pending','sending') "
+                               "AND (expires<=? OR (attempts>=5 AND due<=?))", (time.time(), time.time()))
+                    job = db.execute("""
+                        SELECT j.*,p.subscription FROM push_jobs j
+                        JOIN push_subscriptions p ON p.id=j.subscription_id
+                        JOIN sessions s ON s.digest=p.session_digest
+                        WHERE j.status IN ('pending','sending') AND j.due<=? AND s.expires>?
+                        ORDER BY j.id LIMIT 1
+                    """, (time.time(), time.time())).fetchone()
+                    if not job:
+                        break
+                    db.execute("UPDATE push_jobs SET status='sending',attempts=attempts+1,due=? WHERE id=?",
+                               (time.time() + 60, job['id']))
+                status = self.send(json.loads(job['subscription']), job['payload'])
+                with closing(self.accounts.connect()) as db, db:
+                    if status == 'expired':
+                        db.execute('DELETE FROM push_subscriptions WHERE id=?', (job['subscription_id'],))
+                    else:
+                        if status == 'pending' and job['attempts'] >= 4:
+                            status = 'failed'
+                        db.execute('UPDATE push_jobs SET status=?,due=? WHERE id=?',
+                                   (status, time.time() + 30 * 2 ** job['attempts'], job['id']))
+        finally:
+            self.lock.release()
+
+
+if __name__ == '__main__':
+    import argparse
+    from cryptography.hazmat.primitives.asymmetric import ec
+    parser = argparse.ArgumentParser(description='Create a private local Web Push configuration.')
+    parser.add_argument('--subject', required=True, help='Operator contact, e.g. mailto:you@example.com')
+    parser.add_argument('--directory', default=str(Path(__file__).resolve().parent / 'data'))
+    args = parser.parse_args()
+    if not re.fullmatch(r'mailto:[^\s@]+@[^\s@]+', args.subject):
+        parser.error('Supply a mailto: operator contact.')
+    directory = Path(args.directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    private = ec.generate_private_key(ec.SECP256R1()).private_numbers().private_value
+    settings = dict(private_key=urlsafe_b64encode(private.to_bytes(32, 'big')).rstrip(b'=').decode(),
+                    subject=args.subject)
+    path = directory / 'push-config.json'
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, 'w', encoding='utf-8') as file:
+        json.dump(settings, file)
+    print('Created local Push configuration. Keep this file private:', path)

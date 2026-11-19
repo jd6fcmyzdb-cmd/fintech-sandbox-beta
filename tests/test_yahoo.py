@@ -1,0 +1,99 @@
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
+from yahoo import YahooClient
+from server import App
+
+
+class YahooTests(unittest.TestCase):
+    def test_mapping_and_symbol_validation(self):
+        self.assertEqual(YahooClient.ticker('005930'), '005930.KS')
+        self.assertEqual(YahooClient.ticker('TSLA'), 'TSLA')
+        self.assertEqual(YahooClient.ticker('BRK.B'), 'BRK-B')
+        with self.assertRaises(ValueError):
+            YahooClient.ticker('https://private.example')
+
+    def test_intraday_pandas_metadata_and_staleness(self):
+        now = time.time()
+        frame = pd.DataFrame({'Close': [100, 101]}, index=pd.to_datetime([now - 1200, now - 900], unit='s', utc=True))
+        metadata = dict(symbol='005930.KS', currency='KRW', currentTradingPeriod=dict(regular=dict(
+            start=pd.Timestamp(now - 3600, unit='s', tz='UTC'), end=pd.Timestamp(now + 3600, unit='s', tz='UTC'))))
+        with patch('yfinance.Ticker') as ticker:
+            ticker.return_value.history.return_value = frame
+            ticker.return_value.get_history_metadata.return_value = metadata
+            client = YahooClient()
+            quote = client.quote('005930')
+            self.assertTrue(quote['eligible'])
+            self.assertAlmostEqual(quote['timestamp'], now - 900, places=3)
+            self.assertGreater(quote['received_at'], quote['timestamp'])
+            frame.index = pd.to_datetime([now - 4000, now - 3600], unit='s', utc=True)
+            self.assertFalse(YahooClient().quote('005930')['eligible'])
+            metadata['currentTradingPeriod']['regular']['end'] = pd.Timestamp(now - 60, unit='s', tz='UTC')
+            self.assertFalse(YahooClient().quote('005930')['eligible'])
+
+    def test_concurrent_cache_and_failure_cooldown(self):
+        client = YahooClient()
+        with patch.object(client, 'fetch', return_value=dict(price='100', timestamp=time.time(),
+                                                            received_at=time.time(), eligible=True)) as fetch:
+            with ThreadPoolExecutor(8) as pool:
+                quotes = list(pool.map(client.quote, ['005930'] * 8))
+            fetch.assert_called_once()
+            quotes[0]['price'] = '1'
+            self.assertEqual(client.quote('005930')['price'], '100')
+        with patch.object(client, 'fetch', side_effect=ValueError('unavailable')) as fetch:
+            for _ in range(2):
+                with self.assertRaises(ValueError):
+                    client.quote('TSLA')
+            self.assertEqual(fetch.call_count, 1)
+
+    def test_delayed_price_triggers_once_and_new_rule_can_use_same_bar(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = App(Path(directory) / 'portfolio.sqlite3', market=YahooClient())
+            app.save_holdings([dict(symbol='005930')])
+            rule = dict(symbol='005930', kind='above', value='100')
+            app.save_rule(rule)
+            quote = dict(price='101', timestamp=time.time() - 1200, received_at=time.time(), eligible=True)
+            app.evaluate('005930', quote)
+            app.evaluate('005930', quote)
+            self.assertEqual(len(app.state()['alerts']), 1)
+            self.assertEqual(app.state()['alerts'][0]['timestamp'], quote['timestamp'])
+            app.save_rule(rule)
+            # A cached observation made before rule creation must not trigger it.
+            app.evaluate('005930', quote)
+            self.assertEqual(len(app.state()['alerts']), 1)
+            quote['received_at'] = time.time()
+            app.evaluate('005930', quote)
+            self.assertEqual(len(app.state()['alerts']), 2)
+            app.save_rule(rule)
+            quote.update(timestamp=time.time(), received_at=time.time(), eligible=False)
+            app.evaluate('005930', quote)
+            self.assertEqual(len(app.state()['alerts']), 2)
+            self.assertTrue(app.state()['rules'][-1]['enabled'])
+
+    def test_legacy_quote_schema_migrates_without_data_loss(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'portfolio.sqlite3'
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('CREATE TABLE quotes(symbol TEXT,mode TEXT,price TEXT,timestamp REAL,PRIMARY KEY(symbol,mode))')
+                db.execute("INSERT INTO quotes VALUES('005930','market','99',100)")
+            app = App(path, market=YahooClient())
+            self.assertEqual(app.state()['quotes'][0]['price'], '99')
+            app.save_holdings([dict(symbol='005930')])
+            app.save_rule(dict(symbol='005930', kind='above', value='100'))
+            app.evaluate('005930', dict(price='101', timestamp=time.time() - 600,
+                                       received_at=time.time(), eligible=True))
+            self.assertEqual(app.state()['quotes'][0]['source'], 'yahoo')
+            self.assertEqual(len(app.state()['alerts']), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

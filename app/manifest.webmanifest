@@ -1,0 +1,12 @@
+{
+  "name": "Fintech Sandbox 투자 규칙 알림",
+  "short_name": "투자 규칙",
+  "lang": "ko",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f1",
+  "theme_color": "#15372a",
+  "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+}

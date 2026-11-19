@@ -7,6 +7,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $settings = @{
+    MARKET_PROVIDER = 'kis'
     KIS_MODE = $Mode
     SANDBOX_PORT = [string]$Port
 }
@@ -25,7 +26,9 @@ try {
         }
         [Environment]::SetEnvironmentVariable($name, $value, 'Process')
     }
-    python (Join-Path $PSScriptRoot 'app/server.py')
+    $python = Join-Path $PSScriptRoot '.venv/Scripts/python.exe'
+    if (!(Test-Path -LiteralPath $python)) { $python = 'python' }
+    & $python (Join-Path $PSScriptRoot 'app/server.py')
     if ($LASTEXITCODE -ne 0) { throw "Server exited with code $LASTEXITCODE." }
 }
 finally {

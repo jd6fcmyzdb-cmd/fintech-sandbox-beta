@@ -1,5 +1,6 @@
 from contextlib import closing
 from decimal import Decimal, InvalidOperation
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie, CookieError
@@ -24,6 +25,8 @@ from accounts import Accounts, SESSION_SECONDS
 from history import sample_history
 from kis import KisClient
 from security import RateLimiter
+from push import Push
+from yahoo import YahooClient
 
 ROOT = Path(__file__).resolve().parent
 STOCKS = {'005930': '삼성전자', '000660': 'SK하이닉스', 'TSLA': '테슬라'}
@@ -82,11 +85,13 @@ def condition_reached(kind, price, threshold):
 
 
 class App:
-    def __init__(self, path, allow_mail=True, kis=None):
+    def __init__(self, path, allow_mail=True, kis=None, market=None):
         self.path = path
-        self.kis = kis
-        self.demo = kis is None
+        self.market = market if market is not None else kis
+        self.demo = self.market is None
+        self.source = getattr(self.market, 'source', 'kis') if not self.demo else 'test'
         self.lock = threading.Lock()
+        self.last_check = None
         self.smtp = {name: os.getenv('SMTP_' + name.upper(), '') for name in
                      ('host', 'port', 'user', 'password', 'from', 'to')}
         self.mail_enabled = allow_mail and not self.demo and all(self.smtp[k] for k in ('host', 'user', 'password', 'from', 'to'))
@@ -112,6 +117,15 @@ class App:
                     mode TEXT NOT NULL, delivery TEXT NOT NULL
                 );
             """)
+            for table, fields in {
+                'quotes': [('received_at', 'REAL NOT NULL DEFAULT 0'),
+                           ('eligible', 'INTEGER NOT NULL DEFAULT 1'), ('source', "TEXT NOT NULL DEFAULT 'legacy'")],
+                'alerts': [('received_at', 'REAL NOT NULL DEFAULT 0'), ('source', "TEXT NOT NULL DEFAULT 'legacy'")]
+            }.items():
+                columns = {row[1] for row in db.execute('PRAGMA table_info(' + table + ')')}
+                for name, definition in fields:
+                    if name not in columns:
+                        db.execute('ALTER TABLE ' + table + ' ADD COLUMN ' + name + ' ' + definition)
 
     @property
     def mode(self):
@@ -170,34 +184,44 @@ class App:
             raise ValueError('보유 종목을 먼저 등록하세요.')
         _, threshold = rule_values(data, holding)
         if source == 'market' and self.demo:
-            raise ValueError('실제 과거 시세를 보려면 서버에 한국투자증권 API 키를 연결하세요.')
-        history = self.kis.history(symbol) if source == 'market' else sample_history(symbol)
+            raise ValueError('실제 시세 공급처를 연결해 주세요.')
+        history = self.market.history(symbol) if source == 'market' else sample_history(symbol)
         points = [dict(date=day, price=price) for day, price in history]
         first_alert = next((i for i, point in enumerate(points)
                             if condition_reached(kind, Decimal(point['price']), threshold)), None)
         return dict(symbol=symbol, name=holding['name'], kind=kind, threshold=str(threshold),
-                    points=points, first_alert=first_alert, source=source)
+                    points=points, first_alert=first_alert, source=source,
+                    provider=getattr(self.market, 'name', '시장 시세'))
 
     def evaluate(self, symbol, quote):
         observed = quote['timestamp']
+        received = quote.get('received_at', observed)
+        eligible = quote.get('eligible', True)
         with closing(self.db()) as db, db:
             db.execute('BEGIN IMMEDIATE')
-            prior = db.execute('SELECT timestamp FROM quotes WHERE symbol=? AND mode=?',
+            prior = db.execute('SELECT timestamp,source FROM quotes WHERE symbol=? AND mode=?',
                                (symbol, self.mode)).fetchone()
-            if prior and prior['timestamp'] >= observed:
+            if prior and prior['source'] == self.source and prior['timestamp'] > observed:
                 return
-            db.execute('INSERT OR REPLACE INTO quotes VALUES(?,?,?,?)',
-                       (symbol, self.mode, quote['price'], observed))
+            if prior and prior['source'] != self.source:
+                db.execute('UPDATE rules SET last_quote=0 WHERE symbol=? AND mode=? AND enabled=1',
+                           (symbol, self.mode))
+            db.execute('INSERT OR REPLACE INTO quotes(symbol,mode,price,timestamp,received_at,eligible,source) '
+                       'VALUES(?,?,?,?,?,?,?)', (symbol, self.mode, quote['price'], observed, received,
+                                                int(eligible), self.source))
+            if not eligible:
+                return
             rules = db.execute('SELECT * FROM rules WHERE symbol=? AND mode=? AND enabled=1 AND created<=? AND last_quote<?',
-                               (symbol, self.mode, observed, observed)).fetchall()
+                               (symbol, self.mode, received, observed)).fetchall()
             for rule in rules:
                 price, threshold = map(Decimal, (quote['price'], rule['threshold']))
                 reached = condition_reached(rule['kind'], price, threshold)
                 db.execute('UPDATE rules SET last_quote=?, enabled=? WHERE id=?', (observed, int(not reached), rule['id']))
                 if reached:
-                    db.execute('INSERT INTO alerts(rule_id,symbol,kind,threshold,price,timestamp,created,mode,delivery) '
-                               'VALUES(?,?,?,?,?,?,?,?,?)', (rule['id'], symbol, rule['kind'], rule['threshold'],
-                               str(price), observed, time.time(), self.mode, 'pending' if self.mail_enabled else 'app'))
+                    db.execute('INSERT INTO alerts(rule_id,symbol,kind,threshold,price,timestamp,created,mode,delivery,received_at,source) '
+                               'VALUES(?,?,?,?,?,?,?,?,?,?,?)', (rule['id'], symbol, rule['kind'], rule['threshold'],
+                               str(price), observed, time.time(), self.mode, 'pending' if self.mail_enabled else 'app',
+                               received, self.source))
 
     def deliver(self):
         if not self.mail_enabled:
@@ -235,15 +259,22 @@ class App:
             with closing(self.db()) as db:
                 symbols = [r[0] for r in db.execute("SELECT DISTINCT symbol FROM rules WHERE enabled=1 AND mode='market'")]
             failures = []
+            errors = {}
+            skipped = []
             for symbol in symbols:
                 try:
-                    quote = self.kis.quote(symbol)
+                    quote = self.market.quote(symbol)
                     quote['price'] = number(quote['price'], '시세')
                     self.evaluate(symbol, quote)
-                except (OSError, ValueError, KeyError, TypeError):
+                    if not quote.get('eligible', True):
+                        skipped.append(symbol)
+                except (OSError, ValueError, KeyError, TypeError) as error:
                     failures.append(symbol)
+                    errors[symbol] = str(error) if isinstance(error, ValueError) else '시세 응답을 확인할 수 없습니다.'
             self.deliver()
-            return {'checked': len(symbols) - len(failures), 'failures': failures}
+            self.last_check = dict(timestamp=time.time(), checked=len(symbols) - len(failures),
+                                   failures=failures, errors=errors, skipped=skipped)
+            return self.last_check
         finally:
             self.lock.release()
 
@@ -255,7 +286,8 @@ class App:
                 if table == 'alerts':
                     query += ' ORDER BY id DESC LIMIT 100'
                 result[table] = [dict(row) for row in db.execute(query)]
-        return dict(result, mode=self.mode, mail=self.mail_enabled)
+        return dict(result, mode=self.mode, mail=self.mail_enabled, last_check=self.last_check,
+                    provider=getattr(self.market, 'name', '테스트 가격'), provider_id=self.source)
 
 
 def read_image(content):
@@ -304,7 +336,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Content-Security-Policy',
                 f"default-src 'none'; script-src 'sha256-{script_hash}'; "
                 f"style-src 'sha256-{style_hash}'; style-src-attr 'unsafe-inline'; "
-                "connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+                "connect-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self'; "
+                "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
         if self.server.public_origin:
             self.send_header('Strict-Transport-Security', 'max-age=31536000')
         if status == 429:
@@ -345,6 +378,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
         if self.path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
+        elif self.path in ('/sw.js', '/manifest.webmanifest', '/icon.svg'):
+            mime = {'/sw.js': 'text/javascript; charset=utf-8',
+                    '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml'}
+            self.send_data(200, (ROOT / self.path[1:]).read_bytes(), mime[self.path])
         elif self.path == '/api/session':
             user = self.server.accounts.session(self.token())
             self.reply({'username': user['username'] if user else None})
@@ -352,7 +389,9 @@ class Handler(BaseHTTPRequestHandler):
             user = self.server.accounts.session(self.token())
             if not user:
                 return self.reply({'error': '로그인해 주세요.'}, 401)
-            self.reply(self.server.portfolio(user['id']).state())
+            result = self.server.portfolio(user['id']).state()
+            result['push'] = self.server.push.state(user['id'], self.token())
+            self.reply(result)
         else:
             self.reply({'error': '페이지가 없습니다.'}, 404)
 
@@ -434,7 +473,20 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError('등록 종목을 선택하세요.')
                 app.evaluate(symbol, dict(price=number(data['price'], '테스트 가격'), timestamp=time.time()))
             elif self.path == '/api/check':
-                return self.reply(app.poll())
+                result = app.poll()
+                self.server.queue_alerts(user)
+                return self.reply(result)
+            elif self.path == '/api/push/subscribe':
+                self.server.push.register(user['id'], self.token(), data)
+            elif self.path == '/api/push/unsubscribe':
+                self.server.push.remove(user['id'], data['endpoint'])
+            elif self.path == '/api/push/test':
+                if not self.server.push.state(user['id'], self.token())['subscribed']:
+                    raise ValueError('이 기기에서 먼저 푸시 알림을 켜주세요.')
+                if not self.server.limits.allow(('push-test', user['id']), 1, 60):
+                    return self.reply({'error': '테스트 알림은 1분에 한 번 보낼 수 있습니다.'}, 429)
+                self.server.push.queue(user, -time.time_ns(), time.time(), 'Fintech Sandbox 연결 확인',
+                                       '휴대폰 알림 연결을 확인하는 테스트 메시지입니다.')
             else:
                 return self.reply({'error': '페이지가 없습니다.'}, 404)
             self.reply({'ok': True})
@@ -450,21 +502,30 @@ class SandboxServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, port, directory):
-        self.kis = KisClient.from_env()
+        provider = os.getenv('MARKET_PROVIDER', 'yahoo')
+        if provider not in ('yahoo', 'kis', 'test'):
+            raise ValueError('MARKET_PROVIDER는 yahoo, kis 또는 test여야 합니다.')
+        self.market = YahooClient() if provider == 'yahoo' else KisClient.from_env() if provider == 'kis' else None
+        if provider == 'kis' and self.market is None:
+            raise ValueError('KIS 키를 설정하세요.')
         self.public_origin = (os.getenv('SANDBOX_PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL', '')).rstrip('/')
         self.invite = os.getenv('SANDBOX_INVITE_CODE', '')
         origin = urlsplit(self.public_origin)
         if self.public_origin and (origin.scheme != 'https' or not origin.hostname or origin.username
                 or origin.password or origin.path or origin.query or origin.fragment
-                or not self.kis or len(self.invite) < 16):
-            raise ValueError('Hosted mode requires an HTTPS URL, KIS credentials and a signup invite of at least 16 characters.')
+                or self.market is None or len(self.invite) < 16):
+            raise ValueError('Hosted mode requires an HTTPS URL, a market provider and a signup invite of at least 16 characters.')
         self.accounts = Accounts(directory)
+        self.push = Push(self.accounts)
         self.auth_slots = threading.BoundedSemaphore(2)
         self.connections = threading.BoundedSemaphore(32)
         self.limits = RateLimiter()
         self.portfolios = {}
         self.portfolio_lock = threading.Lock()
-        super().__init__(('0.0.0.0' if self.public_origin else '127.0.0.1', port), Handler)
+        bind = os.getenv('SANDBOX_BIND_HOST', '0.0.0.0' if self.public_origin else '127.0.0.1')
+        if bind not in ('127.0.0.1', '0.0.0.0'):
+            raise ValueError('SANDBOX_BIND_HOST must be a local bind address.')
+        super().__init__((bind, port), Handler)
 
     def process_request(self, request, client_address):
         if not self.connections.acquire(blocking=False):
@@ -486,8 +547,20 @@ class SandboxServer(ThreadingHTTPServer):
         with self.portfolio_lock:
             if user_id not in self.portfolios:
                 path = self.accounts.directory / f'portfolio-{user_id}.sqlite3'
-                self.portfolios[user_id] = App(path, allow_mail=False, kis=self.kis)
+                self.portfolios[user_id] = App(path, allow_mail=False, market=self.market)
             return self.portfolios[user_id]
+
+    def queue_alerts(self, user):
+        if not self.push.enabled:
+            return
+        for alert in self.portfolio(user['id']).state()['alerts']:
+            if alert['mode'] != 'market':
+                continue
+            body = (f"{alert['symbol']} · {TYPES[alert['kind']]} 조건 충족 · "
+                    f"관측 가격 {alert['price']} · 설정 기준 {alert['threshold']} · "
+                    f"가격 기준 {datetime.fromtimestamp(alert['timestamp'], timezone.utc).isoformat(timespec='seconds')}"
+                    + (' · Yahoo 지연 시세' if alert['source'] == 'yahoo' else ''))
+            self.push.queue(user, alert['id'], alert['created'], '내 투자 규칙에 도달했어요', body)
 
 
 if __name__ == '__main__':
@@ -495,17 +568,27 @@ if __name__ == '__main__':
                            os.getenv('SANDBOX_DATA_DIR', str(ROOT/'data')))
 
     def monitor():
+        next_check = 0
         while True:
+            if time.monotonic() >= next_check:
+                next_check = time.monotonic() + 300
+                with closing(server.accounts.connect()) as db:
+                    users = [dict(row) for row in db.execute('SELECT id,username FROM users')]
+                for user in users:
+                    try:
+                        outcome = server.portfolio(user['id']).poll()
+                        server.queue_alerts(user)
+                        if outcome['failures']:
+                            print('일부 종목의 시세 조회 실패', flush=True)
+                    except (ValueError, sqlite3.Error, OSError):
+                        print('시세 감시 작업 재시도 필요', flush=True)
             try:
-                for user_id in server.accounts.user_ids():
-                    outcome = server.portfolio(user_id).poll()
-                    if outcome['failures']:
-                        print('시세 확인 실패:', ', '.join(outcome['failures']), flush=True)
-            except (ValueError, sqlite3.Error):
-                pass
-            time.sleep(300)
+                server.push.deliver()
+            except (ValueError, sqlite3.Error, OSError):
+                print('푸시 발송 작업 재시도 필요', flush=True)
+            time.sleep(10)
 
-    if server.kis:
+    if server.market:
         threading.Thread(target=monitor, daemon=True).start()
     print(f'Fintech Sandbox: http://127.0.0.1:{server.server_port}/', flush=True)
     server.serve_forever()
