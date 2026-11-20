@@ -5,8 +5,9 @@ from hmac import compare_digest
 from pathlib import Path
 import re
 import secrets
-import sqlite3
 import time
+import json
+from database import Database, INTEGRITY_ERRORS
 
 SESSION_SECONDS = 7 * 24 * 60 * 60
 
@@ -16,9 +17,10 @@ def password_hash(password, salt):
 
 
 class Accounts:
-    def __init__(self, directory):
+    def __init__(self, directory, database_url=''):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
+        self.database = Database(self.directory / 'accounts.sqlite3', 'fintech_accounts', database_url)
         with closing(self.connect()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS users (
@@ -29,13 +31,25 @@ class Accounts:
                     digest BLOB PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
                     expires INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS app_settings (
+                    name TEXT PRIMARY KEY, value TEXT NOT NULL
+                );
             """)
 
     def connect(self):
-        db = sqlite3.connect(self.directory / 'accounts.sqlite3')
-        db.row_factory = sqlite3.Row
-        db.execute('PRAGMA foreign_keys=ON')
-        return db
+        return self.database.connect()
+
+    def setting(self, name, create=None):
+        with closing(self.connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('SELECT value FROM app_settings WHERE name=?', (name,)).fetchone()
+            if row:
+                return json.loads(row['value'])
+            if create is not None:
+                value = create()
+                db.execute('INSERT INTO app_settings(name,value) VALUES(?,?)', (name, json.dumps(value)))
+                return value
+        return None
 
     def authenticate(self, username, password, signup=False):
         if not isinstance(username, str) or not isinstance(password, str):
@@ -47,9 +61,9 @@ class Accounts:
             if signup:
                 salt = secrets.token_bytes(16)
                 try:
-                    user_id = db.execute('INSERT INTO users(username,salt,password_hash) VALUES(?,?,?)',
-                                         (username, salt, password_hash(password, salt))).lastrowid
-                except sqlite3.IntegrityError:
+                    user_id = db.execute('INSERT INTO users(username,salt,password_hash) VALUES(?,?,?) RETURNING id',
+                                         (username, salt, password_hash(password, salt))).fetchone()[0]
+                except INTEGRITY_ERRORS:
                     raise ValueError('이미 사용 중인 아이디입니다.') from None
             else:
                 row = db.execute('SELECT * FROM users WHERE username=?', (username,)).fetchone()

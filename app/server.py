@@ -13,7 +13,6 @@ import math
 import os
 import re
 import smtplib
-import sqlite3
 import ssl
 import subprocess
 import tempfile
@@ -22,6 +21,7 @@ import time
 import unicodedata
 from urllib.parse import urlsplit
 from accounts import Accounts, SESSION_SECONDS
+from database import Database, DATABASE_ERRORS
 from history import sample_history
 from kis import KisClient
 from security import RateLimiter
@@ -85,8 +85,9 @@ def condition_reached(kind, price, threshold):
 
 
 class App:
-    def __init__(self, path, allow_mail=True, kis=None, market=None):
+    def __init__(self, path, allow_mail=True, kis=None, market=None, database=None):
         self.path = path
+        self.database = database or Database(path, 'fintech_user_1')
         self.market = market if market is not None else kis
         self.demo = self.market is None
         self.source = getattr(self.market, 'source', 'kis') if not self.demo else 'test'
@@ -95,7 +96,7 @@ class App:
         self.smtp = {name: os.getenv('SMTP_' + name.upper(), '') for name in
                      ('host', 'port', 'user', 'password', 'from', 'to')}
         self.mail_enabled = allow_mail and not self.demo and all(self.smtp[k] for k in ('host', 'user', 'password', 'from', 'to'))
-        with closing(self.db()) as db:
+        with closing(self.db()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS holdings (
                     symbol TEXT PRIMARY KEY, name TEXT NOT NULL, average TEXT, quantity TEXT
@@ -122,7 +123,7 @@ class App:
                            ('eligible', 'INTEGER NOT NULL DEFAULT 1'), ('source', "TEXT NOT NULL DEFAULT 'legacy'")],
                 'alerts': [('received_at', 'REAL NOT NULL DEFAULT 0'), ('source', "TEXT NOT NULL DEFAULT 'legacy'")]
             }.items():
-                columns = {row[1] for row in db.execute('PRAGMA table_info(' + table + ')')}
+                columns = db.columns(table)
                 for name, definition in fields:
                     if name not in columns:
                         db.execute('ALTER TABLE ' + table + ' ADD COLUMN ' + name + ' ' + definition)
@@ -132,10 +133,7 @@ class App:
         return 'test' if self.demo else 'market'
 
     def db(self):
-        db = sqlite3.connect(self.path)
-        db.row_factory = sqlite3.Row
-        db.execute('PRAGMA foreign_keys=ON')
-        return db
+        return self.database.connect()
 
     def save_holdings(self, rows):
         if not isinstance(rows, list) or not 1 <= len(rows) <= 50:
@@ -206,8 +204,10 @@ class App:
             if prior and prior['source'] != self.source:
                 db.execute('UPDATE rules SET last_quote=0 WHERE symbol=? AND mode=? AND enabled=1',
                            (symbol, self.mode))
-            db.execute('INSERT OR REPLACE INTO quotes(symbol,mode,price,timestamp,received_at,eligible,source) '
-                       'VALUES(?,?,?,?,?,?,?)', (symbol, self.mode, quote['price'], observed, received,
+            db.execute('INSERT INTO quotes(symbol,mode,price,timestamp,received_at,eligible,source) '
+                       'VALUES(?,?,?,?,?,?,?) ON CONFLICT(symbol,mode) DO UPDATE SET '
+                       'price=excluded.price,timestamp=excluded.timestamp,received_at=excluded.received_at,'
+                       'eligible=excluded.eligible,source=excluded.source', (symbol, self.mode, quote['price'], observed, received,
                                                 int(eligible), self.source))
             if not eligible:
                 return
@@ -370,8 +370,19 @@ class Handler(BaseHTTPRequestHandler):
             self.session_cookie += '; Secure'
 
     def do_GET(self):
+        try:
+            self.read_request()
+        except DATABASE_ERRORS + (OSError,):
+            self.reply({'error': '데이터 저장소에 연결하지 못했습니다. 잠시 후 다시 시도하세요.'}, 503)
+
+    def read_request(self):
         if self.path == '/healthz':
-            return self.reply({'ok': True})
+            try:
+                self.server.accounts.database.health()
+            except DATABASE_ERRORS + (OSError,):
+                return self.reply({'ok': False}, 503)
+            return self.reply({'ok': True, 'storage': 'postgresql'
+                               if self.server.accounts.database.remote else 'sqlite'})
         if not self.valid_host():
             return self.reply({'error': '허용되지 않은 주소입니다.'}, 403)
         if not self.server.limits.allow(('read', self.client_address[0]), 600, 60):
@@ -494,7 +505,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply({'error': str(error)}, 400)
         except (KeyError, TypeError, AttributeError, OverflowError):
             self.reply({'error': '입력값을 확인하세요.'}, 400)
-        except (OSError, subprocess.TimeoutExpired, sqlite3.Error):
+        except DATABASE_ERRORS + (OSError, subprocess.TimeoutExpired):
             self.reply({'error': '처리를 완료하지 못했습니다. 다시 시도하세요.'}, 503)
 
 
@@ -517,7 +528,10 @@ class SandboxServer(ThreadingHTTPServer):
                 or origin.password or origin.path or origin.query or origin.fragment
                 or self.market is None or len(self.invite) < 16):
             raise ValueError('Hosted mode requires an HTTPS URL, a market provider and a signup invite of at least 16 characters.')
-        self.accounts = Accounts(directory)
+        database_url = os.getenv('DATABASE_URL', '').strip()
+        if os.getenv('SANDBOX_REQUIRE_DATABASE') == '1' and not database_url:
+            raise ValueError('DATABASE_URL에 PostgreSQL 연결을 설정하세요. 로컬 파일 저장으로 대체하지 않습니다.')
+        self.accounts = Accounts(directory, database_url)
         self.push = Push(self.accounts, auto_subject=self.public_origin
                          if os.getenv('SANDBOX_AUTO_PUSH') == '1' else '')
         self.auth_slots = threading.BoundedSemaphore(2)
@@ -550,7 +564,8 @@ class SandboxServer(ThreadingHTTPServer):
         with self.portfolio_lock:
             if user_id not in self.portfolios:
                 path = self.accounts.directory / f'portfolio-{user_id}.sqlite3'
-                self.portfolios[user_id] = App(path, allow_mail=False, market=self.market)
+                database = Database(path, f'fintech_user_{int(user_id)}', self.accounts.database.url)
+                self.portfolios[user_id] = App(path, allow_mail=False, market=self.market, database=database)
             return self.portfolios[user_id]
 
     def queue_alerts(self, user):
@@ -567,8 +582,11 @@ class SandboxServer(ThreadingHTTPServer):
 
 
 if __name__ == '__main__':
-    server = SandboxServer(int(os.getenv('PORT') or os.getenv('SANDBOX_PORT', '8771')),
-                           os.getenv('SANDBOX_DATA_DIR', str(ROOT/'data')))
+    try:
+        server = SandboxServer(int(os.getenv('PORT') or os.getenv('SANDBOX_PORT', '8771')),
+                               os.getenv('SANDBOX_DATA_DIR', str(ROOT/'data')))
+    except DATABASE_ERRORS + (OSError,):
+        raise SystemExit('데이터 저장소에 연결하지 못했습니다. 서버 환경의 DATABASE_URL과 DB 상태를 확인하세요.') from None
 
     def monitor():
         next_check = 0
@@ -578,7 +596,7 @@ if __name__ == '__main__':
                 try:
                     with closing(server.accounts.connect()) as db:
                         users = [dict(row) for row in db.execute('SELECT id,username FROM users')]
-                except (sqlite3.Error, OSError):
+                except DATABASE_ERRORS + (OSError,):
                     print('계정 목록 조회 재시도 필요', flush=True)
                     next_check = time.monotonic() + 10
                     users = []
@@ -588,11 +606,11 @@ if __name__ == '__main__':
                         server.queue_alerts(user)
                         if outcome['failures']:
                             print('일부 종목의 시세 조회 실패', flush=True)
-                    except (ValueError, sqlite3.Error, OSError):
+                    except DATABASE_ERRORS + (ValueError, OSError):
                         print('시세 감시 작업 재시도 필요', flush=True)
             try:
                 server.push.deliver()
-            except (ValueError, sqlite3.Error, OSError):
+            except DATABASE_ERRORS + (ValueError, OSError):
                 print('푸시 발송 작업 재시도 필요', flush=True)
             time.sleep(10)
 

@@ -14,7 +14,7 @@ python -m venv .venv
 
 http://127.0.0.1:8771/ 에 접속해 아이디와 비밀번호로 회원가입합니다. 가입 직후 로그인됩니다. 아이디는 영문·숫자·밑줄 3~24자, 비밀번호는 8~128자입니다. 종목을 등록하고 목표가·손절·익절 조건을 설정해 실제 Yahoo 가격과 비교할 수 있습니다.
 
-계정과 세션은 `app/data/accounts.sqlite3`, 투자 데이터는 계정별 SQLite 파일에 저장됩니다. 이전 단일 사용자 DB는 자동으로 가져오지 않습니다. 별도의 로컬 서버와 데이터 경로가 필요하면 `SANDBOX_PORT`와 `SANDBOX_DATA_DIR`를 설정하세요.
+로컬 실행은 계정과 세션을 `app/data/accounts.sqlite3`, 투자 데이터를 계정별 SQLite 파일에 저장합니다. 서버 환경에 `DATABASE_URL`이 있으면 같은 기능을 PostgreSQL에 저장하며, 연결 실패 시 로컬 파일로 대체하지 않습니다. 기존 SQLite 데이터는 자동으로 가져오지 않습니다. 별도의 로컬 서버와 데이터 경로가 필요하면 `SANDBOX_PORT`와 `SANDBOX_DATA_DIR`를 설정하세요.
 
 ## Yahoo 실제 시세
 
@@ -52,9 +52,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\start-kis.ps1 -Mode real
 
 `Dockerfile`은 Python 3.13, 포트 8080, Yahoo 공급처를 사용하며 UID/GID 10001로 실행됩니다. `.dockerignore`는 앱 소스와 의존성 목록만 허용해 로컬 DB·키·로그를 빌드에서 제외합니다.
 
-Northflank Sandbox를 배포 후보로 확인했습니다. 공식 요금 페이지는 카드 불필요·절전 없는 무료 실행을 안내하지만, 다른 이용 문서에는 카드 확인 설명이 남아 있습니다. 실제 계정에서 무료 자원과 저장소를 확인해야 하며 카드·유료 요금제로 전환하지 않습니다.
+Northflank Sandbox에서 `fintech-sandbox` 서버와 PostgreSQL 17 `fintech-db`를 사용합니다. DB 생성 화면에서 Free, 0.2 shared vCPU, 512MB RAM, 6GB NVMe, TLS, Private networking only를 확인했습니다. 별도 유료 Volume이나 다른 DB 서비스는 추가하지 않습니다. 자원 확대 전에는 실제 계정의 예상 비용을 확인합니다.
 
-서비스를 저장소의 `classroom-live-kis` 브랜치, 루트 Dockerfile로 연결하고 HTTP 공개 포트 8080과 `/healthz` 상태 확인을 설정합니다. 단일 인스턴스의 `/data`에 영속 볼륨을 연결해야 계정·룰·알림 대기열이 재배포 후에도 유지됩니다. 소규모 베타는 최소 자원으로 시작하고 Sandbox 한도를 대시보드에서 확인합니다.
+서비스를 저장소의 `classroom-live-kis` 브랜치, 루트 Dockerfile로 연결하고 HTTP 공개 포트 8080과 `/healthz` 상태 확인을 설정합니다. 공개 주소는 `https://p01--fintech-sandbox--ysy2tnzg7v7f.code.run`입니다. 서버는 단일 인스턴스로 실행하고, 계정·룰·알림 대기열·푸시 발송 키는 PostgreSQL에 보관합니다. `/data`는 임시 파일용이며 영속 볼륨이 필요하지 않습니다.
+
+DB가 Running이 된 뒤 Default 프로젝트의 **Secrets → Create secret group**에서 Runtime 변수를 생성합니다. Linked addons / Show addons에서 `fintech-db`를 선택하고, 관리자용이 아닌 내부 연결 값 **POSTGRES_URI**에 별칭 **DATABASE_URL**을 지정합니다. 적용 대상을 `fintech-sandbox` 서비스로 제한합니다. DB를 Public으로 바꾸거나 비밀번호를 코드·Git·채팅에 복사하지 않습니다. DB의 이름 `fintech-db`는 접속용 데이터베이스 이름과 다를 수 있으므로 연결 문자열을 수작업으로 조합하지 않습니다.
 
 호스팅 환경변수는 다음과 같습니다.
 
@@ -62,10 +64,16 @@ Northflank Sandbox를 배포 후보로 확인했습니다. 공식 요금 페이�
 | --- | --- |
 | `SANDBOX_PUBLIC_ORIGIN` | 플랫폼에서 발급한 정확한 HTTPS 주소 |
 | `SANDBOX_INVITE_CODE` | 회원가입용 임의 문자열, 16자 이상 |
+| `DATABASE_URL` | `fintech-db`의 내부 POSTGRES_URI를 연결한 비공개 Runtime 변수 |
+| `SANDBOX_REQUIRE_DATABASE` | Docker 기본값 `1`. 누락 시 임시 SQLite로 시작하지 않고 중단 |
 | `VAPID_PRIVATE_KEY` | 선택 사항. 기존 푸시 키를 유지할 때만 비공개 환경변수로 입력 |
 | `VAPID_SUBJECT` | 선택 사항. 운영자 연락 이메일(`mailto:`) 또는 HTTPS 연락 주소 |
 
-Docker 이미지는 공개 HTTPS 주소가 없으면 시작하지 않습니다. Yahoo 사용 시 증권사 키는 필요하지 않습니다. 컨테이너의 `SANDBOX_AUTO_PUSH=1` 설정은 기존 키가 없을 때 푸시 발송 키를 서버에서 생성해 `/data/push-config.json`에 저장합니다. 발송자 주소는 공개 HTTPS 주소를 사용합니다. 영속 볼륨을 유지해야 재배포 후에도 기기 구독을 사용할 수 있습니다. 배포 후 휴대폰에서 회원가입·푸시 등록·확인 알림 수신을 검증하고, 서비스 재시작 후 룰 유지 여부와 클라우드에서의 실제 시세 조회를 확인합니다.
+Docker 이미지는 공개 HTTPS 주소와 PostgreSQL 연결이 없으면 시작하지 않습니다. Yahoo 사용 시 증권사 키는 필요하지 않습니다. `SANDBOX_AUTO_PUSH=1`은 발송 키를 생성하고 PostgreSQL의 비공개 설정 테이블에 저장합니다. 여러 인스턴스가 동시에 시작해도 같은 키를 읽도록 트랜잭션으로 보호합니다. 로컬 SQLite 모드에서만 기존 `app/data/push-config.json`을 사용합니다. 발송자 주소는 공개 HTTPS 주소를 사용합니다.
+
+앱은 PostgreSQL의 `fintech_accounts` 스키마에 계정·세션·푸시 정보를, 서버가 생성한 `fintech_user_<숫자 ID>` 스키마에 사용자별 포트폴리오를 저장합니다. 스키마는 PUBLIC 접근을 허용하지 않으며 프론트엔드는 DB에 직접 연결하지 않습니다. 원격 연결에는 TLS를 요구하고, 서버 프로세스의 DB 연결은 최대 8개로 제한합니다. 기존 서버의 임시 SQLite 데이터는 그대로 두며 새 DB로 자동 복사하지 않습니다. 필요하면 별도 이관 작업 후 전환합니다.
+
+배포 후 `/healthz`가 `{"ok":true,"storage":"postgresql"}`인지 확인합니다. DB에 연결하지 못하면 상태 확인이 503을 반환합니다. 휴대폰에서 회원가입·푸시 등록·확인 알림 수신을 검증하고, 서비스 재시작 후 계정·룰·공개 푸시 키 유지 여부와 클라우드에서의 실제 시세 조회를 확인합니다. 로컬 PostgreSQL 17 통합 시험에서는 서버 데이터 디렉터리를 새로 만들어 재시작해도 계정·룰·푸시 키가 유지되는지 확인합니다.
 
 ### 보안 설정과 검증
 

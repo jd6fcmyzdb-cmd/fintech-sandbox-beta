@@ -21,13 +21,17 @@ def valid_subject(subject):
     return url.scheme == 'https' and bool(url.hostname) and not url.username and not url.password
 
 
-def create_configuration(path, subject):
+def new_configuration(subject):
     from cryptography.hazmat.primitives.asymmetric import ec
     if not valid_subject(subject):
         raise ValueError('푸시 발송자의 연락 주소를 확인하세요.')
     private = ec.generate_private_key(ec.SECP256R1()).private_numbers().private_value
-    settings = dict(private_key=urlsafe_b64encode(private.to_bytes(32, 'big')).rstrip(b'=').decode(),
-                    subject=subject)
+    return dict(private_key=urlsafe_b64encode(private.to_bytes(32, 'big')).rstrip(b'=').decode(),
+                subject=subject)
+
+
+def create_configuration(path, subject):
+    settings = new_configuration(subject)
     with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as file:
         temporary = Path(file.name)
         json.dump(settings, file)
@@ -79,9 +83,15 @@ class Push:
         self.private_key = os.getenv('VAPID_PRIVATE_KEY', '').strip()
         self.contact = os.getenv('VAPID_SUBJECT', '').strip()
         config = accounts.directory / 'push-config.json'
-        if auto_subject and not self.private_key and not config.exists():
+        if accounts.database.remote and not self.private_key:
+            settings = accounts.setting('web-push',
+                                        (lambda: new_configuration(self.contact or auto_subject))
+                                        if auto_subject else None)
+            if settings:
+                self.private_key, self.contact = settings['private_key'], settings['subject']
+        if not accounts.database.remote and auto_subject and not self.private_key and not config.exists():
             create_configuration(config, self.contact or auto_subject)
-        if not self.private_key and config.is_file():
+        if not accounts.database.remote and not self.private_key and config.is_file():
             settings = json.loads(config.read_text(encoding='utf-8'))
             self.private_key = settings['private_key']
             self.contact = settings['subject']
@@ -99,7 +109,7 @@ class Push:
                 self.public_key = urlsafe_b64encode(raw).rstrip(b'=').decode()
             except (ValueError, TypeError):
                 raise ValueError('VAPID_PRIVATE_KEY와 VAPID_SUBJECT(연락 주소)를 확인하세요.') from None
-        with closing(accounts.connect()) as db:
+        with closing(accounts.connect()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS push_subscriptions (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -117,7 +127,7 @@ class Push:
                 );
                 CREATE INDEX IF NOT EXISTS push_jobs_due ON push_jobs(status,due);
             """)
-            if 'expires' not in {row[1] for row in db.execute('PRAGMA table_info(push_jobs)')}:
+            if 'expires' not in db.columns('push_jobs'):
                 db.execute('ALTER TABLE push_jobs ADD COLUMN expires REAL NOT NULL DEFAULT 0')
 
     @property
@@ -167,9 +177,10 @@ class Push:
                                   tag=f"rule-{user['id']}-{alert_id}"), ensure_ascii=False)
         with closing(self.accounts.connect()) as db, db:
             db.execute("""
-                INSERT OR IGNORE INTO push_jobs(subscription_id,alert_id,payload,due,expires)
+                INSERT INTO push_jobs(subscription_id,alert_id,payload,due,expires)
                 SELECT p.id,?,?,?,? FROM push_subscriptions p JOIN sessions s ON p.session_digest=s.digest
                 WHERE p.user_id=? AND p.created<=? AND s.expires>?
+                ON CONFLICT(subscription_id,alert_id) DO NOTHING
             """, (alert_id, payload, time.time(), created + 900, user['id'], created, time.time()))
 
     def send(self, subscription, payload):

@@ -1,0 +1,173 @@
+"""Integration checks against a disposable local PostgreSQL 17 database.
+
+Set TEST_DATABASE_URL to the local database named fintech_test. Never use a
+hosted/production URL: these tests reset the app schemas in their fixture DB.
+"""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from http.client import HTTPConnection
+from pathlib import Path
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+import psycopg
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
+from accounts import Accounts
+from database import Database
+from push import Push
+from server import App, SandboxServer
+from test_push import encode
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+
+@unittest.skipUnless(os.getenv('TEST_DATABASE_URL'), 'Local PostgreSQL fixture not configured')
+class PostgresTests(unittest.TestCase):
+    def setUp(self):
+        self.url = os.environ['TEST_DATABASE_URL']
+        details = conninfo_to_dict(self.url)
+        if details.get('host') not in ('127.0.0.1', 'localhost', '::1') or details.get('dbname') != 'fintech_test':
+            raise RuntimeError('Tests require a disposable local database named fintech_test.')
+        with psycopg.connect(self.url, autocommit=True) as connection:
+            namespaces = connection.execute(
+                "SELECT nspname FROM pg_namespace WHERE nspname='fintech_accounts' OR nspname ~ '^fintech_user_[0-9]+$'").fetchall()
+            for (name,) in namespaces:
+                connection.execute(sql.SQL('DROP SCHEMA {} CASCADE').format(sql.Identifier(name)))
+        self.directory = tempfile.TemporaryDirectory()
+        self.accounts = Accounts(self.directory.name, self.url)
+        self.addCleanup(self.directory.cleanup)
+
+    def app(self, user_id):
+        path = Path(self.directory.name) / f'portfolio-{user_id}.sqlite3'
+        return App(path, market=type('Market', (), {'source': 'yahoo'})(),
+                   database=Database(path, f'fintech_user_{user_id}', self.url))
+
+    def test_accounts_and_transactions_survive_new_local_directory(self):
+        _, token = self.accounts.authenticate('alice', 'postgres-fixture-only', True)
+        with self.assertRaises(ValueError):
+            self.accounts.authenticate('alice', 'postgres-fixture-only', True)
+        with tempfile.TemporaryDirectory() as replacement:
+            restarted = Accounts(replacement, self.url)
+            user = restarted.session(token)
+            self.assertEqual(user['username'], 'alice')
+            self.assertIsNotNone(restarted.authenticate('alice', 'postgres-fixture-only'))
+            self.assertIsNone(restarted.authenticate('alice', 'incorrect-password'))
+            restarted.logout(token)
+            self.assertIsNone(restarted.session(token))
+            self.assertFalse(list(Path(replacement).glob('*.sqlite3')))
+        with closing(self.accounts.connect()) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM users').fetchone()[0], 1)
+            self.assertIsInstance(db.execute('SELECT salt FROM users').fetchone()['salt'], bytes)
+        with self.assertRaises(RuntimeError):
+            with closing(self.accounts.connect()) as db, db:
+                db.execute('INSERT INTO app_settings VALUES(?,?)', ('rollback-check', '{}'))
+                raise RuntimeError('Abort transaction')
+        self.assertIsNone(self.accounts.setting('rollback-check'))
+
+    def test_portfolios_are_isolated_and_trigger_once_under_concurrency(self):
+        alice, bob = self.app(1), self.app(2)
+        alice.save_holdings([dict(symbol='005930', average='75000')])
+        alice.save_holdings([dict(symbol='005930', average='76000')])
+        alice.save_rule(dict(symbol='005930', kind='profit', value='5'))
+        self.assertEqual(bob.state()['holdings'], [])
+        quote = dict(price='80000', timestamp=time.time(), received_at=time.time())
+        with ThreadPoolExecutor(4) as executor:
+            list(executor.map(lambda _: alice.evaluate('005930', quote), range(8)))
+        restarted = self.app(1)
+        self.assertEqual(len(restarted.state()['alerts']), 1)
+        self.assertEqual(restarted.state()['rules'][0]['enabled'], 0)
+        self.assertEqual(restarted.state()['holdings'][0]['average'], '76000')
+        self.assertEqual(bob.state()['alerts'], [])
+        with closing(alice.db()) as db, db:
+            db.execute('DELETE FROM holdings WHERE symbol=?', ('005930',))
+        self.assertEqual(alice.state()['rules'], [])
+
+    def test_push_keys_subscriptions_queue_and_logout_persist(self):
+        _, token = self.accounts.authenticate('alice', 'postgres-fixture-only', True)
+        user = dict(self.accounts.session(token))
+        with patch.dict(os.environ, {'VAPID_PRIVATE_KEY': '', 'VAPID_SUBJECT': ''}):
+            with ThreadPoolExecutor(2) as executor:
+                pushes = list(executor.map(lambda _: Push(self.accounts, 'https://classroom.example'), range(2)))
+            self.assertEqual(pushes[0].public_key, pushes[1].public_key)
+            push = pushes[0]
+            with tempfile.TemporaryDirectory() as replacement:
+                restarted = Push(Accounts(replacement, self.url), 'https://classroom.example')
+                self.assertEqual(restarted.public_key, push.public_key)
+                self.assertFalse((Path(replacement) / 'push-config.json').exists())
+        key = ec.generate_private_key(ec.SECP256R1()).public_key()
+        subscription = dict(endpoint='https://fcm.googleapis.com/fcm/send/postgres-fixture',
+                            keys=dict(p256dh=encode(key.public_bytes(serialization.Encoding.X962,
+                                                       serialization.PublicFormat.UncompressedPoint)),
+                                      auth=encode(os.urandom(16))))
+        push.register(user['id'], token, subscription)
+        created = time.time()
+        alert_id = -time.time_ns()
+        for _ in range(2):
+            push.queue(user, alert_id, created, 'Fixture alert', 'Synthetic fixture price')
+        self.assertEqual(push.state(user['id'], token)['jobs'], {'pending': 1})
+        self.assertNotIn(push.private_key, json.dumps(push.state(user['id'], token)))
+        with patch.object(push, 'send', return_value='accepted') as send:
+            push.deliver()
+            push.deliver()
+            send.assert_called_once()
+        self.assertEqual(push.state(user['id'], token)['jobs'], {'accepted': 1})
+        self.accounts.logout(token)
+        self.assertEqual(push.state(user['id'], token)['jobs'], {})
+
+    def test_http_restart_preserves_account_rule_and_public_push_key(self):
+        environment = dict(DATABASE_URL=self.url, MARKET_PROVIDER='yahoo', SANDBOX_AUTO_PUSH='1',
+                           SANDBOX_PUBLIC_ORIGIN='https://classroom.example',
+                           SANDBOX_INVITE_CODE='postgres-fixture-invite', VAPID_PRIVATE_KEY='', VAPID_SUBJECT='')
+
+        def request(server, route, data=None, cookie=''):
+            with closing(HTTPConnection('127.0.0.1', server.server_port, timeout=10)) as connection:
+                connection.request('GET' if data is None else 'POST', route,
+                                   None if data is None else json.dumps(data),
+                                   dict(Host='classroom.example', Origin='https://classroom.example',
+                                        Cookie=cookie, **{'X-Sandbox-Request': '1'}))
+                response = connection.getresponse()
+                return response.status, dict(response.getheaders()), json.loads(response.read())
+
+        with patch.dict(os.environ, environment):
+            for attempt in range(2):
+                with tempfile.TemporaryDirectory() as directory:
+                    server = SandboxServer(0, directory)
+                    thread = threading.Thread(target=server.serve_forever, daemon=True)
+                    thread.start()
+                    try:
+                        self.assertEqual(request(server, '/healthz')[2]['storage'], 'postgresql')
+                        if attempt == 0:
+                            status, headers, body = request(server, '/api/signup', dict(
+                                username='alice', password='postgres-fixture-only', invite='postgres-fixture-invite'))
+                            self.assertEqual(status, 200, body)
+                            cookie = headers['Set-Cookie'].split(';')[0]
+                            self.assertEqual(request(server, '/api/holdings', dict(rows=[dict(symbol='TSLA')]), cookie)[0], 200)
+                            self.assertEqual(request(server, '/api/rules', dict(symbol='TSLA', kind='above', value='400'), cookie)[0], 200)
+                        status, _, state = request(server, '/api/state', cookie=cookie)
+                        self.assertEqual(status, 200, state)
+                        self.assertEqual(state['holdings'][0]['symbol'], 'TSLA')
+                        self.assertEqual(len(state['rules']), 1)
+                        if attempt == 0:
+                            public_key = state['push']['public_key']
+                        else:
+                            self.assertEqual(state['push']['public_key'], public_key)
+                        self.assertFalse(list(Path(directory).glob('*.sqlite3')))
+                        with patch.object(server.accounts.database, 'health', side_effect=psycopg.OperationalError('private-detail')):
+                            self.assertEqual(request(server, '/healthz'), (503, unittest.mock.ANY, {'ok': False}))
+                    finally:
+                        server.shutdown()
+                        server.server_close()
+                        thread.join()
+
+
+if __name__ == '__main__':
+    unittest.main()
