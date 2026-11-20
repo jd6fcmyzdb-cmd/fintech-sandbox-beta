@@ -21,7 +21,7 @@ import time
 import unicodedata
 from urllib.parse import urlsplit
 from accounts import Accounts, SESSION_SECONDS
-from database import Database, DATABASE_ERRORS
+from database import Database, DATABASE_ERRORS, failure_hint
 from history import sample_history
 from kis import KisClient
 from security import RateLimiter
@@ -585,8 +585,9 @@ if __name__ == '__main__':
     try:
         server = SandboxServer(int(os.getenv('PORT') or os.getenv('SANDBOX_PORT', '8771')),
                                os.getenv('SANDBOX_DATA_DIR', str(ROOT/'data')))
-    except DATABASE_ERRORS + (OSError,):
-        raise SystemExit('데이터 저장소에 연결하지 못했습니다. 서버 환경의 DATABASE_URL과 DB 상태를 확인하세요.') from None
+    except DATABASE_ERRORS + (OSError,) as error:
+        code, hint = failure_hint(error)
+        raise SystemExit(f'데이터 저장소 초기화 실패 [{code}]: {hint}') from None
 
     def monitor():
         next_check = 0

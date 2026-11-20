@@ -19,6 +19,40 @@ INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
 _connections = threading.BoundedSemaphore(8)
 
 
+def failure_hint(error):
+    """Return only fixed diagnostics; libpq messages can contain credentials."""
+    state = getattr(error, 'sqlstate', None)
+    message = str(error).lower()
+    if state == '28P01' or 'password authentication failed' in message:
+        return 'DB_AUTH', 'DB 사용자 또는 비밀번호가 일치하지 않습니다. 연결된 POSTGRES_URI를 확인하세요.'
+    if state == '3D000' or ('database ' in message and 'does not exist' in message):
+        return 'DB_NAME', '접속 대상 데이터베이스가 없습니다. DB가 생성한 POSTGRES_URI를 연결하세요.'
+    if state == '42501':
+        return 'DB_PERMISSION', 'DB 연결 계정에 앱 테이블 또는 스키마 생성 권한이 없습니다.'
+    if state == '57P03' or 'database system is starting up' in message:
+        return 'DB_STARTING', 'DB가 아직 시작 중입니다. fintech-db의 Running 상태를 확인하세요.'
+    if state == '53300' or 'too many connections' in message:
+        return 'DB_CONNECTION_LIMIT', 'DB 동시 연결 한도에 도달했습니다.'
+    if any(part in message for part in ('could not translate host name', 'name or service not known',
+                                       'temporary failure in name resolution', 'nodename nor servname',
+                                       'failed to resolve host')):
+        return 'DB_DNS', 'DB 내부 주소를 찾지 못했습니다. 같은 프로젝트의 POSTGRES_URI 연결인지 확인하세요.'
+    if any(part in message for part in ('missing "="', 'invalid connection option', 'invalid percent-encoded',
+                                       'invalid uri', 'invalid integer value')):
+        return 'DB_URL_FORMAT', 'DATABASE_URL 형식이 올바르지 않습니다. 직접 입력 대신 DB 연결 값을 상속하세요.'
+    if any(part in message for part in ('certificate', 'ssl ', 'ssl:', 'tls ', 'tls:')):
+        return 'DB_TLS', 'DB 암호화 연결에 실패했습니다. DB의 TLS 설정과 연결 값을 확인하세요.'
+    if 'no pg_hba.conf entry' in message:
+        return 'DB_ACCESS', 'DB가 이 서버의 접속을 허용하지 않습니다. 프로젝트와 네트워크 설정을 확인하세요.'
+    if any(part in message for part in ('timeout', 'timed out')):
+        return 'DB_TIMEOUT', 'DB 연결 시간이 초과됐습니다. DB Running 상태와 내부 네트워크 연결을 확인하세요.'
+    if any(part in message for part in ('connection refused', 'network is unreachable', 'no route to host')):
+        return 'DB_NETWORK', 'DB 서버에 연결할 수 없습니다. DB 상태와 내부 연결 값의 종류를 확인하세요.'
+    if isinstance(error, OSError) and not isinstance(error, psycopg.Error):
+        return 'DB_LOCAL_RESOURCE', '서버 파일 또는 연결 자원을 준비하지 못했습니다.'
+    return 'DB_UNAVAILABLE', 'DB 접속 또는 초기화에 실패했습니다. DB 상태와 연결 설정을 확인하세요.'
+
+
 class Row:
     """Match sqlite3.Row's named access, positional access and iteration."""
 

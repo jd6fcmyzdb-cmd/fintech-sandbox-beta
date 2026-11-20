@@ -3,17 +3,53 @@ import os
 import sys
 import tempfile
 import unittest
+import subprocess
 from unittest.mock import patch
 
 import psycopg
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 from accounts import Accounts
-from database import Database
+from database import Database, failure_hint
 from server import SandboxServer
 
 
 class DatabaseSecurityTests(unittest.TestCase):
+    def test_diagnostics_classify_failures_without_exposing_connection_details(self):
+        secret = 'private-user:private-password@private-host'
+        failures = [
+            (psycopg.OperationalError('password authentication failed ' + secret), 'DB_AUTH'),
+            (psycopg.OperationalError('could not translate host name ' + secret), 'DB_DNS'),
+            (psycopg.OperationalError('connection timeout expired ' + secret), 'DB_TIMEOUT'),
+            (psycopg.OperationalError('connection refused ' + secret), 'DB_NETWORK'),
+            (psycopg.OperationalError('server does not support SSL, but SSL was required ' + secret), 'DB_TLS'),
+            (psycopg.ProgrammingError('missing "=" after ' + secret), 'DB_URL_FORMAT'),
+            (psycopg.errors.InsufficientPrivilege(secret), 'DB_PERMISSION'),
+            (psycopg.OperationalError(secret), 'DB_UNAVAILABLE'),
+        ]
+        for error, expected in failures:
+            with self.subTest(expected=expected):
+                code, hint = failure_hint(error)
+                self.assertEqual(code, expected)
+                for part in ('private-user', 'private-password', 'private-host'):
+                    self.assertNotIn(part, code + hint)
+
+    def test_startup_emits_safe_actionable_database_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            environment = dict(os.environ, MARKET_PROVIDER='yahoo', PYTHONUTF8='1', PYTHONIOENCODING='utf-8',
+                               SANDBOX_DATA_DIR=directory, SANDBOX_REQUIRE_DATABASE='1',
+                               SANDBOX_PUBLIC_ORIGIN='https://classroom.example',
+                               SANDBOX_INVITE_CODE='classroom-test-invite',
+                               DATABASE_URL='postgresql://private-user:private-password@127.0.0.1:1/fixture?sslmode=disable')
+            result = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / 'app/server.py')],
+                                    env=environment, capture_output=True, timeout=15, encoding='utf-8')
+            self.assertNotEqual(result.returncode, 0)
+            output = result.stdout + result.stderr
+            self.assertRegex(output, r'\[DB_(NETWORK|TIMEOUT)\]')
+            self.assertNotIn('private-password', output)
+            self.assertNotIn('private-user', output)
+            self.assertNotIn('Traceback', output)
+
     def test_remote_database_requires_tls_and_valid_server_namespace(self):
         with tempfile.TemporaryDirectory() as directory:
             for namespace in ('public', 'fintech_user_0', 'fintech_user_1;DROP SCHEMA public', '../accounts'):
