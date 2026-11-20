@@ -25,6 +25,7 @@ class DatabaseSecurityTests(unittest.TestCase):
             (psycopg.OperationalError('server does not support SSL, but SSL was required ' + secret), 'DB_TLS'),
             (psycopg.ProgrammingError('missing "=" after ' + secret), 'DB_URL_FORMAT'),
             (psycopg.errors.InsufficientPrivilege(secret), 'DB_PERMISSION'),
+            (psycopg.errors.InsufficientPrivilege('permission denied for schema public ' + secret), 'DB_TABLE_PERMISSION'),
             (psycopg.OperationalError(secret), 'DB_UNAVAILABLE'),
         ]
         for error, expected in failures:

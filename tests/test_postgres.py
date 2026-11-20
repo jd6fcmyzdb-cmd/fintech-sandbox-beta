@@ -1,7 +1,7 @@
 """Integration checks against a disposable local PostgreSQL 17 database.
 
 Set TEST_DATABASE_URL to the local database named fintech_test. Never use a
-hosted/production URL: these tests reset the app schemas in their fixture DB.
+hosted/production URL: these tests reset the app tables in their fixture DB.
 """
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -38,10 +38,11 @@ class PostgresTests(unittest.TestCase):
         if details.get('host') not in ('127.0.0.1', 'localhost', '::1') or details.get('dbname') != 'fintech_test':
             raise RuntimeError('Tests require a disposable local database named fintech_test.')
         with psycopg.connect(self.url, autocommit=True) as connection:
-            namespaces = connection.execute(
-                "SELECT nspname FROM pg_namespace WHERE nspname='fintech_accounts' OR nspname ~ '^fintech_user_[0-9]+$'").fetchall()
-            for (name,) in namespaces:
-                connection.execute(sql.SQL('DROP SCHEMA {} CASCADE').format(sql.Identifier(name)))
+            tables = connection.execute(
+                "SELECT tablename FROM pg_tables WHERE schemaname='public' "
+                "AND tablename ~ '^fintech_(accounts|user_[1-9][0-9]*)_'").fetchall()
+            for (name,) in tables:
+                connection.execute(sql.SQL('DROP TABLE {} CASCADE').format(sql.Identifier('public', name)))
         self.directory = tempfile.TemporaryDirectory()
         self.accounts = Accounts(self.directory.name, self.url)
         self.addCleanup(self.directory.cleanup)
@@ -50,6 +51,17 @@ class PostgresTests(unittest.TestCase):
         path = Path(self.directory.name) / f'portfolio-{user_id}.sqlite3'
         return App(path, market=type('Market', (), {'source': 'yahoo'})(),
                    database=Database(path, f'fintech_user_{user_id}', self.url))
+
+    def test_schema_creation_is_not_required_and_tables_have_rls(self):
+        with closing(self.accounts.connect()) as db:
+            user = db.execute('SELECT current_user').fetchone()[0]
+            tables = db.execute("SELECT tablename,tableowner,rowsecurity FROM pg_tables "
+                                "WHERE schemaname='public' AND tablename LIKE 'fintech_accounts_%'").fetchall()
+            self.assertTrue(tables)
+            self.assertTrue(all(row['tableowner'] == user and row['rowsecurity'] for row in tables))
+            self.assertFalse(db.execute("SELECT 1 FROM pg_namespace WHERE nspname='fintech_accounts'").fetchone())
+            # Fixed SQL string literals must not be interpreted as identifiers.
+            self.assertEqual(db.execute("SELECT 'users' AS label").fetchone()['label'], 'users')
 
     def test_accounts_and_transactions_survive_new_local_directory(self):
         _, token = self.accounts.authenticate('alice', 'postgres-fixture-only', True)

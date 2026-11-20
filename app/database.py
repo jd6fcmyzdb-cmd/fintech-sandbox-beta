@@ -1,7 +1,7 @@
-"""SQLite for local use; private PostgreSQL schemas for the hosted beta.
+"""SQLite locally; account-scoped PostgreSQL tables in the hosted beta.
 
-Portfolio schemas preserve the same per-account separation as local files.
-Only server-generated schema names are accepted. No database credentials or
+Table prefixes preserve the same per-account separation as local files.
+Only server-generated prefixes are accepted. No database credentials or
 database exception details are returned by HTTP endpoints.
 """
 from contextlib import closing
@@ -17,6 +17,10 @@ from psycopg.conninfo import conninfo_to_dict
 DATABASE_ERRORS = (sqlite3.Error, psycopg.Error)
 INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
 _connections = threading.BoundedSemaphore(8)
+TABLES = frozenset(('users', 'sessions', 'app_settings', 'push_subscriptions', 'push_jobs',
+                   'holdings', 'rules', 'quotes', 'alerts'))
+INDEXES = frozenset(('push_jobs_due',))
+_objects = re.compile(r"'(?:''|[^'])*'|\b(?:" + '|'.join(sorted(TABLES | INDEXES)) + r')\b')
 
 
 def failure_hint(error):
@@ -28,7 +32,9 @@ def failure_hint(error):
     if state == '3D000' or ('database ' in message and 'does not exist' in message):
         return 'DB_NAME', '접속 대상 데이터베이스가 없습니다. DB가 생성한 POSTGRES_URI를 연결하세요.'
     if state == '42501':
-        return 'DB_PERMISSION', 'DB 연결 계정에 앱 테이블 또는 스키마 생성 권한이 없습니다.'
+        if 'permission denied for schema public' in message:
+            return 'DB_TABLE_PERMISSION', '일반 DB 계정에 기존 public 스키마의 USAGE 및 CREATE 권한이 필요합니다.'
+        return 'DB_PERMISSION', 'DB 실행 계정에 초기화 작업을 수행할 권한이 부족합니다.'
     if state == '57P03' or 'database system is starting up' in message:
         return 'DB_STARTING', 'DB가 아직 시작 중입니다. fintech-db의 Running 상태를 확인하세요.'
     if state == '53300' or 'too many connections' in message:
@@ -86,6 +92,25 @@ def postgres_ddl(statement):
     return re.sub(r'\bREAL\b', 'DOUBLE PRECISION', statement)
 
 
+def qualified_query(statement, prefix):
+    """Qualify our fixed table identifiers, leaving SQL string literals alone.
+
+    Values remain bound parameters. Scope comes from the authenticated numeric
+    account ID, never from an HTTP parameter or user-provided identifier.
+    """
+    parts, end = [], 0
+    for match in _objects.finditer(statement):
+        name = match.group()
+        if name.startswith("'"):
+            continue
+        parts.append(sql.SQL(statement[end:match.start()]))
+        parts.append(sql.Identifier('public', prefix + '_' + name) if name in TABLES
+                     else sql.Identifier(prefix + '_' + name))
+        end = match.end()
+    parts.append(sql.SQL(statement[end:]))
+    return sql.Composed(parts)
+
+
 class LocalConnection(sqlite3.Connection):
     def columns(self, table):
         if not re.fullmatch(r'[a-z_]+', table):
@@ -121,8 +146,9 @@ class PostgresConnection:
             self.connection.execute('BEGIN')
             self.active = True
             # Transaction-local state also works through transaction poolers.
-            self.connection.execute("SELECT set_config('search_path',%s,true)",
-                                    (self.namespace + ',pg_catalog',))
+            # Application tables are explicitly qualified. Resolve functions
+            # only in pg_catalog, so public objects cannot shadow built-ins.
+            self.connection.execute("SET LOCAL search_path=pg_catalog")
             self.connection.execute("SET LOCAL statement_timeout='15s'")
             self.connection.execute("SET LOCAL lock_timeout='5s'")
             self.connection.execute("SET LOCAL idle_in_transaction_session_timeout='30s'")
@@ -135,27 +161,32 @@ class PostgresConnection:
             return self.connection.execute('SELECT pg_advisory_xact_lock(%s)', (self.lock_id,))
         if statement.lstrip().startswith(('CREATE ', 'ALTER ')):
             statement = postgres_ddl(statement)
-        return self.connection.execute(statement.replace('?', '%s'), parameters)
+        return self.connection.execute(qualified_query(statement.replace('?', '%s'), self.namespace), parameters)
 
     def executemany(self, statement, parameters):
         self._begin()
         with self.connection.cursor() as cursor:
-            cursor.executemany(statement.replace('?', '%s'), parameters)
+            cursor.executemany(qualified_query(statement.replace('?', '%s'), self.namespace), parameters)
 
     def executescript(self, script):
         self._begin()
         self.connection.execute('SELECT pg_advisory_xact_lock(%s)', (self.lock_id,))
-        schema = sql.Identifier(self.namespace)
-        self.connection.execute(sql.SQL('CREATE SCHEMA IF NOT EXISTS {}').format(schema))
-        self.connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM PUBLIC').format(schema))
         for statement in script.split(';'):
             if statement.strip():
                 self.execute(statement.strip())
+        # Managed database app roles may create tables in public without being
+        # allowed to create schemas. Touch only tables owned by this app scope.
+        for name in re.findall(r'CREATE TABLE IF NOT EXISTS ([a-z_]+)', script):
+            if name not in TABLES:
+                raise ValueError('Unknown application table')
+            table = sql.Identifier('public', self.namespace + '_' + name)
+            self.connection.execute(sql.SQL('REVOKE ALL ON TABLE {} FROM PUBLIC').format(table))
+            self.connection.execute(sql.SQL('ALTER TABLE {} ENABLE ROW LEVEL SECURITY').format(table))
 
     def columns(self, table):
         return {row[0] for row in self.execute(
             'SELECT column_name FROM information_schema.columns WHERE table_schema=? AND table_name=?',
-            (self.namespace, table))}
+            ('public', self.namespace + '_' + table))}
 
     def __enter__(self):
         return self
