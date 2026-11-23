@@ -70,6 +70,20 @@ class YahooTests(unittest.TestCase):
                 rows = YahooClient().history('005930')
                 self.assertEqual(rows[-1], (day.date().isoformat(), '101'))
 
+    def test_rich_daily_bars_use_two_years_and_keep_high_and_volume(self):
+        day = pd.Timestamp.now(tz='Asia/Seoul').normalize()
+        frame = pd.DataFrame({'Close':[100,110], 'High':[105,120], 'Volume':[200,900]},
+                             index=[day-pd.Timedelta(days=1),day])
+        end = day+pd.Timedelta(hours=15,minutes=30)
+        metadata = dict(symbol='005930.KS',currency='KRW',currentTradingPeriod=dict(regular=dict(end=end)))
+        with patch('yfinance.Ticker') as ticker, patch('yahoo.time.time', return_value=end.timestamp()+2700):
+            ticker.return_value.history.return_value = frame
+            ticker.return_value.get_history_metadata.return_value = metadata
+            result = YahooClient().daily_bars('005930')
+            self.assertEqual(ticker.return_value.history.call_args.kwargs['period'], '2y')
+            self.assertEqual(result[-1]['high'], '120.0')
+            self.assertEqual(result[-1]['volume'], '900.0')
+
     def test_delayed_price_triggers_once_and_new_rule_can_use_same_bar(self):
         with tempfile.TemporaryDirectory() as directory:
             app = App(Path(directory) / 'portfolio.sqlite3', market=YahooClient())

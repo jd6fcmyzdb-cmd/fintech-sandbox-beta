@@ -3,9 +3,11 @@ from contextlib import closing
 from datetime import datetime, time as day_time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import time
+import json
 from zoneinfo import ZoneInfo
 
 from catalog import CATALOG, BY_SYMBOL, supported_symbol
+from indicators import calculate_series
 
 INTERVAL = 600
 REQUEST_GAP = 10
@@ -77,6 +79,15 @@ class SharedMarket:
                     name TEXT PRIMARY KEY, next_request REAL NOT NULL DEFAULT 0
                 );
             ''')
+            for table, fields in {
+                'market_bars': [('high', 'TEXT'), ('volume', 'TEXT')],
+                'market_symbols': [('indicator_snapshot', "TEXT NOT NULL DEFAULT ''"),
+                                   ('history_version', 'INTEGER NOT NULL DEFAULT 0')]
+            }.items():
+                columns = db.columns(table)
+                for name, definition in fields:
+                    if name not in columns:
+                        db.execute('ALTER TABLE ' + table + ' ADD COLUMN ' + name + ' ' + definition)
             staggered = [item for pair in zip(CATALOG[:25], CATALOG[25:]) for item in pair]
             for index, row in enumerate(staggered):
                 db.execute('INSERT INTO market_symbols(symbol,name,region,ticker,next_quote,next_history) '
@@ -84,6 +95,9 @@ class SharedMarket:
                            'name=excluded.name,region=excluded.region,ticker=excluded.ticker',
                            (row['symbol'], row['name'], row['region'], row['ticker'],
                             now + index * REQUEST_GAP, now + 300 + index * REQUEST_GAP))
+                due = now + index * REQUEST_GAP
+                db.execute('UPDATE market_symbols SET next_history=? WHERE symbol=? AND history_version=0 AND next_history>?',
+                           (due, row['symbol'], due))
             db.execute("INSERT INTO market_clock(name,next_request) VALUES('upstream',0) ON CONFLICT(name) DO NOTHING")
 
     def _claim(self, now):
@@ -130,24 +144,39 @@ class SharedMarket:
                     db.execute('UPDATE market_symbols SET lease_until=0,next_quote=? WHERE symbol=?',
                                (next_quote_time(symbol, now), symbol))
                 return symbol, self.quote(symbol, now=now)
-            bars = self.provider.history(symbol)
+            rich = callable(getattr(type(self.provider), 'daily_bars', None))
+            bars = self.provider.daily_bars(symbol) if rich else [dict(day=day, price=price) for day, price in self.provider.history(symbol)]
             if not bars:
                 raise ValueError('완료된 일봉이 없습니다.')
             validated = []
-            for day, price in bars:
+            for bar in bars:
+                day, price = bar['day'], bar['price']
                 date = datetime.strptime(day, '%Y-%m-%d').date()
-                if date > session_times(symbol, now)[0].date():
+                local, _, close = session_times(symbol, now)
+                observed = datetime.combine(date, close, local.tzinfo).timestamp()
+                if observed + 1800 > now:
                     raise ValueError('일봉 날짜를 확인하지 못했습니다.')
                 value = Decimal(str(price))
                 if not value.is_finite() or value <= 0:
                     raise ValueError('일봉 응답을 확인하지 못했습니다.')
-                validated.append((symbol, day, str(value)))
+                high = Decimal(str(bar['high'])) if bar.get('high') is not None else None
+                volume = Decimal(str(bar['volume'])) if bar.get('volume') is not None else None
+                if high is not None and (not high.is_finite() or high < value):
+                    raise ValueError('고가 응답을 확인하지 못했습니다.')
+                if volume is not None and (not volume.is_finite() or volume < 0):
+                    raise ValueError('거래량 응답을 확인하지 못했습니다.')
+                validated.append((symbol, day, str(value), str(high) if high is not None else None,
+                                  str(volume) if volume is not None else None))
+            if [row[1] for row in validated] != sorted(set(row[1] for row in validated)):
+                raise ValueError('일봉 순서를 확인하지 못했습니다.')
+            series = calculate_series([dict(day=row[1], price=row[2], high=row[3], volume=row[4]) for row in validated])
+            snapshot = dict(series[-1], received_at=now, as_of=observed, source=self.source)
             with closing(self.database.connect()) as db, db:
-                db.executemany('INSERT INTO market_bars(symbol,day,price) VALUES(?,?,?) '
-                               'ON CONFLICT(symbol,day) DO UPDATE SET price=excluded.price', validated)
-                db.execute('UPDATE market_symbols SET history_error=?,next_history=?,lease_until=0 WHERE symbol=?',
-                           ('', next_history_time(symbol, now), symbol))
-            return None
+                db.executemany('INSERT INTO market_bars(symbol,day,price,high,volume) VALUES(?,?,?,?,?) '
+                               'ON CONFLICT(symbol,day) DO UPDATE SET price=excluded.price,high=excluded.high,volume=excluded.volume', validated)
+                db.execute('UPDATE market_symbols SET history_error=?,next_history=?,lease_until=0,indicator_snapshot=?,history_version=1 WHERE symbol=?',
+                           ('', next_history_time(symbol, now), json.dumps(snapshot, allow_nan=False), symbol))
+            return symbol, dict(event='daily', snapshot=snapshot)
         except (OSError, ValueError, InvalidOperation, KeyError, TypeError):
             # Fixed errors only: provider exceptions must not become public logs.
             with closing(self.database.connect()) as db, db:
@@ -179,10 +208,28 @@ class SharedMarket:
             raise ValueError('서버가 과거 일봉을 준비 중입니다. 잠시 후 다시 확인해 주세요.')
         return tuple((row['day'], row['price']) for row in reversed(rows))
 
+    def indicator_snapshot(self, symbol):
+        symbol = supported_symbol(symbol)
+        with closing(self.database.connect()) as db:
+            row = db.execute('SELECT indicator_snapshot,history_error FROM market_symbols WHERE symbol=?', (symbol,)).fetchone()
+        snapshot = json.loads(row['indicator_snapshot']) if row and row['indicator_snapshot'] else None
+        return dict(snapshot=snapshot, error=row['history_error'] if row else '', provider=self.name)
+
+    def daily_history(self, symbol):
+        symbol = supported_symbol(symbol)
+        with closing(self.database.connect()) as db:
+            rows = db.execute('SELECT day,price,high,volume FROM market_bars WHERE symbol=? ORDER BY day', (symbol,)).fetchall()
+        return [dict(row) for row in rows]
+
     def catalog(self):
         with closing(self.database.connect()) as db:
             rows = {row['symbol']: dict(row) for row in db.execute(
-                'SELECT symbol,price,timestamp,received_at,error,history_error FROM market_symbols')}
+                'SELECT symbol,price,timestamp,received_at,error,history_error,indicator_snapshot FROM market_symbols')}
+        for row in rows.values():
+            snapshot = json.loads(row.pop('indicator_snapshot')) if row['indicator_snapshot'] else None
+            row.pop('indicator_snapshot', None)
+            row['indicators_ready'] = bool(snapshot and all(snapshot.get(key) is not None for key in ('rsi','volume','drawdown','ma_distance')))
+            row['indicator_day'] = snapshot['day'] if snapshot else None
         return [dict(stock, **{key: value for key, value in rows.get(stock['symbol'], {}).items() if key != 'symbol'})
                 for stock in CATALOG]
 

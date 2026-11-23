@@ -30,6 +30,7 @@ from push import Push
 from yahoo import YahooClient
 from catalog import CATALOG, BY_SYMBOL, STOCKS, supported_symbol
 from shared_market import SharedMarket, INTERVAL
+from indicators import validate_config, describe, matches, calculate_series, readings
 
 ROOT = Path(__file__).resolve().parent
 OCR_BASE = '/assets/ocr/6.0.1/'
@@ -40,7 +41,7 @@ OCR_ASSETS.update({OCR_BASE + name: 'application/wasm' for name in
 OCR_ASSETS.update({OCR_BASE + 'lang/' + language + '.traineddata.gz': 'application/gzip'
                   for language in ('kor', 'eng')})
 ALIASES = {alias: row['symbol'] for row in CATALOG for alias in [row['name'], *row['aliases']]}
-TYPES = {'above': '목표가 이상', 'below': '목표가 이하', 'stop': '손절', 'profit': '익절'}
+TYPES = {'above': '목표가 이상', 'below': '목표가 이하', 'stop': '손절', 'profit': '익절', 'indicators': '지표 조합'}
 
 
 def candidates(text):
@@ -77,7 +78,7 @@ def number(value, label, optional=False):
 
 def rule_values(data, holding):
     kind = data['kind']
-    if kind not in TYPES:
+    if kind not in TYPES or kind == 'indicators':
         raise ValueError('조건을 선택하세요.')
     value = Decimal(number(data['value'], '조건 값'))
     if kind not in ('stop', 'profit'):
@@ -127,9 +128,11 @@ class App:
                 );
             """)
             for table, fields in {
+                'rules': [('config', "TEXT NOT NULL DEFAULT ''")],
                 'quotes': [('received_at', 'REAL NOT NULL DEFAULT 0'),
                            ('eligible', 'INTEGER NOT NULL DEFAULT 1'), ('source', "TEXT NOT NULL DEFAULT 'legacy'")],
-                'alerts': [('received_at', 'REAL NOT NULL DEFAULT 0'), ('source', "TEXT NOT NULL DEFAULT 'legacy'")]
+                'alerts': [('received_at', 'REAL NOT NULL DEFAULT 0'), ('source', "TEXT NOT NULL DEFAULT 'legacy'"),
+                           ('details', "TEXT NOT NULL DEFAULT ''")]
             }.items():
                 columns = db.columns(table)
                 for name, definition in fields:
@@ -171,11 +174,66 @@ class App:
             holding = db.execute('SELECT * FROM holdings WHERE symbol=?', (symbol,)).fetchone()
             if not holding:
                 raise ValueError('보유 종목을 먼저 등록하세요.')
-            value, threshold = rule_values(data, holding)
+            config = ''
+            if kind == 'indicators':
+                if self.demo or not callable(getattr(type(self.market), 'indicator_snapshot', None)):
+                    raise ValueError('실제 일봉 시세가 연결된 앱에서 지표 규칙을 등록할 수 있습니다.')
+                config = json.dumps(validate_config(data.get('config')), allow_nan=False)
+                value = threshold = 0
+            else:
+                value, threshold = rule_values(data, holding)
             if db.execute('SELECT count(*) FROM rules WHERE enabled=1').fetchone()[0] >= 100:
                 raise ValueError('활성 룰은 최대 100개입니다.')
-            db.execute('INSERT INTO rules(symbol,kind,value,threshold,created,mode) VALUES(?,?,?,?,?,?)',
-                       (symbol, kind, str(value), str(threshold), time.time(), self.mode))
+            db.execute('INSERT INTO rules(symbol,kind,value,threshold,created,mode,config) VALUES(?,?,?,?,?,?,?)',
+                       (symbol, kind, str(value), str(threshold), time.time(), self.mode, config))
+
+    def indicator_data(self, symbol):
+        symbol = supported_symbol(symbol)
+        with closing(self.db()) as db:
+            if not db.execute('SELECT 1 FROM holdings WHERE symbol=?', (symbol,)).fetchone():
+                raise ValueError('보유 종목을 먼저 등록하세요.')
+        if self.demo or not callable(getattr(type(self.market), 'indicator_snapshot', None)):
+            raise ValueError('실제 일봉 시세를 연결해 주세요.')
+        return self.market.indicator_snapshot(symbol)
+
+    def preview_indicators(self, data):
+        symbol = supported_symbol(data['symbol'])
+        self.indicator_data(symbol)
+        config = validate_config(data.get('config'))
+        bars = self.market.daily_history(symbol)
+        if not bars:
+            raise ValueError('일봉을 준비하고 있어요. 잠시 후 다시 확인해 주세요.')
+        from datetime import date, timedelta
+        cutoff = (date.fromisoformat(bars[-1]['day']) - timedelta(days=90)).isoformat()
+        points = [dict(row, matched=matches(config, row)) for row in calculate_series(bars) if row['day'] >= cutoff]
+        return dict(symbol=symbol, name=STOCKS[symbol], description=describe(config), config=config,
+                    points=points, first_alert=next((i for i, row in enumerate(points) if row['matched'] is True), None),
+                    evaluated=sum(row['matched'] is not None for row in points),
+                    matched_days=sum(row['matched'] is True for row in points), source='market')
+
+    def evaluate_indicators(self, symbol, snapshot):
+        observed, received = snapshot['as_of'], snapshot['received_at']
+        now = time.time()
+        if (snapshot.get('source') != self.source or not all(math.isfinite(value) for value in (observed, received))
+                or not 0 < observed <= received <= now + 60 or now - received > 1800 or now - observed > 7 * 86400):
+            return
+        price = number(snapshot['price'], '종가')
+        with closing(self.db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            rules = db.execute("SELECT * FROM rules WHERE symbol=? AND kind='indicators' AND mode=? "
+                               'AND enabled=1 AND created<=? AND last_quote<?', (symbol, self.mode, observed, observed)).fetchall()
+            for rule in rules:
+                config = validate_config(json.loads(rule['config']))
+                reached = matches(config, snapshot)
+                if reached is None:
+                    continue
+                db.execute('UPDATE rules SET last_quote=?,enabled=? WHERE id=?', (observed, int(not reached), rule['id']))
+                if reached:
+                    details = json.dumps(dict(description=describe(config), readings=readings(config, snapshot),
+                                              config=config, snapshot=snapshot), allow_nan=False)
+                    db.execute('INSERT INTO alerts(rule_id,symbol,kind,threshold,price,timestamp,created,mode,delivery,received_at,source,details) '
+                               'VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', (rule['id'], symbol, 'indicators', '0', price, observed,
+                               now, self.mode, 'pending' if self.mail_enabled else 'app', received, self.source, details))
 
     def preview_rule(self, data):
         symbol, kind = supported_symbol(data['symbol']), data['kind']
@@ -217,7 +275,7 @@ class App:
                                                 int(eligible), self.source))
             if not eligible:
                 return
-            rules = db.execute('SELECT * FROM rules WHERE symbol=? AND mode=? AND enabled=1 AND created<=? AND last_quote<?',
+            rules = db.execute("SELECT * FROM rules WHERE symbol=? AND mode=? AND kind!='indicators' AND enabled=1 AND created<=? AND last_quote<?",
                                (symbol, self.mode, received, observed)).fetchall()
             for rule in rules:
                 price, threshold = map(Decimal, (quote['price'], rule['threshold']))
@@ -292,6 +350,11 @@ class App:
                 if table == 'alerts':
                     query += ' ORDER BY id DESC LIMIT 100'
                 result[table] = [dict(row) for row in db.execute(query)]
+        for rule in result['rules']:
+            rule['config'] = json.loads(rule['config']) if rule['config'] else None
+            rule['description'] = describe(rule['config']) if rule['config'] else ''
+        for alert in result['alerts']:
+            alert['details'] = json.loads(alert['details']) if alert['details'] else None
         return dict(result, mode=self.mode, mail=self.mail_enabled, last_check=self.last_check,
                     provider=getattr(self.market, 'name', '테스트 가격'), provider_id=self.source)
 
@@ -420,7 +483,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == '/api/catalog':
             stocks = self.server.market.catalog() if isinstance(self.server.market, SharedMarket) else list(CATALOG)
             self.reply(dict(stocks=stocks, interval=INTERVAL, total=len(stocks),
-                            ready=sum(row.get('price') is not None for row in stocks)))
+                            ready=sum(row.get('price') is not None for row in stocks),
+                            indicators_ready=sum(bool(row.get('indicators_ready')) for row in stocks)))
         elif self.path == '/api/session':
             user = self.server.accounts.session(self.token())
             self.reply({'username': user['username'] if user else None})
@@ -494,7 +558,7 @@ class Handler(BaseHTTPRequestHandler):
             app = self.server.portfolio(user['id'])
             if not self.server.limits.allow(('write-user', user['id']), 30, 60):
                 return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
-            if self.path in ('/api/check', '/api/rule-preview'):
+            if self.path in ('/api/check', '/api/rule-preview', '/api/indicator-preview'):
                 if not self.server.limits.allow(('market-user', user['id']), 6, 60):
                     return self.reply({'error': '시세 조회는 분당 6회까지 가능합니다.'}, 429)
             if self.path == '/api/holdings':
@@ -505,6 +569,10 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.public_origin and data.get('source') != 'market':
                     raise ValueError('배포 앱은 저장된 실제 일봉으로만 미리 보기를 제공합니다.')
                 return self.reply(app.preview_rule(data))
+            elif self.path == '/api/indicator-state':
+                return self.reply(app.indicator_data(data['symbol']))
+            elif self.path == '/api/indicator-preview':
+                return self.reply(app.preview_indicators(data))
             elif self.path == '/api/cancel':
                 with closing(app.db()) as db, db:
                     db.execute('UPDATE rules SET enabled=0 WHERE id=?', (int(data['id']),))
@@ -574,6 +642,7 @@ class SandboxServer(ThreadingHTTPServer):
         self.connections = threading.BoundedSemaphore(32)
         self.limits = RateLimiter()
         self.portfolios = {}
+        self.next_daily_reconcile = 0
         self.portfolio_lock = threading.Lock()
         bind = os.getenv('SANDBOX_BIND_HOST', '0.0.0.0' if self.public_origin else '127.0.0.1')
         if bind not in ('127.0.0.1', '0.0.0.0'):
@@ -614,6 +683,9 @@ class SandboxServer(ThreadingHTTPServer):
                     f"관측 가격 {alert['price']} · 설정 기준 {alert['threshold']} · "
                     f"가격 기준 {datetime.fromtimestamp(alert['timestamp'], timezone.utc).isoformat(timespec='seconds')}"
                     + (' · Yahoo 지연 시세' if alert['source'] == 'yahoo' else ''))
+            if alert['kind'] == 'indicators':
+                body = (f"{STOCKS[alert['symbol']]} · 지표 조건 충족 · {alert['details']['description']} · "
+                        f"관측 {alert['details']['readings']} · {alert['details']['snapshot']['day']} 확정 일봉 · 종가 {alert['price']}")
             self.push.queue(user, alert['id'], alert['created'], '내 투자 규칙에 도달했어요', body)
 
     def apply_market_quote(self, symbol, quote):
@@ -624,7 +696,31 @@ class SandboxServer(ThreadingHTTPServer):
             with closing(app.db()) as db:
                 holding = db.execute('SELECT 1 FROM holdings WHERE symbol=?', (symbol,)).fetchone()
             if holding:
-                app.evaluate(symbol, quote)
+                if quote.get('event') == 'daily':
+                    app.evaluate_indicators(symbol, quote['snapshot'])
+                else:
+                    app.evaluate(symbol, quote)
+                self.queue_alerts(user)
+
+    def reconcile_daily(self, now=None):
+        """Retry persisted daily observations after restart/temporary DB errors."""
+        now = time.time() if now is None else now
+        if now < self.next_daily_reconcile or not isinstance(self.market, SharedMarket):
+            return
+        self.next_daily_reconcile = now + 60
+        snapshots = {}
+        with closing(self.accounts.connect()) as db:
+            users = [dict(row) for row in db.execute('SELECT id,username FROM users')]
+        for user in users:
+            app = self.portfolio(user['id'])
+            with closing(app.db()) as db:
+                symbols = [row[0] for row in db.execute("SELECT DISTINCT symbol FROM rules WHERE kind='indicators' AND enabled=1 AND mode='market'")]
+            for symbol in symbols:
+                if symbol not in snapshots:
+                    snapshots[symbol] = self.market.indicator_snapshot(symbol)['snapshot']
+                if snapshots[symbol]:
+                    app.evaluate_indicators(symbol, snapshots[symbol])
+            if symbols:
                 self.queue_alerts(user)
 
 
@@ -642,6 +738,7 @@ if __name__ == '__main__':
                 updated = server.market.step()
                 if updated:
                     server.apply_market_quote(*updated)
+                server.reconcile_daily()
             except DATABASE_ERRORS + (ValueError, OSError):
                 print('공유 시세 감시 작업 재시도 필요', flush=True)
             time.sleep(1)

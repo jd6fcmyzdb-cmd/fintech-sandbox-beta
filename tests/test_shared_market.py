@@ -96,6 +96,28 @@ class SharedMarketTests(unittest.TestCase):
         self.assertNotIn('private', stock['error'])
         self.assertTrue(stock['error'])
 
+    def test_rich_history_update_emits_daily_snapshot_and_survives_restart(self):
+        from datetime import date, timedelta
+        last = date(2026,11,20)
+        bars = [dict(day=(last-timedelta(days=499-i)).isoformat(),price='100',high='200',volume='100') for i in range(500)]
+        bars[-1]['volume'] = '300'
+        class RichFeed:
+            name, source = 'rich fixture', 'yahoo'
+            def daily_bars(self, symbol):
+                return bars
+        self.only_samsung_due()
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('UPDATE market_symbols SET next_quote=?,next_history=? WHERE symbol=?',(BASE+10000,BASE,'005930'))
+        self.market.provider = RichFeed()
+        symbol, event = self.market.step(now=BASE)
+        self.assertEqual((symbol,event['event']),('005930','daily'))
+        self.assertEqual(event['snapshot']['volume'],3)
+        self.assertEqual(event['snapshot']['drawdown'],50)
+        restarted = SharedMarket(self.accounts,RichFeed(),now=BASE+1)
+        self.assertEqual(restarted.indicator_snapshot('005930')['snapshot']['volume'],3)
+        self.assertEqual(len(restarted.daily_history('005930')),500)
+        self.assertEqual(next(row for row in restarted.catalog() if row['symbol']=='005930')['indicators_ready'],True)
+
     def test_market_hours_weekends_and_us_daylight_saving(self):
         friday_close = datetime(2026, 11, 20, 7, 0, tzinfo=timezone.utc).timestamp()
         monday_open = datetime(2026, 11, 23, 0, 0, tzinfo=timezone.utc).timestamp()

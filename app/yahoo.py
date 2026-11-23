@@ -46,7 +46,7 @@ class YahooClient:
         import yfinance
         try:
             stock = yfinance.Ticker(ticker)
-            frame = stock.history(period='5d' if operation == 'quote' else '3mo',
+            frame = stock.history(period='5d' if operation == 'quote' else '2y' if operation == 'bars' else '3mo',
                                   interval='5m' if operation == 'quote' else '1d',
                                   auto_adjust=False, actions=False, timeout=10)
             metadata = stock.get_history_metadata()
@@ -79,6 +79,18 @@ class YahooClient:
             end = end.timestamp() if hasattr(end, 'timestamp') else end
             settled = bool(end and received >= end + 1800
                            and datetime.fromtimestamp(end, series.index.tz).date() == today)
+            if operation == 'bars':
+                rows = []
+                for stamp, row in frame.sort_index().iterrows():
+                    if stamp.date() > today or (stamp.date() == today and not settled):
+                        continue
+                    close, high, volume = map(float, (row['Close'], row['High'], row['Volume']))
+                    if not all(isfinite(value) for value in (close, high, volume)) or close <= 0 or high < close or volume < 0:
+                        raise ValueError
+                    rows.append(dict(day=stamp.date().isoformat(), price=str(close), high=str(high), volume=str(volume)))
+                if not rows:
+                    raise ValueError
+                return tuple(rows)
             rows = tuple((stamp.date().isoformat(), str(price)) for stamp, price in series.items()
                          if stamp.date() < today or (stamp.date() == today and settled))
             if not rows:
@@ -94,3 +106,6 @@ class YahooClient:
 
     def history(self, symbol):
         return self.cached('history', symbol, 900)
+
+    def daily_bars(self, symbol):
+        return self.cached('bars', symbol, 900)

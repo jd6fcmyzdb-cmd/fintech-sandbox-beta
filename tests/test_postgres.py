@@ -86,6 +86,29 @@ class PostgresTests(unittest.TestCase):
         feed.quote.assert_called_once()
         feed.history.assert_called_once()
 
+    def test_indicator_config_and_alert_snapshot_persist_with_account_isolation(self):
+        market = SharedMarket(self.accounts, type('Feed',(),{'name':'fixture','source':'yahoo'})())
+        apps = []
+        now = time.time()
+        for name, threshold in [('alice',30),('bob',20)]:
+            _, token = self.accounts.authenticate(name,'fixture-password-only',signup=True)
+            user = self.accounts.session(token)
+            path = Path(self.directory.name)/f"portfolio-{user['id']}.sqlite3"
+            app = App(path,market=market,database=Database(path,f"fintech_user_{user['id']}",self.url))
+            app.save_holdings([dict(symbol='005930')])
+            with patch('server.time.time',return_value=now-3600):
+                app.save_rule(dict(symbol='005930',kind='indicators',config=dict(join='all',conditions=[dict(metric='rsi',op='le',value=threshold)])))
+            apps.append(app)
+        snapshot = dict(price='100',rsi=28,as_of=now-60,received_at=now,source='yahoo',day='fixture')
+        for app in apps:
+            app.evaluate_indicators('005930',snapshot)
+        self.assertEqual(len(apps[0].state()['alerts']),1)
+        self.assertEqual(len(apps[1].state()['alerts']),0)
+        restarted = App(apps[0].path,market=market,database=apps[0].database)
+        restarted.evaluate_indicators('005930',snapshot)
+        self.assertEqual(len(restarted.state()['alerts']),1)
+        self.assertEqual(restarted.state()['alerts'][0]['details']['snapshot']['rsi'],28)
+
     def test_accounts_and_transactions_survive_new_local_directory(self):
         _, token = self.accounts.authenticate('alice', 'postgres-fixture-only', True)
         with self.assertRaises(ValueError):

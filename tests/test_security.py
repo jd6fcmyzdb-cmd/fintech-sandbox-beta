@@ -145,6 +145,40 @@ class HttpSecurityTests(unittest.TestCase):
             quote.assert_not_called()
             history.assert_not_called()
 
+    def test_indicator_configuration_is_scoped_and_cache_reads_never_fetch_upstream(self):
+        alice, bob = self.signup('alice'), self.signup('bob')
+        self.call('/api/holdings', dict(rows=[dict(symbol='005930')]), alice)
+        config = dict(join='all', conditions=[dict(metric='rsi', op='le', value=30)])
+        self.assertEqual(self.call('/api/rules', dict(symbol='005930',kind='indicators',config=config), bob)[0], 400)
+        self.assertEqual(self.call('/api/rules', dict(symbol='005930',kind='indicators',config=config), alice)[0], 200)
+        state = json.loads(self.call('/api/state',cookie=alice)[2])
+        self.assertEqual(state['rules'][0]['config'], config)
+        with patch.object(self.server.market.provider,'quote') as quote, patch.object(self.server.market.provider,'history') as history:
+            self.assertEqual(self.call('/api/indicator-state',dict(symbol='005930'),alice)[0],200)
+            self.assertEqual(self.call('/api/indicator-state',dict(symbol='005930'),bob)[0],400)
+            self.assertEqual(self.call('/api/indicator-preview',dict(symbol='005930',config=config),alice)[0],400)
+            quote.assert_not_called(); history.assert_not_called()
+        config['conditions'][0]['value'] = float('nan')
+        self.assertEqual(self.call('/api/rules',dict(symbol='005930',kind='indicators',config=config),alice)[0],400)
+
+    def test_persisted_daily_snapshot_reconciles_once_without_upstream_fetch(self):
+        import time
+        cookie = self.signup('alice')
+        self.call('/api/holdings',dict(rows=[dict(symbol='005930')]),cookie)
+        now = time.time()
+        config = dict(join='all',conditions=[dict(metric='rsi',op='le',value=30)])
+        with patch('server.time.time',return_value=now-3600):
+            self.assertEqual(self.call('/api/rules',dict(symbol='005930',kind='indicators',config=config),cookie)[0],200)
+        snapshot = dict(price='100',rsi=28,as_of=now-60,received_at=now,source='kis',day='fixture')
+        with patch.object(self.server.market,'indicator_snapshot',return_value=dict(snapshot=snapshot)), \
+                patch.object(self.server.market.provider,'quote') as quote:
+            self.server.reconcile_daily(now=now)
+            self.server.reconcile_daily(now=now+60)
+            quote.assert_not_called()
+        state = json.loads(self.call('/api/state',cookie=cookie)[2])
+        self.assertEqual(len(state['alerts']),1)
+        self.assertEqual(state['alerts'][0]['details']['snapshot']['rsi'],28)
+
     def test_ocr_assets_are_streamed_and_only_allowlisted_files_are_served(self):
         status, headers, body = self.call('/assets/ocr/6.0.1/tesseract-core-lstm.wasm')
         self.assertEqual(status, 200)

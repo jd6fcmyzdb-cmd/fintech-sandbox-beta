@@ -384,6 +384,38 @@ th,td{padding:12px}
 @media(max-width:600px){input,select,textarea,.draft input,.draft select,#rule-form input,#rule-form select,.market-filters input,.market-filters select{font-size:16px}.capture-zone input{font-size:13px}.asset-text strong{font-size:14px}.holding-value strong{font-size:13px}.asset-text small{font-size:11px}.nav-button{font-size:12px}.draft label{font-size:12px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+
+.rule-mode-switch{display:flex;gap:6px;padding:5px;border:1px solid var(--line);background:#eaf0f9;border-radius:12px;width:max-content;margin-bottom:20px;max-width:100%}
+.rule-mode-switch button{min-height:38px;font-size:13px;padding:8px 17px;background:transparent;color:var(--muted);border:0;box-shadow:none}
+.rule-mode-switch button[aria-pressed="true"]{background:#fff;color:var(--blue);box-shadow:0 2px 7px #21346412}
+.rules-layout.indicator-mode{grid-template-columns:1fr}.indicator-mode .how-panel{display:none}
+.indicator-top-fields{display:grid;grid-template-columns:1fr 1fr;gap:17px;margin:20px 0}
+.sentence-box{padding:22px 24px;background:#eef3ff;border:1px solid #d4dffa;border-radius:14px;margin-bottom:19px}
+.sentence-box>span{font-size:11px;color:#3e5694;font-weight:800}.sentence-box>p{font-size:19px;font-weight:750;line-height:1.8;letter-spacing:-.04em;color:#21375e;margin-top:8px;overflow-wrap:anywhere}
+.sentence-box small{font-size:11px;color:#425a89;margin-top:9px}
+.indicator-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px;margin:18px 0}
+.indicator-card{border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0;background:#fafbfe}
+.indicator-card.enabled{border-color:#9fb4fc;background:#fff;box-shadow:0 0 0 1px #edf1ff}
+.indicator-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:9px}.indicator-toggle{display:flex;align-items:flex-start;gap:10px;cursor:pointer;flex:1;min-width:0;font-size:15px;line-height:1.6}
+.indicator-toggle input{accent-color:var(--blue);width:19px;height:19px;min-height:0;margin:3px 0 0;flex-shrink:0;padding:0}.indicator-toggle strong{display:block;font-size:15px}.indicator-toggle small{font-size:10px;color:var(--muted);font-weight:500}
+.indicator-help{border:0;background:#edf1fa;color:#52678e;min-height:36px;width:36px;padding:0;border-radius:50%;font-size:15px;box-shadow:none}.indicator-help:hover{background:#dfe7fb;color:#2544a3;box-shadow:none}
+.indicator-subtitle{font-size:12px;color:var(--muted);margin:11px 0 13px;line-height:1.8;min-height:22px}.indicator-situation{padding:10px 12px;border-radius:8px;background:#f0f5ff;font-size:12px;line-height:1.8;color:#365183;margin-bottom:14px}
+.rsi-direction{display:flex;align-items:center;justify-content:flex-end;gap:7px;color:var(--muted);font-size:11px;margin-top:-2px}.rsi-direction select{width:105px;min-height:32px;font-size:12px;padding:5px 8px}
+.range-wrap{position:relative;padding-top:47px;margin:7px 0 0}.range-output{position:absolute;top:9px;left:clamp(72px,var(--range-position,30%),calc(100% - 72px));transform:translateX(-50%);border:1px solid #cfdbfc;background:#f0f4ff;border-radius:8px;padding:5px 9px;white-space:nowrap;color:#294bb1;font-size:12px;font-weight:800;line-height:1.6}
+.indicator-card input[type="range"]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:32px;min-height:32px;padding:0;margin:0;border:0;background:transparent;cursor:pointer}
+.indicator-card input[type="range"]::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:var(--track,linear-gradient(90deg,#dce7ff,#4e76e8))}
+.indicator-card input[type="range"]::-moz-range-track{height:8px;border-radius:8px;background:var(--track,linear-gradient(90deg,#dce7ff,#4e76e8))}
+.indicator-card input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:23px;height:23px;margin-top:-7.5px;border:3px solid white;border-radius:50%;background:#345cf0;box-shadow:0 1px 6px #123cae66}
+.indicator-card input[type="range"]::-moz-range-thumb{width:17px;height:17px;border:3px solid white;border-radius:50%;background:#345cf0;box-shadow:0 1px 6px #123cae66}
+.indicator-card input[type="range"]:disabled{cursor:default;opacity:.42}.indicator-card:not(.enabled) .range-output{color:#5b6c86;background:#edf0f5;border-color:#e0e5ef}.range-legend{display:flex;justify-content:space-between;gap:9px;color:#54657f;font-size:10px;margin-top:2px}
+.range-ticks{display:flex;gap:9px;flex-wrap:wrap;margin-top:13px;align-items:center}.range-ticks>span{font-size:10px;color:var(--muted)}.range-ticks button{padding:3px 8px;min-height:28px;border-radius:6px;font-size:10px;background:white;border-color:#d2ddf1;color:#3d5689;font-weight:600;box-shadow:none}
+.range-ticks button:before{content:'';width:4px;height:4px;border-radius:50%;background:#6d8adf;display:block}.indicator-current{margin-top:15px;padding-top:11px;border-top:1px solid #edf0f7;font-size:11px;color:#52617b;line-height:1.8}.indicator-current strong{color:#20385f}
+.indicator-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}.indicator-result{margin-top:15px;color:#2b5680;font-weight:600;font-size:13px}.indicator-result:empty{display:none}.indicator-data-status{font-size:11px;color:var(--muted);margin-top:7px;line-height:1.9}
+#indicator-preview{margin-top:20px;padding:20px;background:#f7f9ff;border:1px solid var(--line);border-radius:12px}#indicator-chart{display:block;width:100%;height:230px;margin-top:14px}#indicator-preview-summary{font-size:13px;font-weight:700;color:#294473}#indicator-preview-note{font-size:12px;color:var(--muted);margin-top:13px;line-height:1.8}
+.indicator-rule .rule-main{align-items:flex-start}.indicator-rule .rule-main>div:last-child{flex:1;min-width:0}.indicator-rule .rule-main>div:last-child>small{font-size:12px;line-height:1.8;margin-top:3px}.indicator-rule .rule-main>.asset-identity{min-width:135px;flex-shrink:0}.indicator-rule .rule-main>div:last-child>strong{font-size:13px}
+@media(max-width:800px){.indicator-cards{gap:13px}.indicator-panel{padding:23px}.indicator-card{padding:17px}.indicator-toggle strong{font-size:14px}.sentence-box>p{font-size:18px}.indicator-rule .rule-main{flex-direction:column;gap:9px}.indicator-rule .rule-main>.asset-identity{min-width:0}}
+@media(max-width:600px){.indicator-cards{grid-template-columns:1fr;gap:14px}.indicator-panel{padding:19px 16px}.indicator-top-fields{grid-template-columns:1fr;gap:15px}.indicator-top-fields select,.rsi-direction select{font-size:16px}.rsi-direction select{width:112px;min-height:39px}.indicator-card{padding:18px}.sentence-box{padding:17px}.sentence-box>p{font-size:17px}.sentence-box small{font-size:11px}.rule-mode-switch{width:100%;gap:3px}.rule-mode-switch button{flex:1;font-size:12px;padding:8px 11px}.indicator-toggle strong{font-size:15px}.indicator-actions{display:grid;grid-template-columns:1fr}.range-ticks button{min-height:32px;font-size:11px}.range-legend{font-size:11px}#indicator-preview{padding:13px}.range-output{font-size:12px}}
+.range-markers{position:absolute;inset:0;pointer-events:none}.range-markers span{position:absolute;top:68px;width:2px;height:7px;border-radius:2px;background:#5678cb;transform:translateX(-50%)}
 </style>
 </head>
 <body>
@@ -439,8 +471,8 @@ th,td{padding:12px}
 <section class="panel" aria-labelledby="portfolio-title"><div class="panel-heading"><div><h2 id="portfolio-title">보유 종목</h2><p>내가 지킬 원칙은 여기서 시작해요.</p></div><span class="count-badge" id="holding-count">0 종목</span></div><ul id="holdings"></ul><div class="next-step"><span>종목을 등록했다면 다음 단계로</span><button type="button" class="secondary" data-open-view="rules">규칙 설정<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div></section>
 <section class="panel import-panel" aria-labelledby="import-title"><div class="import-intro"><div class="import-icon"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg></div><h2 id="import-title">종목 추가하기</h2><p class="panel-copy">증권 앱의 보유 종목 화면을 캡처해 주세요.<br>종목을 읽고, 확인한 뒤 저장할 수 있어요.</p></div><div><form id="capture-form" class="capture-zone"><strong>캡처 한 장으로 간편하게</strong><label>포트폴리오 캡처<input id="capture" type="file" accept="image/png,image/jpeg" required></label><small>PNG 또는 JPG · 최대 8MB</small><button id="capture-submit" disabled>캡처에서 종목 읽기</button><p id="capture-progress" class="capture-progress"></p></form><div class="privacy-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>이미지는 서버에 업로드하지 않아요. 인식한 종목·평균 매수가·수량은 저장 전에 꼭 확인해 주세요.</span></div></div><details id="recognized" hidden><summary>인식한 텍스트 확인</summary><textarea id="raw-text" readonly aria-label="인식한 텍스트"></textarea></details><form id="holdings-form"><div id="drafts"></div><button id="save-drafts" hidden>확인한 종목 저장</button></form><div class="manual-option"><span>직접 입력해도 괜찮아요.</span><button id="add-draft" type="button" class="secondary" disabled>종목 직접 선택</button></div></section>
 </div></div>
-<div class="view" data-page="rules" hidden><div class="rules-layout"><section class="panel" aria-labelledby="rules-title"><div class="panel-heading"><div><h2 id="rules-title">새 알림 규칙</h2><p>언제 알려드릴까요?</p></div><span class="count-badge">나의 기준</span></div><form id="rule-form"><label>종목<select id="symbol" required></select></label><label>알림 조건<select id="kind"><option value="above">목표가 이상</option><option value="below">목표가 이하</option><option value="stop">평균 매수가 대비 손절률</option><option value="profit">평균 매수가 대비 익절률</option></select></label><label id="value-label">조건 값<input id="value" type="number" step="any" min="0.00000001" placeholder="알림을 받을 기준을 입력하세요" required></label><div class="form-actions"><button id="save-rule">룰 등록</button><button id="preview-rule" type="button" class="secondary">과거 차트로 미리 보기</button></div><label class="preview-source-label">미리 보기 시세<select id="preview-source"><option value="market">실제 과거 시세</option><option value="sample">시연용 예제 시세</option></select></label></form><div id="rule-preview" hidden><p id="preview-status" role="status"></p><div id="preview-result" hidden><canvas id="rule-chart" role="img" aria-label="일별 종가, 알림 기준가 및 첫 조건 충족 위치"></canvas><p id="preview-alert"></p><small>매 거래일 종가를 비교한 시뮬레이션입니다. 장중에는 다른 시점에 충족될 수 있어요.</small></div></div><p class="rule-note">등록 이후 들어온 시세로 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요. 손절·익절 기준은 등록 당시의 평균 매수가로 계산합니다.</p></section>
-<section class="panel how-panel"><p class="eyebrow">SET IT. GET NOTIFIED.</p><h2 style="margin-top:9px">투자 원칙을 일상 속으로.</h2><ol class="how-it-works"><li><div><strong>내 기준을 먼저 정해요</strong><small>목표가, 손절률, 익절률 중 선택해요.</small></div></li><li><div><strong>서버가 시세를 확인해요</strong><small>장중 약 10분 간격으로 확인해요.</small></div></li><li><div><strong>조건에 도달하면 알려드려요</strong><small>연결한 휴대폰으로 푸시를 보내요.</small></div></li></ol><div class="example-preview"><div class="notification-card"><div class="notification-top"><span class="bell-icon"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span>투자 규칙<span class="example-tag">예시</span></div><strong>내가 정한 목표가에 도달했어요.</strong><p>이제 알림을 확인하고 직접 판단하세요.</p></div></div></section></div><section class="panel rule-list-panel"><div class="panel-heading"><div><h2>등록한 규칙</h2><p>감시 상태와 충족 여부를 확인하세요.</p></div></div><ul id="rules"></ul></section></div>
+<div class="view" data-page="rules" hidden><div class="rule-mode-switch" aria-label="규칙 설정 방식"><button type="button" id="mode-indicators" aria-pressed="true">쉬운 지표 조합</button><button type="button" id="mode-price" aria-pressed="false">가격·손익 기준</button></div><div class="rules-layout indicator-mode" id="rules-layout"><section class="panel indicator-panel" id="indicator-rule-panel" aria-labelledby="indicator-title"><div class="panel-heading"><div><h2 id="indicator-title">숫자보다 쉬운 나의 기준</h2><p>쓸 조건을 켜고, 슬라이더로 기준을 정해보세요.</p></div><span class="count-badge">확정 일봉</span></div><form id="indicator-form"><div class="indicator-top-fields"><label>어떤 종목을 살펴볼까요?<select id="indicator-symbol" required></select></label><label>선택한 조건이 여러 개라면<select id="indicator-join"><option value="all">모두 충족할 때 · 그리고</option><option value="any">하나라도 충족할 때 · 또는</option></select></label></div><div class="sentence-box"><span>이렇게 알려드릴게요</span><p id="indicator-sentence" aria-live="polite"></p><small>장 마감 후 확정 일봉으로 하루 한 번 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요.</small></div><div class="indicator-cards"><div class="indicator-card" id="indicator-card-rsi"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-rsi" checked><span><strong>종목 온도계</strong><small>RSI · 14거래일</small></span></label><button type="button" class="indicator-help" aria-label="종목 온도계 활용 상황" aria-expanded="false" aria-controls="indicator-help-rsi">?</button></div><p class="indicator-subtitle">최근 주가의 상승·하락 강도를 살펴봐요.</p><p class="indicator-situation" id="indicator-help-rsi" hidden>최근 하락·상승이 강했던 종목을 살펴보고 싶을 때 활용해요.</p><label class="rsi-direction">알림 방향<select id="indicator-rsi-op"><option value="le">이하일 때</option><option value="ge">이상일 때</option></select></label><div class="range-wrap" id="indicator-wrap-rsi" style="--track:linear-gradient(90deg,#86b3ff 0%,#86b3ff 30%,#dce2ec 30%,#dce2ec 70%,#f59b93 70%,#f59b93 100%)"><output class="range-output" id="indicator-output-rsi" for="indicator-range-rsi"></output><input id="indicator-range-rsi" type="range" min="0" max="100" step="1" value="30" aria-label="종목 온도계 기준"></div><div class="range-legend"><span>0 · 차가움</span><span>50 · 평온함</span><span>100 · 뜨거움</span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="rsi" data-value="30">30도</button><button type="button" data-indicator-tick="rsi" data-value="70">70도</button></div><p class="indicator-current" id="indicator-current-rsi">최근 확정값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-volume"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-volume"><span><strong>거래 관심도</strong><small>거래량 · 이전 20거래일 평균 대비</small></span></label><button type="button" class="indicator-help" aria-label="거래 관심도 활용 상황" aria-expanded="false" aria-controls="indicator-help-volume">?</button></div><p class="indicator-subtitle">평소보다 거래가 얼마나 활발해졌는지 봐요.</p><p class="indicator-situation" id="indicator-help-volume" hidden>거래가 평소보다 크게 늘어난 종목을 살펴보고 싶을 때 켜보세요.</p><div class="range-wrap" id="indicator-wrap-volume"><output class="range-output" id="indicator-output-volume" for="indicator-range-volume"></output><input id="indicator-range-volume" type="range" min="1" max="5" step="0.1" value="3" aria-label="거래 관심도 기준"></div><div class="range-legend"><span>1배 · 평소 수준</span><span>3배 · 활발함</span><span>5배 · 크게 증가</span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="volume" data-value="2">2배</button><button type="button" data-indicator-tick="volume" data-value="3">3배</button></div><p class="indicator-current" id="indicator-current-volume">최근 확정값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-drawdown"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-drawdown"><span><strong>최고점에서 얼마나 내려왔나요?</strong><small>52주 최고가 대비 하락률</small></span></label><button type="button" class="indicator-help" aria-label="최고점에서 얼마나 내려왔나요? 활용 상황" aria-expanded="false" aria-controls="indicator-help-drawdown">?</button></div><p class="indicator-subtitle">최근 최고가와 현재 종가의 거리를 확인해요.</p><p class="indicator-situation" id="indicator-help-drawdown" hidden>최고가에서 일정 비율 내려온 종목을 다시 살펴보고 싶을 때 활용해요.</p><div class="range-wrap" id="indicator-wrap-drawdown"><output class="range-output" id="indicator-output-drawdown" for="indicator-range-drawdown"></output><input id="indicator-range-drawdown" type="range" min="0" max="60" step="1" value="20" aria-label="최고점에서 얼마나 내려왔나요? 기준"></div><div class="range-legend"><span>0% · 최고가 부근</span><span>30% 아래</span><span>60% 아래</span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="drawdown" data-value="10">10%</button><button type="button" data-indicator-tick="drawdown" data-value="20">20%</button></div><p class="indicator-current" id="indicator-current-drawdown">최근 확정값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-ma_distance"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-ma_distance"><span><strong>최근 평균가 대비 위치</strong><small>20거래일 이동평균가 대비</small></span></label><button type="button" class="indicator-help" aria-label="최근 평균가 대비 위치 활용 상황" aria-expanded="false" aria-controls="indicator-help-ma_distance">?</button></div><p class="indicator-subtitle">최근 평균 가격보다 얼마나 아래에 있는지 봐요.</p><p class="indicator-situation" id="indicator-help-ma_distance" hidden>최근 평균 가격보다 내려온 시점에 종목을 다시 살펴보고 싶을 때 켜보세요.</p><div class="range-wrap" id="indicator-wrap-ma_distance"><output class="range-output" id="indicator-output-ma_distance" for="indicator-range-ma_distance"></output><input id="indicator-range-ma_distance" type="range" min="0" max="30" step="1" value="10" aria-label="최근 평균가 대비 위치 기준"></div><div class="range-legend"><span>0% · 평균가</span><span>15% 아래</span><span>30% 아래</span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="ma_distance" data-value="5">5%</button><button type="button" data-indicator-tick="ma_distance" data-value="10">10%</button></div><p class="indicator-current" id="indicator-current-ma_distance">최근 확정값을 준비하고 있어요.</p></div></div><p id="indicator-data-status" class="indicator-data-status" role="status"></p><div class="indicator-actions"><button id="save-indicators">이 조건으로 알림 등록</button><button id="preview-indicators" type="button" class="secondary">과거 차트로 확인</button></div><p id="indicator-result" class="indicator-result" role="status"></p><div id="indicator-preview" hidden><p id="indicator-preview-summary"></p><canvas id="indicator-chart" role="img" aria-label="확정 일봉 종가와 조건이 처음 충족된 위치"></canvas><p id="indicator-preview-note"></p></div></form></section><section class="panel" id="price-rule-panel" hidden aria-labelledby="rules-title"><div class="panel-heading"><div><h2 id="rules-title">새 알림 규칙</h2><p>언제 알려드릴까요?</p></div><span class="count-badge">나의 기준</span></div><form id="rule-form"><label>종목<select id="symbol" required></select></label><label>알림 조건<select id="kind"><option value="above">목표가 이상</option><option value="below">목표가 이하</option><option value="stop">평균 매수가 대비 손절률</option><option value="profit">평균 매수가 대비 익절률</option></select></label><label id="value-label">조건 값<input id="value" type="number" step="any" min="0.00000001" placeholder="알림을 받을 기준을 입력하세요" required></label><div class="form-actions"><button id="save-rule">룰 등록</button><button id="preview-rule" type="button" class="secondary">과거 차트로 미리 보기</button></div><label class="preview-source-label">미리 보기 시세<select id="preview-source"><option value="market">실제 과거 시세</option><option value="sample">시연용 예제 시세</option></select></label></form><div id="rule-preview" hidden><p id="preview-status" role="status"></p><div id="preview-result" hidden><canvas id="rule-chart" role="img" aria-label="일별 종가, 알림 기준가 및 첫 조건 충족 위치"></canvas><p id="preview-alert"></p><small>매 거래일 종가를 비교한 시뮬레이션입니다. 장중에는 다른 시점에 충족될 수 있어요.</small></div></div><p class="rule-note">등록 이후 들어온 시세로 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요. 손절·익절 기준은 등록 당시의 평균 매수가로 계산합니다.</p></section>
+<section class="panel how-panel"><p class="eyebrow">SET IT. GET NOTIFIED.</p><h2 style="margin-top:9px">투자 원칙을 일상 속으로.</h2><ol class="how-it-works"><li><div><strong>내 기준을 먼저 정해요</strong><small>목표가, 손절률, 익절률 중 선택해요.</small></div></li><li><div><strong>서버가 시세를 확인해요</strong><small id="how-frequency">장 마감 후 확정 일봉으로 확인해요.</small></div></li><li><div><strong>조건에 도달하면 알려드려요</strong><small>연결한 휴대폰으로 푸시를 보내요.</small></div></li></ol><div class="example-preview"><div class="notification-card"><div class="notification-top"><span class="bell-icon"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span>투자 규칙<span class="example-tag">예시</span></div><strong>내가 정한 목표가에 도달했어요.</strong><p>이제 알림을 확인하고 직접 판단하세요.</p></div></div></section></div><section class="panel rule-list-panel"><div class="panel-heading"><div><h2>등록한 규칙</h2><p>감시 상태와 충족 여부를 확인하세요.</p></div></div><ul id="rules"></ul></section></div>
 <div class="view" data-page="alerts" hidden><section class="panel settings-panel" aria-labelledby="alerts-title"><div><h2 id="alerts-title">휴대폰으로 알림 받기</h2><p id="delivery"></p><p id="push-status" role="status" aria-live="polite"></p><form id="test-form" hidden><label>테스트 종목<select id="test-symbol" required></select></label><label>테스트 가격<input id="test-price" type="number" step="any" min="0.00000001" required></label><button id="test-submit">조건 확인</button></form></div><div class="actions"><button id="enable" type="button">휴대폰 푸시 알림 켜기</button><button id="push-test" type="button" class="secondary" hidden>알림 수신 확인</button><button id="push-off" type="button" class="secondary" hidden>이 기기 알림 끄기</button></div></section><div class="alerts-layout"><section class="panel"><div class="panel-heading"><h2>내 종목 시세</h2><button id="check" type="button" class="secondary" hidden>저장된 시세 새로고침</button></div><p id="monitor-status" role="status"></p><ul id="quotes"></ul></section><section class="panel"><div class="panel-heading"><div><h2>조건 충족 기록</h2><p>내 규칙에 도달한 순간을 모아봐요.</p></div></div><ul id="alerts"></ul></section></div></div>
 <div class="view" data-page="market" hidden><section class="panel"><div id="catalog-panel"><h2>지원 종목 50개</h2><p id="catalog-status" role="status"></p><div class="market-toolbar"><div class="market-filters"><input id="catalog-search" type="search" placeholder="기업명 또는 종목 코드 검색" aria-label="지원 종목 검색"><select id="catalog-market" aria-label="시장 선택"><option value="">전체 시장</option><option value="KR">국내 25개</option><option value="US">미국 25개</option></select></div><button id="catalog-refresh" type="button" class="secondary">저장된 시세 새로고침</button></div><div class="catalog-scroll"><table><thead><tr><th>시장</th><th>종목</th><th>저장된 가격</th><th>가격 기준 시각</th><th>조회 상태</th></tr></thead><tbody id="catalog-rows"></tbody></table></div><small>시장은 달라도, 원칙은 하나. 국내 25개·미국 25개 기업 중에서 선택하세요.<br>장 종료·지연 시세는 알림 판정을 보류해요. 새로고침은 서버에 저장된 가격만 읽습니다.</small></div></section></div>
 <footer class="workspace-footer"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><div>투자 판단은 내가, 조건 확인은 Fintech Sandbox가. 자동으로 주문하지 않습니다.<p id="mode"></p></div></footer>
@@ -449,7 +481,7 @@ th,td{padding:12px}
 <script src="/capture.js"></script>
 <script>
 const byId = id => document.getElementById(id);
-const types = {above: '목표가 이상', below: '목표가 이하', stop: '손절', profit: '익절'};
+const types = {above: '목표가 이상', below: '목표가 이하', stop: '손절', profit: '익절', indicators: '지표 조합'};
 const deliveryLabels = {app: '앱 기록', pending: '이메일 대기', sending: '이메일 전송 중', sent: '이메일 발송', failed: '이메일 발송 실패'};
 let state;
 let latestAlert = null;
@@ -483,7 +515,7 @@ function setView(view, focus = false) {
     byId('page-title').focus({preventScroll: true});
     window.scrollTo({top: 0, behavior: 'instant'});
   }
-  if (view === 'rules') requestAnimationFrame(drawPreview);
+  if (view === 'rules') requestAnimationFrame(() => { drawPreview(); drawIndicatorPreview(); });
 }
 document.querySelectorAll('[data-view], [data-open-view]').forEach(button => {
   button.addEventListener('click', () => setView(button.dataset.view || button.dataset.openView, true));
@@ -519,13 +551,19 @@ function showAccount(username) {
     latestAlert = null;
     state = null;
     byId('mode').textContent = '';
-    for (const id of ['holdings', 'rules', 'alerts', 'quotes', 'drafts', 'symbol', 'test-symbol']) byId(id).replaceChildren();
-    for (const id of ['capture-form', 'holdings-form', 'rule-form', 'test-form']) byId(id).reset();
+    for (const id of ['holdings', 'rules', 'alerts', 'quotes', 'drafts', 'symbol', 'test-symbol', 'indicator-symbol']) byId(id).replaceChildren();
+    for (const id of ['capture-form', 'holdings-form', 'rule-form', 'test-form', 'indicator-form']) byId(id).reset();
     byId('raw-text').value = '';
     byId('capture-progress').textContent = '';
     byId('recognized').hidden = true;
     byId('save-drafts').hidden = true;
     clearPreview();
+    indicatorState = null; indicatorLoaded = ''; indicatorFetched = 0;
+    indicatorPreview = null; indicatorFetchSequence++;
+    byId('indicator-preview').hidden = true;
+    byId('indicator-result').textContent = '';
+    updateIndicators();
+    setRuleMode('indicators');
   }
 }
 
@@ -600,6 +638,160 @@ function assetIdentity(symbol, name) {
   text.append(textNode('strong', name || stock?.name || symbol), textNode('small', symbol + ' · ' + (/^\d/.test(symbol) ? '국내' : '미국')));
   root.append(text); return root;
 }
+
+const indicatorKeys = ['rsi', 'volume', 'drawdown', 'ma_distance'];
+const indicatorTicks = {rsi: [30, 70], volume: [2, 3], drawdown: [10, 20], ma_distance: [5, 10]};
+let indicatorState = null, indicatorLoaded = '', indicatorFetched = 0, indicatorFetchSequence = 0, indicatorPreview = null;
+
+function indicatorConfig() {
+  return {join: byId('indicator-join').value, conditions: indicatorKeys
+    .filter(key => byId('indicator-use-' + key).checked)
+    .map(key => ({metric: key, op: key === 'rsi' ? byId('indicator-rsi-op').value : 'ge', value: Number(byId('indicator-range-' + key).value)}))};
+}
+
+function indicatorPhrase(row) {
+  const value = row.value;
+  if (row.metric === 'rsi') return ['종목 온도가 ' + value + '도 ' + (row.op === 'le' ? '이하' : '이상'), '이고', '이거나', '이면'];
+  if (row.metric === 'volume') return ['거래량이 이전 20거래일 평균의 ' + value + '배 이상', '이고', '이거나', '이면'];
+  if (row.metric === 'drawdown') return ['종가가 52주 최고가보다 ' + value + '% 이상 낮', '고', '거나', '으면'];
+  return ['종가가 20거래일 평균가보다 ' + value + '% 이상 낮', '고', '거나', '으면'];
+}
+
+function indicatorValue(key, value, threshold = false) {
+  const number = Number(value).toLocaleString('ko-KR', {maximumFractionDigits: threshold ? 1 : 2});
+  if (key === 'rsi') return number + '도 · ' + (value <= 30 ? '차가운 구간' : value >= 70 ? '뜨거운 구간' : '평온한 구간');
+  if (key === 'volume') return number + '배' + (threshold ? ' 이상' : '');
+  if (value < 0) return Math.abs(Number(value)).toFixed(2) + '% 위';
+  return number + '% 아래' + (threshold ? '일 때' : '');
+}
+
+function updateIndicators(clear = true) {
+  const config = indicatorConfig();
+  const symbol = byId('indicator-symbol').value;
+  const name = catalog.find(stock => stock.symbol === symbol)?.name || '관심 종목';
+  const clauses = config.conditions.map(indicatorPhrase);
+  byId('indicator-sentence').textContent = clauses.length ? name + '의 확정 일봉에서 '
+    + clauses.map((clause, i) => clause[0] + clause[i === clauses.length - 1 ? 3 : config.join === 'all' ? 1 : 2]).join(', ')
+    + ' 알려드릴게요.' : '사용할 조건을 하나 이상 켜주세요.';
+  for (const key of indicatorKeys) {
+    const range = byId('indicator-range-' + key);
+    const enabled = byId('indicator-use-' + key).checked;
+    range.disabled = !enabled;
+    byId('indicator-card-' + key).classList.toggle('enabled', enabled);
+    const label = indicatorValue(key, Number(range.value), true);
+    byId('indicator-output-' + key).textContent = label;
+    range.setAttribute('aria-valuetext', label);
+    byId('indicator-wrap-' + key).style.setProperty('--range-position', (Number(range.value) - Number(range.min)) / (Number(range.max) - Number(range.min)) * 100 + '%');
+    const value = indicatorState?.snapshot?.[key];
+    byId('indicator-current-' + key).textContent = value === undefined || value === null
+      ? '최근 확정값 · 데이터 준비 중' : '최근 확정값 · ' + indicatorValue(key, value);
+  }
+  byId('indicator-rsi-op').disabled = !byId('indicator-use-rsi').checked;
+  const disabled = !symbol || !config.conditions.length || !state || state.mode === 'test';
+  byId('save-indicators').disabled = disabled;
+  byId('preview-indicators').disabled = disabled;
+  if (clear) {
+    indicatorPreview = null; byId('indicator-preview').hidden = true;
+    byId('indicator-result').textContent = '';
+  }
+}
+
+async function loadIndicatorState(force = false) {
+  const symbol = byId('indicator-symbol').value;
+  if (!symbol || !state || state.mode === 'test') {
+    byId('indicator-data-status').textContent = state?.mode === 'test' ? '테스트 모드에서는 지표 알림을 등록하지 않습니다. 실제 일봉 시세가 필요해요.' : '먼저 포트폴리오에 종목을 추가해 주세요.';
+    return;
+  }
+  if (!force && indicatorLoaded === symbol && Date.now() - indicatorFetched < 60000) return;
+  const sequence = ++indicatorFetchSequence;
+  indicatorLoaded = symbol; indicatorFetched = Date.now(); indicatorState = null;
+  byId('indicator-data-status').textContent = '서버에 저장된 확정 지표를 확인하고 있어요.';
+  updateIndicators(false);
+  try {
+    const result = await api('indicator-state', {symbol});
+    if (sequence !== indicatorFetchSequence || byId('indicator-symbol').value !== symbol) return;
+    indicatorState = result;
+    byId('indicator-data-status').textContent = result.snapshot
+      ? result.snapshot.day + ' 확정 일봉 기준 · 지표는 장 마감 후 갱신해요. 선택한 지표가 준비되지 않으면 판정을 보류합니다.' + (result.error ? ' · ' + result.error : '')
+      : '첫 지표 데이터를 준비하고 있어요. 규칙을 미리 등록할 수 있으며, 등록 후 완료된 거래일부터 판단합니다.';
+    updateIndicators(false);
+  } catch (error) {
+    if (sequence === indicatorFetchSequence) byId('indicator-data-status').textContent = error.message;
+  }
+}
+
+function setRuleMode(mode) {
+  const indicators = mode === 'indicators';
+  byId('indicator-rule-panel').hidden = !indicators;
+  byId('price-rule-panel').hidden = indicators;
+  byId('rules-layout').classList.toggle('indicator-mode', indicators);
+  byId('mode-indicators').setAttribute('aria-pressed', String(indicators));
+  byId('mode-price').setAttribute('aria-pressed', String(!indicators));
+  byId('how-frequency').textContent = indicators ? '장 마감 후 확정 일봉으로 확인해요.' : '장중 약 10분 간격으로 확인해요.';
+  requestAnimationFrame(() => { drawPreview(); drawIndicatorPreview(); });
+}
+byId('mode-indicators').onclick = () => setRuleMode('indicators');
+byId('mode-price').onclick = () => setRuleMode('price');
+for (const key of indicatorKeys) {
+  const range = byId('indicator-range-' + key);
+  const markers = document.createElement('div'); markers.className = 'range-markers'; markers.setAttribute('aria-hidden','true');
+  for (const tick of indicatorTicks[key]) {
+    const marker = document.createElement('span');
+    marker.style.left = (tick - Number(range.min)) / (Number(range.max) - Number(range.min)) * 100 + '%';
+    markers.append(marker);
+  }
+  byId('indicator-wrap-' + key).append(markers);
+  range.addEventListener('input', () => updateIndicators());
+  range.addEventListener('pointerup', () => {
+    const near = indicatorTicks[key].find(tick => Math.abs(tick - Number(range.value)) <= (key === 'volume' ? 0.08 : 1));
+    if (near !== undefined) { range.value = near; updateIndicators(); }
+  });
+  byId('indicator-use-' + key).addEventListener('change', () => updateIndicators());
+}
+document.querySelectorAll('[data-indicator-tick]').forEach(button => {
+  button.onclick = () => {
+    byId('indicator-use-' + button.dataset.indicatorTick).checked = true;
+    byId('indicator-range-' + button.dataset.indicatorTick).value = button.dataset.value;
+    updateIndicators();
+  };
+});
+document.querySelectorAll('.indicator-help').forEach(button => {
+  button.onclick = () => {
+    const open = button.getAttribute('aria-expanded') !== 'true';
+    button.setAttribute('aria-expanded', String(open));
+    byId(button.getAttribute('aria-controls')).hidden = !open;
+  };
+});
+byId('indicator-rsi-op').addEventListener('change', () => updateIndicators());
+byId('indicator-join').addEventListener('change', () => updateIndicators());
+byId('indicator-symbol').addEventListener('change', () => { updateIndicators(); loadIndicatorState(true); });
+
+function drawIndicatorPreview() {
+  if (!indicatorPreview || byId('indicator-preview').hidden || byId('indicator-rule-panel').hidden || byId('rules-layout').closest('[data-page]').hidden) return;
+  const {points, first_alert: hit, symbol} = indicatorPreview;
+  const chart = byId('indicator-chart'), width = chart.clientWidth, height = chart.clientHeight;
+  if (!width || !points.length) return;
+  const ratio = window.devicePixelRatio || 1; chart.width = width * ratio; chart.height = height * ratio;
+  const context = chart.getContext('2d'); context.scale(ratio, ratio); context.font = '10px sans-serif';
+  const prices = points.map(row => Number(row.price));
+  const low = Math.min(...prices), high = Math.max(...prices), spread = Math.max(high - low, high * .01);
+  const x = i => 10 + (width - 94) * i / Math.max(points.length - 1, 1);
+  const y = price => height - 31 - (price - low + spread * .12) / (spread * 1.24) * (height - 55);
+  for (let i = 0; i < 4; i++) {
+    const price = low + (high - low) * i / 3;
+    context.strokeStyle = '#e2e8f4'; context.beginPath(); context.moveTo(10,y(price)); context.lineTo(width-84,y(price)); context.stroke();
+    context.fillStyle = '#61708a'; context.fillText(money(price,symbol),width-76,y(price)+3);
+  }
+  context.strokeStyle = '#345cf0'; context.lineWidth = 2; context.beginPath();
+  prices.forEach((price,i) => i ? context.lineTo(x(i),y(price)) : context.moveTo(x(i),y(price))); context.stroke();
+  if (hit !== null) {
+    context.fillStyle = '#16815c'; context.beginPath(); context.arc(x(hit),y(prices[hit]),5,0,Math.PI*2); context.fill();
+  }
+  context.fillStyle = '#52617b'; context.fillText(points[0].day,10,height-5); context.textAlign = 'right';
+  context.fillText(points.at(-1).day,width-84,height-5);
+}
+window.addEventListener('resize', drawIndicatorPreview);
+updateIndicators(false);
 
 function createRow(values = {}) {
   const row = document.createElement('div');
@@ -843,8 +1035,10 @@ function render() {
   });
   byId('test-form').hidden = !demo;
   byId('check').hidden = demo;
-  for (const id of ['symbol', 'test-symbol']) options(byId(id), state.holdings);
+  for (const id of ['symbol', 'test-symbol', 'indicator-symbol']) options(byId(id), state.holdings);
   updateRuleField();
+  updateIndicators(false);
+  loadIndicatorState();
   byId('save-rule').disabled = !state.holdings.length;
   if (!state.holdings.length) clearPreview();
   else if (byId('rule-preview').hidden) byId('preview-rule').disabled = false;
@@ -869,10 +1063,12 @@ function render() {
     const alert = state.alerts.find(entry => entry.rule_id === row.id);
     const phase = alert ? '충족' : row.enabled ? '감시 중' : '종료';
     const mode = row.mode === 'test' ? '테스트 · ' : '';
+    if (row.kind === 'indicators') item.classList.add('indicator-rule');
     const main = textNode('div', '', 'rule-main');
     main.append(assetIdentity(row.symbol));
     const target = textNode('div', '');
-    target.append(textNode('strong', money(row.threshold, row.symbol)), textNode('small', mode + types[row.kind]));
+    target.append(textNode('strong', row.kind === 'indicators' ? '지표 조합 · ' + (row.config.join === 'all' ? '모두 충족' : '하나라도 충족') : money(row.threshold, row.symbol)),
+      textNode('small', row.kind === 'indicators' ? row.description + ' · 확정 일봉' : mode + types[row.kind]));
     main.append(target);
     const actions = textNode('div', '', 'rule-actions');
     actions.append(textNode('span', phase, 'badge ' + (alert ? 'blue' : row.enabled ? 'active' : 'neutral')));
@@ -891,7 +1087,7 @@ function render() {
     item.className = 'alert-row';
     const content = textNode('div', '', 'alert-content');
     content.append(textNode('strong', label + (catalog.find(stock => stock.symbol === row.symbol)?.name || row.symbol) + ' · ' + types[row.kind] + ' 충족'),
-      textNode('p', '관측 ' + money(row.price, row.symbol) + ' · 기준 ' + money(row.threshold, row.symbol)),
+      textNode('p', row.kind === 'indicators' ? row.details.description + ' · 관측 ' + row.details.readings : '관측 ' + money(row.price, row.symbol) + ' · 기준 ' + money(row.threshold, row.symbol)),
       textNode('small', new Date(row.timestamp * 1000).toLocaleString('ko-KR') + ' · '
         + ({yahoo: 'Yahoo 지연 시세', kis: 'KIS', legacy: '이전 기록', test: '테스트'}[row.source] || '시장') + ' · ' + deliveryLabels[row.delivery]));
     item.append(textNode('span', '', 'alert-dot'), content);
@@ -976,6 +1172,29 @@ form('rule-form', async () => {
   await api('rules', ruleInput());
   await refresh();
   return '알림 룰을 등록했습니다.';
+});
+form('indicator-form', async () => {
+  if (!indicatorConfig().conditions.length) throw new Error('조건을 하나 이상 켜주세요.');
+  await api('rules', {symbol: byId('indicator-symbol').value, kind: 'indicators', config: indicatorConfig()});
+  await refresh();
+  const message = '지표 규칙을 등록했어요. 등록 후 완료된 거래일부터, 장 마감 후 확인합니다.';
+  byId('indicator-result').textContent = message;
+  return message;
+});
+byId('preview-indicators').onclick = event => run(event.currentTarget, async () => {
+  const generation = accountGeneration;
+  const request = JSON.stringify({symbol: byId('indicator-symbol').value, config: indicatorConfig()});
+  const result = await api('indicator-preview', JSON.parse(request));
+  if (generation !== accountGeneration || request !== JSON.stringify({symbol: byId('indicator-symbol').value, config: indicatorConfig()})) return '조건이 바뀌었어요. 다시 미리 보기를 눌러주세요.';
+  indicatorPreview = result;
+  byId('indicator-preview').hidden = false;
+  const first = result.first_alert === null ? null : result.points[result.first_alert];
+  byId('indicator-preview-summary').textContent = !result.evaluated ? '선택한 지표의 데이터가 부족해 아직 판정할 수 없어요.'
+    : first ? '기간 시작에 등록했다면 ' + first.day + '에 첫 알림을 보냈을 조건이에요.' : '조회 기간에는 조건을 충족한 거래일이 없어요.';
+  byId('indicator-preview-note').textContent = result.points[0].day + ' ~ ' + result.points.at(-1).day + ' 실제 일봉 · 판정 가능 ' + result.evaluated
+    + '일 중 조건 충족 ' + result.matched_days + '일. 규칙은 첫 충족에 한 번 알리고 종료하며, 조건 충족일 수는 매매 횟수나 수익률이 아닙니다.';
+  drawIndicatorPreview();
+  return '저장된 실제 일봉으로 지표 조건을 확인했어요.';
 });
 form('test-form', async () => {
   await api('test-quote', {symbol: byId('test-symbol').value, price: byId('test-price').value});
