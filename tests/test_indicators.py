@@ -74,10 +74,12 @@ class IndicatorAlertTests(unittest.TestCase):
             app.save_holdings([dict(symbol='005930')])
             now = time.time()
             rule = dict(symbol='005930', kind='indicators', config=config(('rsi','le',30), ('volume','ge',3)))
-            with patch('server.time.time', return_value=now - 3600):
+            with patch('server.time.time', return_value=now - 3 * 86400):
                 app.save_rule(rule)
             point = dict(price='100', rsi=28, volume=3, as_of=now - 60, received_at=now, source='yahoo', day='fixture')
             app.evaluate('005930', dict(price='100', timestamp=now, received_at=now, eligible=True))
+            self.assertEqual(len(app.state()['alerts']), 0)
+            app.evaluate_indicators('005930', dict(point, as_of=now-86400))
             self.assertEqual(len(app.state()['alerts']), 0)
             app.evaluate_indicators('005930', dict(point, volume=None))
             self.assertEqual(app.state()['rules'][0]['last_quote'], 0)

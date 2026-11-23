@@ -215,7 +215,7 @@ class App:
         observed, received = snapshot['as_of'], snapshot['received_at']
         now = time.time()
         if (snapshot.get('source') != self.source or not all(math.isfinite(value) for value in (observed, received))
-                or not 0 < observed <= received <= now + 60 or now - received > 1800 or now - observed > 7 * 86400):
+                or not 0 < observed <= received <= now + 60 or now - received > 1800 or now - observed > 6 * 3600):
             return
         price = number(snapshot['price'], '종가')
         with closing(self.db()) as db, db:
