@@ -101,6 +101,8 @@ class SharedMarketTests(unittest.TestCase):
         last = date(2026,11,20)
         bars = [dict(day=(last-timedelta(days=499-i)).isoformat(),price='100',high='200',volume='100') for i in range(500)]
         bars[-1]['volume'] = '300'
+        close = datetime(2026,11,20,4,0,tzinfo=timezone.utc).timestamp()  # Explicit early-close fixture.
+        bars[-1]['as_of'] = close
         class RichFeed:
             name, source = 'rich fixture', 'yahoo'
             def daily_bars(self, symbol):
@@ -112,6 +114,7 @@ class SharedMarketTests(unittest.TestCase):
         symbol, event = self.market.step(now=BASE)
         self.assertEqual((symbol,event['event']),('005930','daily'))
         self.assertEqual(event['snapshot']['volume'],3)
+        self.assertEqual(event['snapshot']['as_of'],close)
         self.assertEqual(event['snapshot']['drawdown'],50)
         restarted = SharedMarket(self.accounts,RichFeed(),now=BASE+1)
         self.assertEqual(restarted.indicator_snapshot('005930')['snapshot']['volume'],3)

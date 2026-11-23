@@ -87,7 +87,10 @@ class YahooClient:
                     close, high, volume = map(float, (row['Close'], row['High'], row['Volume']))
                     if not all(isfinite(value) for value in (close, high, volume)) or close <= 0 or high < close or volume < 0:
                         raise ValueError
-                    rows.append(dict(day=stamp.date().isoformat(), price=str(close), high=str(high), volume=str(volume)))
+                    bar = dict(day=stamp.date().isoformat(), price=str(close), high=str(high), volume=str(volume))
+                    if end and datetime.fromtimestamp(end, series.index.tz).date() == stamp.date():
+                        bar['as_of'] = end
+                    rows.append(bar)
                 if not rows:
                     raise ValueError
                 return tuple(rows)

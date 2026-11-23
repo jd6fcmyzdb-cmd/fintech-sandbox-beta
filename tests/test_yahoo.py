@@ -83,6 +83,16 @@ class YahooTests(unittest.TestCase):
             self.assertEqual(ticker.return_value.history.call_args.kwargs['period'], '2y')
             self.assertEqual(result[-1]['high'], '120.0')
             self.assertEqual(result[-1]['volume'], '900.0')
+            self.assertEqual(result[-1]['as_of'],end.timestamp())
+
+    def test_early_close_metadata_is_preserved_for_daily_registration_cutoff(self):
+        day = pd.Timestamp.now(tz='America/New_York').normalize()
+        end = day+pd.Timedelta(hours=13)
+        frame = pd.DataFrame({'Close':[100], 'High':[105], 'Volume':[200]},index=[day])
+        with patch('yfinance.Ticker') as ticker, patch('yahoo.time.time',return_value=end.timestamp()+2700):
+            ticker.return_value.history.return_value = frame
+            ticker.return_value.get_history_metadata.return_value = dict(symbol='TSLA',currency='USD',currentTradingPeriod=dict(regular=dict(end=end)))
+            self.assertEqual(YahooClient().daily_bars('TSLA')[-1]['as_of'],end.timestamp())
 
     def test_delayed_price_triggers_once_and_new_rule_can_use_same_bar(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import datetime, time as day_time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
+from math import isfinite
 import time
 import json
 from zoneinfo import ZoneInfo
@@ -153,8 +154,9 @@ class SharedMarket:
                 day, price = bar['day'], bar['price']
                 date = datetime.strptime(day, '%Y-%m-%d').date()
                 local, _, close = session_times(symbol, now)
-                observed = datetime.combine(date, close, local.tzinfo).timestamp()
-                if observed + 1800 > now:
+                observed = float(bar.get('as_of', datetime.combine(date, close, local.tzinfo).timestamp()))
+                if (not isfinite(observed) or observed <= 0 or observed + 1800 > now
+                        or datetime.fromtimestamp(observed, local.tzinfo).date() != date):
                     raise ValueError('일봉 날짜를 확인하지 못했습니다.')
                 value = Decimal(str(price))
                 if not value.is_finite() or value <= 0:
