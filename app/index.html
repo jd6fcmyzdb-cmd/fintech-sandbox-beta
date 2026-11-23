@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#345cf0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
-:root{--ink:#17243d;--muted:#53627a;--subtle:#738098;--blue:#345cf0;--blue-soft:#edf2ff;--line:#e3e8f0;--surface:#f5f7fb;--green:#137653;--radius:18px;--shadow:0 4px 20px #192e5010}
+:root{--ink:#17243d;--muted:#53627a;--subtle:#61708a;--blue:#345cf0;--blue-soft:#edf2ff;--line:#e3e8f0;--surface:#f5f7fb;--green:#137653;--radius:18px;--shadow:0 4px 20px #192e5010}
 *{box-sizing:border-box}
 body{margin:0;background:var(--surface);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.025em}
 button,input,select,textarea{font:inherit}
@@ -23,7 +23,7 @@ button.quiet:hover{background:#edf1f8;box-shadow:none}
 button:disabled{background:#e8ecf4;border-color:#e8ecf4;color:#69778f;cursor:default;box-shadow:none}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #9bb0ff;outline-offset:3px}
 input,select,textarea{width:100%;min-width:0;border:1px solid #ccd5e3;border-radius:10px;background:#fff;color:var(--ink);padding:11px 12px;min-height:46px;font-weight:500}
-input::placeholder{color:#77849a}
+input::placeholder{color:#61708a}
 input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 label{display:grid;min-width:0;gap:7px;font-size:13px;font-weight:700;color:#35445e}
 textarea{min-height:100px;resize:vertical}
@@ -80,7 +80,7 @@ main{max-width:1240px;padding:40px 30px 28px;margin:0 auto}
 .auth-foot .icon{width:15px;height:15px}
 .sidebar{position:fixed;left:0;top:0;bottom:0;width:228px;background:#fff;border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;z-index:20}
 .sidebar .brand{padding:0 10px}
-.nav-label{margin:43px 14px 12px;font-size:10px;font-weight:800;letter-spacing:.13em;color:#7a879b}
+.nav-label{margin:43px 14px 12px;font-size:10px;font-weight:800;letter-spacing:.13em;color:#61708a}
 .nav-list{display:grid;gap:8px}
 .nav-button{justify-content:flex-start;width:100%;background:transparent;border:0;color:#53627a;gap:12px;padding:13px 15px;border-radius:10px;font-size:14px;box-shadow:none}
 .nav-button:hover{background:#f4f6fb;color:var(--ink);box-shadow:none}
@@ -653,7 +653,7 @@ function list(id, rows, empty, render) {
     const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
     use.setAttribute('href', id === 'holdings' ? '#i-grid' : id === 'rules' ? '#i-rule' : '#i-bell');
     svg.append(use); icon.append(svg);
-    const hints = {holdings: '옆의 캡처 등록 또는 직접 선택으로 첫 종목을 추가해 보세요.', rules: '위에서 종목과 조건을 정하면 서버가 대신 확인해요.', alerts: '규칙이 충족되면 가격과 시각을 여기에 남겨드려요.', quotes: '종목을 등록하면 서버에 저장된 시세를 확인할 수 있어요.'};
+    const hints = {holdings: '캡처 등록 또는 직접 선택으로 첫 종목을 추가해 보세요.', rules: '위에서 종목과 조건을 정하면 서버가 대신 확인해요.', alerts: '규칙이 충족되면 가격과 시각을 여기에 남겨드려요.', quotes: '종목을 등록하면 서버에 저장된 시세를 확인할 수 있어요.'};
     item.append(icon, textNode('strong', empty), textNode('small', hints[id] || ''));
     node.append(item);
   }
