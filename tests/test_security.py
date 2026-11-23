@@ -101,6 +101,7 @@ class HttpSecurityTests(unittest.TestCase):
         holding = dict(rows=[dict(symbol='005930', average='75000')])
         self.assertEqual(self.call('/api/holdings', holding, alice, 'https://evil.example')[0], 403)
         self.assertEqual(self.call('/api/holdings', holding, alice)[0], 200)
+        self.assertEqual(self.call('/api/holdings', dict(rows=[dict(symbol='QQQ')]), alice)[0], 400)
         rule = dict(symbol='005930', kind='above', value='80000')
         self.assertEqual(self.call('/api/rules', rule, alice)[0], 200)
         self.assertEqual(self.call('/api/rules', rule, bob)[0], 400)
@@ -127,11 +128,54 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(self.call('/api/login', dict(username='missing', password='test-password'))[0], 429)
         self.assertEqual(self.call('/api/holdings', [], cookie)[0], 400)
 
+    def test_catalog_cached_reads_and_preview_never_fetch_upstream(self):
+        status, _, catalog = self.call('/api/catalog')
+        self.assertEqual(status, 200)
+        catalog = json.loads(catalog)
+        self.assertEqual(catalog['total'], 50)
+        self.assertEqual(sum(stock['region'] == 'KR' for stock in catalog['stocks']), 25)
+        cookie = self.signup('cachedreader')
+        self.call('/api/holdings', dict(rows=[dict(symbol='NVDA')]), cookie)
+        self.call('/api/rules', dict(symbol='NVDA', kind='above', value='1000'), cookie)
+        with patch.object(self.server.market.provider, 'quote') as quote, \
+                patch.object(self.server.market.provider, 'history') as history:
+            self.assertEqual(self.call('/api/check', {}, cookie)[0], 200)
+            self.assertEqual(self.call('/api/state', cookie=cookie)[0], 200)
+            self.assertEqual(self.call('/api/rule-preview', dict(symbol='NVDA', kind='above', value='1000', source='market'), cookie)[0], 400)
+            quote.assert_not_called()
+            history.assert_not_called()
+
+    def test_ocr_assets_are_streamed_and_only_allowlisted_files_are_served(self):
+        status, headers, body = self.call('/assets/ocr/6.0.1/tesseract-core-lstm.wasm')
+        self.assertEqual(status, 200)
+        self.assertEqual(body[:4], b'\0asm')
+        self.assertEqual(headers['Cross-Origin-Resource-Policy'], 'same-origin')
+        self.assertIn('max-age=', headers['Cache-Control'])
+        self.assertEqual(self.call('/assets/ocr/6.0.1/../../server.py')[0], 404)
+
+    def test_shared_quote_is_applied_to_each_accounts_own_rule(self):
+        import time
+        cookies = [self.signup(name) for name in ('alice', 'bob')]
+        for cookie, threshold in zip(cookies, ('100', '200')):
+            self.assertEqual(self.call('/api/holdings', dict(rows=[dict(symbol='NVDA')]), cookie)[0], 200)
+            self.assertEqual(self.call('/api/rules', dict(symbol='NVDA', kind='above', value=threshold), cookie)[0], 200)
+        stamp = time.time()
+        quote = dict(price='150', timestamp=stamp, received_at=stamp, eligible=True)
+        with patch.object(self.server.market.provider, 'quote') as upstream:
+            self.server.apply_market_quote('NVDA', quote)
+            self.server.apply_market_quote('NVDA', quote)
+            upstream.assert_not_called()
+        states = [json.loads(self.call('/api/state', cookie=cookie)[2]) for cookie in cookies]
+        self.assertEqual(len(states[0]['alerts']), 1)
+        self.assertEqual(len(states[1]['alerts']), 0)
+        self.assertEqual(states[1]['rules'][0]['enabled'], 1)
+
     def test_html_headers_and_no_secret_file_routes(self):
         status, headers, body = self.call('/')
         self.assertEqual(status, 200)
         self.assertIn("frame-ancestors 'none'", headers['Content-Security-Policy'])
         self.assertIn('sha256-', headers['Content-Security-Policy'])
+        self.assertIn("img-src 'self' blob:", headers['Content-Security-Policy'])
         self.assertEqual(headers['Referrer-Policy'], 'no-referrer')
         self.assertIn('max-age=', headers['Strict-Transport-Security'])
         self.assertNotIn(b'fake-server', body)

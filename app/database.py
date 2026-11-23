@@ -18,7 +18,7 @@ DATABASE_ERRORS = (sqlite3.Error, psycopg.Error)
 INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
 _connections = threading.BoundedSemaphore(8)
 TABLES = frozenset(('users', 'sessions', 'app_settings', 'push_subscriptions', 'push_jobs',
-                   'holdings', 'rules', 'quotes', 'alerts'))
+                   'holdings', 'rules', 'quotes', 'alerts', 'market_symbols', 'market_bars', 'market_clock'))
 INDEXES = frozenset(('push_jobs_due',))
 _objects = re.compile(r"'(?:''|[^'])*'|\b(?:" + '|'.join(sorted(TABLES | INDEXES)) + r')\b')
 

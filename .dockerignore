@@ -6,5 +6,7 @@
 !app/*.js
 !app/*.svg
 !app/*.webmanifest
+!app/assets/
+!app/assets/**
 app/data/
 app/__pycache__/

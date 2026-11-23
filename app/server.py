@@ -13,6 +13,7 @@ import math
 import os
 import re
 import smtplib
+import shutil
 import ssl
 import subprocess
 import tempfile
@@ -27,11 +28,18 @@ from kis import KisClient
 from security import RateLimiter
 from push import Push
 from yahoo import YahooClient
+from catalog import CATALOG, BY_SYMBOL, STOCKS, supported_symbol
+from shared_market import SharedMarket, INTERVAL
 
 ROOT = Path(__file__).resolve().parent
-STOCKS = {'005930': '삼성전자', '000660': 'SK하이닉스', 'TSLA': '테슬라'}
-ALIASES = {'삼성전자': '005930', 'SK하이닉스': '000660', '테슬라': 'TSLA',
-           '애플': 'AAPL', '엔비디아': 'NVDA', '마이크로소프트': 'MSFT'}
+OCR_BASE = '/assets/ocr/6.0.1/'
+OCR_ASSETS = {OCR_BASE + name: 'text/javascript; charset=utf-8' for name in
+              ('tesseract.min.js', 'worker.min.js', 'tesseract-core-lstm.wasm.js', 'tesseract-core-simd-lstm.wasm.js')}
+OCR_ASSETS.update({OCR_BASE + name: 'application/wasm' for name in
+                   ('tesseract-core-lstm.wasm', 'tesseract-core-simd-lstm.wasm')})
+OCR_ASSETS.update({OCR_BASE + 'lang/' + language + '.traineddata.gz': 'application/gzip'
+                  for language in ('kor', 'eng')})
+ALIASES = {alias: row['symbol'] for row in CATALOG for alias in [row['name'], *row['aliases']]}
 TYPES = {'above': '목표가 이상', 'below': '목표가 이하', 'stop': '손절', 'profit': '익절'}
 
 
@@ -45,7 +53,7 @@ def candidates(text):
         matches.update(re.findall(r'\(([A-Z]{1,5}(?:[.-][A-Z]{1,2})?)\)', line))
         matches.update(token for token in re.findall(r'\b[A-Z]{1,5}\b', line)
                        if token in {'TSLA', 'AAPL', 'NVDA', 'MSFT', 'AMZN', 'GOOG', 'GOOGL', 'META', 'AMD', 'QQQ', 'SPY'})
-        for symbol in sorted(matches):
+        for symbol in sorted(matches & STOCKS.keys()):
             row = rows.setdefault(symbol, dict(symbol=symbol, name=STOCKS.get(symbol, symbol), average='', quantity=''))
             for field, pattern in [('average', r'(?:평균\s*매수\s*(?:가|단가)|평단가|매입단가)'),
                                    ('quantity', r'(?:보유\s*수량|수량)')]:
@@ -141,10 +149,8 @@ class App:
         validated = []
         symbols = set()
         for row in rows:
-            symbol = row['symbol'].strip().upper()
-            name = row.get('name', '').strip() or STOCKS.get(symbol, symbol)
-            if not re.fullmatch(r'(?:\d{6}|[A-Z]{1,5}(?:[.-][A-Z]{1,2})?)', symbol) or len(name) > 80:
-                raise ValueError('국내 6자리 종목 코드 또는 미국 종목 티커를 입력하세요.')
+            symbol = supported_symbol(row['symbol'])
+            name = STOCKS[symbol]
             if symbol in symbols:
                 raise ValueError('같은 종목이 중복되었습니다.')
             symbols.add(symbol)
@@ -159,7 +165,7 @@ class App:
                            'name=excluded.name, average=excluded.average, quantity=excluded.quantity', validated)
 
     def save_rule(self, data):
-        symbol, kind = data['symbol'], data['kind']
+        symbol, kind = supported_symbol(data['symbol']), data['kind']
         with closing(self.db()) as db, db:
             db.execute('BEGIN IMMEDIATE')
             holding = db.execute('SELECT * FROM holdings WHERE symbol=?', (symbol,)).fetchone()
@@ -172,7 +178,7 @@ class App:
                        (symbol, kind, str(value), str(threshold), time.time(), self.mode))
 
     def preview_rule(self, data):
-        symbol, kind = data['symbol'], data['kind']
+        symbol, kind = supported_symbol(data['symbol']), data['kind']
         source = data['source']
         if source not in ('market', 'sample'):
             raise ValueError('시세 종류를 선택하세요.')
@@ -320,10 +326,10 @@ class Handler(BaseHTTPRequestHandler):
         # Do not log request paths, user identifiers, cookies or request bodies.
         pass
 
-    def send_data(self, status, body, content_type):
+    def send_data(self, status, body, content_type, cache_control='no-store'):
         self.send_response(status)
         self.send_header('Content-Type', content_type)
-        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Cache-Control', cache_control)
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('X-Frame-Options', 'DENY')
@@ -334,9 +340,9 @@ class Handler(BaseHTTPRequestHandler):
             script_hash = b64encode(sha256(script).digest()).decode()
             style_hash = b64encode(sha256(style).digest()).decode()
             self.send_header('Content-Security-Policy',
-                f"default-src 'none'; script-src 'sha256-{script_hash}'; "
+                f"default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-{script_hash}'; "
                 f"style-src 'sha256-{style_hash}'; style-src-attr 'unsafe-inline'; "
-                "connect-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self'; "
+                "connect-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self' blob:; "
                 "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
         if self.server.public_origin:
             self.send_header('Strict-Transport-Security', 'max-age=31536000')
@@ -350,6 +356,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, data, status=200):
         self.send_data(status, json.dumps(data, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
+
+    def send_asset(self, path, content_type):
+        # Stream OCR binaries so concurrent phone downloads do not each retain
+        # several megabytes inside the small hosted Python process.
+        self.send_response(200)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(path.stat().st_size))
+        self.send_header('Cache-Control', 'public, max-age=86400')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+        self.end_headers()
+        with path.open('rb') as source:
+            shutil.copyfileobj(source, self.wfile, length=65536)
 
     def valid_host(self):
         if self.server.public_origin:
@@ -389,10 +408,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
         if self.path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
-        elif self.path in ('/sw.js', '/manifest.webmanifest', '/icon.svg'):
+        elif self.path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/capture.js'):
             mime = {'/sw.js': 'text/javascript; charset=utf-8',
-                    '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml'}
+                    '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml',
+                    '/capture.js': 'text/javascript; charset=utf-8'}
             self.send_data(200, (ROOT / self.path[1:]).read_bytes(), mime[self.path])
+        elif self.path in OCR_ASSETS:
+            self.send_asset(ROOT / self.path[1:], OCR_ASSETS[self.path])
+        elif self.path == '/api/catalog':
+            stocks = self.server.market.catalog() if isinstance(self.server.market, SharedMarket) else list(CATALOG)
+            self.reply(dict(stocks=stocks, interval=INTERVAL, total=len(stocks),
+                            ready=sum(row.get('price') is not None for row in stocks)))
         elif self.path == '/api/session':
             user = self.server.accounts.session(self.token())
             self.reply({'username': user['username'] if user else None})
@@ -401,6 +427,9 @@ class Handler(BaseHTTPRequestHandler):
             if not user:
                 return self.reply({'error': '로그인해 주세요.'}, 401)
             result = self.server.portfolio(user['id']).state()
+            if isinstance(self.server.market, SharedMarket):
+                result.update(self.server.market.view(row['symbol'] for row in result['holdings']))
+            result['interval'] = INTERVAL
             result['push'] = self.server.push.state(user['id'], self.token())
             self.reply(result)
         else:
@@ -471,6 +500,8 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/api/rules':
                 app.save_rule(data)
             elif self.path == '/api/rule-preview':
+                if self.server.public_origin and data.get('source') != 'market':
+                    raise ValueError('배포 앱은 저장된 실제 일봉으로만 미리 보기를 제공합니다.')
                 return self.reply(app.preview_rule(data))
             elif self.path == '/api/cancel':
                 with closing(app.db()) as db, db:
@@ -484,8 +515,9 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError('등록 종목을 선택하세요.')
                 app.evaluate(symbol, dict(price=number(data['price'], '테스트 가격'), timestamp=time.time()))
             elif self.path == '/api/check':
-                result = app.poll()
-                self.server.queue_alerts(user)
+                result = self.server.market.view(row['symbol'] for row in app.state()['holdings'])['last_check'] \
+                    if isinstance(self.server.market, SharedMarket) else None
+                result = result or dict(timestamp=0, checked=0, failures=[], errors={}, skipped=[])
                 return self.reply(result)
             elif self.path == '/api/push/subscribe':
                 self.server.push.register(user['id'], self.token(), data)
@@ -532,6 +564,8 @@ class SandboxServer(ThreadingHTTPServer):
         if os.getenv('SANDBOX_REQUIRE_DATABASE') == '1' and not database_url:
             raise ValueError('DATABASE_URL에 PostgreSQL 연결을 설정하세요. 로컬 파일 저장으로 대체하지 않습니다.')
         self.accounts = Accounts(directory, database_url)
+        if self.market is not None:
+            self.market = SharedMarket(self.accounts, self.market)
         self.push = Push(self.accounts, auto_subject=self.public_origin
                          if os.getenv('SANDBOX_AUTO_PUSH') == '1' else '')
         self.auth_slots = threading.BoundedSemaphore(2)
@@ -580,6 +614,17 @@ class SandboxServer(ThreadingHTTPServer):
                     + (' · Yahoo 지연 시세' if alert['source'] == 'yahoo' else ''))
             self.push.queue(user, alert['id'], alert['created'], '내 투자 규칙에 도달했어요', body)
 
+    def apply_market_quote(self, symbol, quote):
+        with closing(self.accounts.connect()) as db:
+            users = [dict(row) for row in db.execute('SELECT id,username FROM users')]
+        for user in users:
+            app = self.portfolio(user['id'])
+            with closing(app.db()) as db:
+                holding = db.execute('SELECT 1 FROM holdings WHERE symbol=?', (symbol,)).fetchone()
+            if holding:
+                app.evaluate(symbol, quote)
+                self.queue_alerts(user)
+
 
 if __name__ == '__main__':
     try:
@@ -590,32 +635,25 @@ if __name__ == '__main__':
         raise SystemExit(f'데이터 저장소 초기화 실패 [{code}]: {hint}') from None
 
     def monitor():
-        next_check = 0
         while True:
-            if time.monotonic() >= next_check:
-                next_check = time.monotonic() + 300
-                try:
-                    with closing(server.accounts.connect()) as db:
-                        users = [dict(row) for row in db.execute('SELECT id,username FROM users')]
-                except DATABASE_ERRORS + (OSError,):
-                    print('계정 목록 조회 재시도 필요', flush=True)
-                    next_check = time.monotonic() + 10
-                    users = []
-                for user in users:
-                    try:
-                        outcome = server.portfolio(user['id']).poll()
-                        server.queue_alerts(user)
-                        if outcome['failures']:
-                            print('일부 종목의 시세 조회 실패', flush=True)
-                    except DATABASE_ERRORS + (ValueError, OSError):
-                        print('시세 감시 작업 재시도 필요', flush=True)
+            try:
+                updated = server.market.step()
+                if updated:
+                    server.apply_market_quote(*updated)
+            except DATABASE_ERRORS + (ValueError, OSError):
+                print('공유 시세 감시 작업 재시도 필요', flush=True)
+            time.sleep(1)
+
+    def deliver_push():
+        while True:
             try:
                 server.push.deliver()
             except DATABASE_ERRORS + (ValueError, OSError):
                 print('푸시 발송 작업 재시도 필요', flush=True)
-            time.sleep(10)
+            time.sleep(5)
 
     if server.market:
         threading.Thread(target=monitor, daemon=True).start()
+        threading.Thread(target=deliver_push, daemon=True).start()
     print(f'Fintech Sandbox: http://127.0.0.1:{server.server_port}/', flush=True)
     server.serve_forever()

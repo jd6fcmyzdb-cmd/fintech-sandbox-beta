@@ -55,6 +55,21 @@ class YahooTests(unittest.TestCase):
                     client.quote('TSLA')
             self.assertEqual(fetch.call_count, 1)
 
+    def test_daily_cache_excludes_in_progress_and_includes_settled_close(self):
+        day = pd.Timestamp.now(tz='Asia/Seoul').normalize()
+        end = day + pd.Timedelta(hours=15, minutes=30)
+        frame = pd.DataFrame({'Close': [99, 101]}, index=[day - pd.Timedelta(days=1), day])
+        metadata = dict(symbol='005930.KS', currency='KRW',
+                        currentTradingPeriod=dict(regular=dict(end=end)))
+        with patch('yfinance.Ticker') as ticker:
+            ticker.return_value.history.return_value = frame
+            ticker.return_value.get_history_metadata.return_value = metadata
+            with patch('yahoo.time.time', return_value=end.timestamp() - 60):
+                self.assertEqual(len(YahooClient().history('005930')), 1)
+            with patch('yahoo.time.time', return_value=end.timestamp() + 2700):
+                rows = YahooClient().history('005930')
+                self.assertEqual(rows[-1], (day.date().isoformat(), '101'))
+
     def test_delayed_price_triggers_once_and_new_rule_can_use_same_bar(self):
         with tempfile.TemporaryDirectory() as directory:
             app = App(Path(directory) / 'portfolio.sqlite3', market=YahooClient())

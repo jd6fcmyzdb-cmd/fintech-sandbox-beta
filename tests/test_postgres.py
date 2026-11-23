@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import psycopg
 from psycopg import sql
@@ -25,6 +25,7 @@ from accounts import Accounts
 from database import Database
 from push import Push
 from server import App, SandboxServer
+from shared_market import SharedMarket
 from test_push import encode
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -62,6 +63,28 @@ class PostgresTests(unittest.TestCase):
             self.assertFalse(db.execute("SELECT 1 FROM pg_namespace WHERE nspname='fintech_accounts'").fetchone())
             # Fixed SQL string literals must not be interpreted as identifiers.
             self.assertEqual(db.execute("SELECT 'users' AS label").fetchone()['label'], 'users')
+
+    def test_shared_catalog_quote_and_daily_cache_persist_with_restricted_role(self):
+        stamp = 1795395600.0  # 2026-11-23 01:00 UTC; fixture observation only.
+        feed = Mock()
+        feed.name, feed.source = 'Fixture feed', 'yahoo'
+        feed.quote.return_value = dict(price='100', timestamp=stamp, received_at=stamp, eligible=True)
+        feed.history.return_value = (('2026-11-20', '95'),)
+        market = SharedMarket(self.accounts, feed, now=stamp)
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('UPDATE market_symbols SET next_quote=?,next_history=?', (stamp + 100000, stamp + 100000))
+            db.execute('UPDATE market_symbols SET next_quote=? WHERE symbol=?', (stamp, '005930'))
+        market.step(now=stamp)
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('UPDATE market_symbols SET next_history=? WHERE symbol=?', (stamp, '005930'))
+        market.step(now=stamp + 10)
+        restarted = SharedMarket(self.accounts, feed, now=stamp + 11)
+        self.assertEqual(len(restarted.catalog()), 50)
+        self.assertEqual(restarted.quote('005930', now=stamp + 11)['price'], '100')
+        with patch('shared_market.time.time', return_value=stamp):
+            self.assertEqual(restarted.history('005930'), (('2026-11-20', '95'),))
+        feed.quote.assert_called_once()
+        feed.history.assert_called_once()
 
     def test_accounts_and_transactions_survive_new_local_directory(self):
         _, token = self.accounts.authenticate('alice', 'postgres-fixture-only', True)

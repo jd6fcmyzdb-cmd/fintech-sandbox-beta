@@ -1,0 +1,209 @@
+"""One persistent quote/history cache, filled only by the background worker."""
+from contextlib import closing
+from datetime import datetime, time as day_time, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+import time
+from zoneinfo import ZoneInfo
+
+from catalog import CATALOG, BY_SYMBOL, supported_symbol
+
+INTERVAL = 600
+REQUEST_GAP = 10
+
+
+def session_times(symbol, now):
+    korean = BY_SYMBOL[symbol]['region'] == 'KR'
+    zone = ZoneInfo('Asia/Seoul' if korean else 'America/New_York')
+    local = datetime.fromtimestamp(now, zone)
+    opening = day_time(9, 0) if korean else day_time(9, 30)
+    closing_time = day_time(15, 30) if korean else day_time(16, 0)
+    return local, opening, closing_time
+
+
+def session_open(symbol, now):
+    local, opening, closing_time = session_times(symbol, now)
+    # Holidays are additionally rejected by the provider's trading metadata.
+    return local.weekday() < 5 and opening <= local.time().replace(tzinfo=None) < closing_time
+
+
+def next_quote_time(symbol, now):
+    if session_open(symbol, now):
+        return now + INTERVAL
+    local, opening, _ = session_times(symbol, now)
+    day = local.date()
+    if local.time().replace(tzinfo=None) >= opening:
+        day += timedelta(days=1)
+    while day.weekday() >= 5:
+        day += timedelta(days=1)
+    # Spread each region's 25 opening requests over its first four minutes.
+    region_rows = [row for row in CATALOG if row['region'] == BY_SYMBOL[symbol]['region']]
+    offset = next(index for index, row in enumerate(region_rows) if row['symbol'] == symbol) * REQUEST_GAP
+    return datetime.combine(day, opening, local.tzinfo).timestamp() + offset
+
+
+def next_history_time(symbol, now):
+    local, _, closing_time = session_times(symbol, now)
+    day = local.date()
+    update = datetime.combine(day, closing_time, local.tzinfo) + timedelta(minutes=45)
+    if now >= update.timestamp():
+        day += timedelta(days=1)
+    while day.weekday() >= 5:
+        day += timedelta(days=1)
+    return (datetime.combine(day, closing_time, local.tzinfo) + timedelta(minutes=45)).timestamp()
+
+
+class SharedMarket:
+    def __init__(self, accounts, provider, now=None):
+        self.database = accounts.database
+        self.provider = provider
+        self.name, self.source = provider.name, provider.source
+        self.next_attempt = 0
+        now = time.time() if now is None else now
+        with closing(self.database.connect()) as db, db:
+            db.executescript('''
+                CREATE TABLE IF NOT EXISTS market_symbols (
+                    symbol TEXT PRIMARY KEY, name TEXT NOT NULL, region TEXT NOT NULL,
+                    ticker TEXT NOT NULL, price TEXT, timestamp REAL NOT NULL DEFAULT 0,
+                    received_at REAL NOT NULL DEFAULT 0, eligible INTEGER NOT NULL DEFAULT 0,
+                    error TEXT NOT NULL DEFAULT '', history_error TEXT NOT NULL DEFAULT '',
+                    next_quote REAL NOT NULL, next_history REAL NOT NULL,
+                    lease_until REAL NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS market_bars (
+                    symbol TEXT NOT NULL REFERENCES market_symbols(symbol),
+                    day TEXT NOT NULL, price TEXT NOT NULL, PRIMARY KEY(symbol,day)
+                );
+                CREATE TABLE IF NOT EXISTS market_clock (
+                    name TEXT PRIMARY KEY, next_request REAL NOT NULL DEFAULT 0
+                );
+            ''')
+            staggered = [item for pair in zip(CATALOG[:25], CATALOG[25:]) for item in pair]
+            for index, row in enumerate(staggered):
+                db.execute('INSERT INTO market_symbols(symbol,name,region,ticker,next_quote,next_history) '
+                           'VALUES(?,?,?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET '
+                           'name=excluded.name,region=excluded.region,ticker=excluded.ticker',
+                           (row['symbol'], row['name'], row['region'], row['ticker'],
+                            now + index * REQUEST_GAP, now + 300 + index * REQUEST_GAP))
+            db.execute("INSERT INTO market_clock(name,next_request) VALUES('upstream',0) ON CONFLICT(name) DO NOTHING")
+
+    def _claim(self, now):
+        with closing(self.database.connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            clock = db.execute("SELECT next_request FROM market_clock WHERE name='upstream'").fetchone()
+            if clock['next_request'] > now:
+                return None
+            row = db.execute('SELECT * FROM market_symbols WHERE lease_until<=? '
+                             'AND (next_quote<=? OR next_history<=?) '
+                             'ORDER BY CASE WHEN price IS NULL AND next_quote<=? THEN 0 '
+                             'WHEN next_quote<=? THEN 1 ELSE 2 END, '
+                             'CASE WHEN next_quote<=? THEN next_quote ELSE next_history END,symbol LIMIT 1',
+                             (now, now, now, now, now, now)).fetchone()
+            if not row:
+                return None
+            db.execute('UPDATE market_symbols SET lease_until=? WHERE symbol=?', (now + 120, row['symbol']))
+            db.execute("UPDATE market_clock SET next_request=? WHERE name='upstream'", (now + REQUEST_GAP,))
+            return row['symbol'], 'quote' if row['next_quote'] <= now else 'history'
+
+    def step(self, now=None):
+        now = time.time() if now is None else now
+        if now < self.next_attempt:
+            return None
+        self.next_attempt = now + REQUEST_GAP
+        job = self._claim(now)
+        if not job:
+            return None
+        symbol, operation = job
+        try:
+            if operation == 'quote':
+                quote = self.provider.quote(symbol)
+                price = Decimal(str(quote['price']))
+                if not price.is_finite() or price <= 0 or not 0 < quote['timestamp'] <= now + 60:
+                    raise ValueError('시세 응답을 확인하지 못했습니다.')
+                with closing(self.database.connect()) as db, db:
+                    db.execute('UPDATE market_symbols SET price=?,timestamp=?,received_at=?,eligible=?,error=?,next_quote=?,lease_until=0 '
+                               'WHERE symbol=? AND timestamp<=?',
+                               (str(price), quote['timestamp'], quote.get('received_at', now),
+                                int(quote.get('eligible', True) and session_open(symbol, now)), '',
+                                next_quote_time(symbol, now), symbol, quote['timestamp']))
+                    # An older provider response must not overwrite newer data,
+                    # but must release its lease and respect the next interval.
+                    db.execute('UPDATE market_symbols SET lease_until=0,next_quote=? WHERE symbol=?',
+                               (next_quote_time(symbol, now), symbol))
+                return symbol, self.quote(symbol, now=now)
+            bars = self.provider.history(symbol)
+            if not bars:
+                raise ValueError('완료된 일봉이 없습니다.')
+            validated = []
+            for day, price in bars:
+                date = datetime.strptime(day, '%Y-%m-%d').date()
+                if date > session_times(symbol, now)[0].date():
+                    raise ValueError('일봉 날짜를 확인하지 못했습니다.')
+                value = Decimal(str(price))
+                if not value.is_finite() or value <= 0:
+                    raise ValueError('일봉 응답을 확인하지 못했습니다.')
+                validated.append((symbol, day, str(value)))
+            with closing(self.database.connect()) as db, db:
+                db.executemany('INSERT INTO market_bars(symbol,day,price) VALUES(?,?,?) '
+                               'ON CONFLICT(symbol,day) DO UPDATE SET price=excluded.price', validated)
+                db.execute('UPDATE market_symbols SET history_error=?,next_history=?,lease_until=0 WHERE symbol=?',
+                           ('', next_history_time(symbol, now), symbol))
+            return None
+        except (OSError, ValueError, InvalidOperation, KeyError, TypeError):
+            # Fixed errors only: provider exceptions must not become public logs.
+            with closing(self.database.connect()) as db, db:
+                if operation == 'quote':
+                    db.execute('UPDATE market_symbols SET error=?,next_quote=?,lease_until=0 WHERE symbol=?',
+                               ('시세 조회를 재시도하고 있습니다.', now + 60, symbol))
+                else:
+                    db.execute('UPDATE market_symbols SET history_error=?,next_history=?,lease_until=0 WHERE symbol=?',
+                               ('과거 일봉 조회를 재시도하고 있습니다.', now + 300, symbol))
+            return None
+
+    def quote(self, symbol, now=None):
+        symbol = supported_symbol(symbol)
+        now = time.time() if now is None else now
+        with closing(self.database.connect()) as db:
+            row = db.execute('SELECT * FROM market_symbols WHERE symbol=?', (symbol,)).fetchone()
+        if not row or row['price'] is None:
+            raise ValueError('서버가 이 종목의 첫 시세를 준비 중입니다. 잠시 후 다시 확인해 주세요.')
+        return dict(price=row['price'], timestamp=row['timestamp'], received_at=row['received_at'],
+                    eligible=bool(row['eligible'] and 0 <= now - row['timestamp'] <= 1800 and session_open(symbol, now)),
+                    currency=BY_SYMBOL[symbol]['currency'], source=self.source)
+
+    def history(self, symbol):
+        symbol = supported_symbol(symbol)
+        cutoff = (session_times(symbol, time.time())[0].date() - timedelta(days=90)).isoformat()
+        with closing(self.database.connect()) as db:
+            rows = db.execute('SELECT day,price FROM market_bars WHERE symbol=? AND day>=? ORDER BY day DESC', (symbol, cutoff)).fetchall()
+        if not rows:
+            raise ValueError('서버가 과거 일봉을 준비 중입니다. 잠시 후 다시 확인해 주세요.')
+        return tuple((row['day'], row['price']) for row in reversed(rows))
+
+    def catalog(self):
+        with closing(self.database.connect()) as db:
+            rows = {row['symbol']: dict(row) for row in db.execute(
+                'SELECT symbol,price,timestamp,received_at,error,history_error FROM market_symbols')}
+        return [dict(stock, **{key: value for key, value in rows.get(stock['symbol'], {}).items() if key != 'symbol'})
+                for stock in CATALOG]
+
+    def view(self, symbols):
+        selected = set(symbols) & BY_SYMBOL.keys()
+        now = time.time()
+        with closing(self.database.connect()) as db:
+            rows = [dict(row) for row in db.execute('SELECT * FROM market_symbols') if row['symbol'] in selected]
+        quotes, failures, errors, skipped = [], [], {}, []
+        for row in rows:
+            symbol = row['symbol']
+            if row['error'] or row['price'] is None:
+                failures.append(symbol)
+                errors[symbol] = row['error'] or '첫 시세를 준비 중입니다.'
+            if row['price'] is None:
+                continue
+            eligible = bool(row['eligible'] and 0 <= now - row['timestamp'] <= 1800 and session_open(symbol, now))
+            quotes.append(dict(symbol=symbol, mode='market', price=row['price'], timestamp=row['timestamp'],
+                               received_at=row['received_at'], eligible=int(eligible), source=self.source))
+            if not eligible:
+                skipped.append(symbol)
+        stamp = max((row['received_at'] for row in rows), default=0)
+        return dict(quotes=quotes, last_check=dict(timestamp=stamp, checked=len(quotes),
+                    failures=failures, errors=errors, skipped=skipped) if stamp else None)

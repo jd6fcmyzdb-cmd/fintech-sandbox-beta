@@ -75,8 +75,12 @@ class YahooClient:
                 return dict(price=str(series.iloc[-1]), timestamp=timestamp, received_at=received,
                             eligible=eligible, currency=currency)
             today = datetime.now(series.index.tz).date()
+            end = metadata.get('currentTradingPeriod', {}).get('regular', {}).get('end')
+            end = end.timestamp() if hasattr(end, 'timestamp') else end
+            settled = bool(end and received >= end + 1800
+                           and datetime.fromtimestamp(end, series.index.tz).date() == today)
             rows = tuple((stamp.date().isoformat(), str(price)) for stamp, price in series.items()
-                         if stamp.date() < today)
+                         if stamp.date() < today or (stamp.date() == today and settled))
             if not rows:
                 raise ValueError
             return rows

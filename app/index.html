@@ -28,7 +28,7 @@ button:disabled { opacity: .5; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #839f54; outline-offset: 2px; }
 ul { padding: 0; list-style: none; margin: 12px 0 0; }
 li { padding: 10px 0; border-top: 1px solid #e1e7e0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.draft { display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr auto; gap: 8px; margin: 12px 0; }
+.draft { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 8px; margin: 12px 0; }
 .draft input { width: 100%; }
 textarea { width: 100%; min-height: 100px; }
 #status { min-height: 24px; color: #275b42; }
@@ -41,6 +41,10 @@ small { color: #496557; }
 .install-steps { padding-left: 24px; margin: 10px 0; }
 .install-steps li { display: list-item; border: 0; padding: 4px 0; }
 #push-status { font-weight: 600; }
+.catalog-scroll { max-height: 340px; overflow: auto; margin: 12px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 8px; text-align: left; border-bottom: 1px solid #d6e1d7; white-space: nowrap; }
+summary { cursor: pointer; font-weight: 700; }
 [hidden] { display: none !important; }
 @media (max-width: 600px) { section { padding: 16px; } .draft { grid-template-columns: 1fr 1fr; } }
 </style>
@@ -73,17 +77,26 @@ small { color: #496557; }
 </section>
 <div id="workspace" hidden>
 <section class="actions"><span id="signed-in"></span><button id="logout" type="button" class="secondary">로그아웃</button></section>
+<section>
+<details id="catalog-panel"><summary>지원 종목 50개 · 국내 25 / 미국 25</summary>
+<p id="catalog-status" role="status"></p>
+<button id="catalog-refresh" type="button" class="secondary">저장된 시세 새로고침</button>
+<div class="catalog-scroll"><table><thead><tr><th>시장</th><th>종목</th><th>시세</th><th>가격 기준 시각</th><th>상태</th></tr></thead><tbody id="catalog-rows"></tbody></table></div>
+<small>각 시장의 장중 시세를 종목별 약 10분 간격으로 확인합니다. 휴장·지연 시세는 알림 판정을 보류하며, 페이지를 새로고침해도 외부 시세 조회를 추가하지 않습니다.</small>
+</details>
+</section>
 <section aria-labelledby="portfolio-title">
 <h2 id="portfolio-title">1. 보유 종목 등록</h2>
-<p>증권 앱 캡처를 선택하면 이 PC에서 글자를 읽습니다. 종목 코드와 평균 매수가를 확인한 뒤 저장하세요.</p>
+<p>지원 종목을 직접 선택하거나, 증권 앱의 보유 종목 목록 캡처에서 읽어오세요.</p>
 <form id="capture-form">
 <label>포트폴리오 캡처 <input id="capture" type="file" accept="image/png,image/jpeg" required></label>
-<button>캡처 읽기</button>
+<button id="capture-submit" disabled>캡처에서 종목 읽기</button>
 </form>
+<p><small>캡처는 이 기기에서 읽으며 서버에 업로드하지 않습니다. 인식한 종목·평균 매수가·수량을 확인하고 수정한 뒤 저장하세요. 지원 50개 종목만 후보에 포함되며, 숫자는 인식되지 않으면 직접 입력합니다.</small></p>
 <details id="recognized" hidden><summary>인식한 텍스트 확인</summary><textarea id="raw-text" readonly aria-label="인식한 텍스트"></textarea></details>
 <form id="holdings-form">
 <div id="drafts" style="width:100%"></div>
-<button id="add-draft" type="button" class="secondary">종목 직접 입력</button>
+<button id="add-draft" type="button" class="secondary" disabled>종목 직접 선택</button>
 <button id="save-drafts" hidden>확인한 종목 저장</button>
 </form>
 <ul id="holdings"></ul>
@@ -116,7 +129,7 @@ small { color: #496557; }
 <label>테스트 가격 <input id="test-price" type="number" step="any" min="0.00000001" required></label>
 <button id="test-submit">조건 확인</button>
 </form>
-<div class="actions"><button id="check" type="button" hidden>시세 지금 확인</button><button id="enable" type="button" class="secondary">휴대폰 푸시 알림 켜기</button><button id="push-test" type="button" class="secondary" hidden>알림 수신 확인</button><button id="push-off" type="button" class="secondary" hidden>이 기기 알림 끄기</button></div>
+<div class="actions"><button id="check" type="button" hidden>저장된 시세 새로고침</button><button id="enable" type="button" class="secondary">휴대폰 푸시 알림 켜기</button><button id="push-test" type="button" class="secondary" hidden>알림 수신 확인</button><button id="push-off" type="button" class="secondary" hidden>이 기기 알림 끄기</button></div>
 <p id="delivery"></p>
 <p id="push-status" role="status" aria-live="polite"></p>
 <p id="monitor-status" role="status"></p>
@@ -125,6 +138,7 @@ small { color: #496557; }
 </section>
 </div>
 </main>
+<script src="/capture.js"></script>
 <script>
 const byId = id => document.getElementById(id);
 const types = {above: '목표가 이상', below: '목표가 이하', stop: '손절', profit: '익절'};
@@ -136,8 +150,8 @@ let currentUser = null;
 let accountGeneration = 0;
 const hosted = location.protocol === 'https:';
 byId('invite-field').hidden = !hosted;
-byId('capture-form').hidden = hosted;
-if (hosted) byId('capture-form').previousElementSibling.textContent = '종목 코드와 평균 매수가를 직접 입력해 주세요.';
+if (hosted) byId('preview-source').querySelector('option[value="sample"]').remove();
+let catalog = [];
 let previewSequence = 0;
 let previewResult;
 let workerRegistration;
@@ -193,14 +207,40 @@ async function api(path, data) {
   return result;
 }
 
+async function loadCatalog() {
+  const result = await api('catalog');
+  catalog = result.stocks;
+  byId('add-draft').disabled = false;
+  byId('capture-submit').disabled = false;
+  byId('catalog-status').textContent = '서버 시세 준비 ' + result.ready + ' / ' + result.total + '개 · 첫 준비는 수 분 걸릴 수 있습니다.';
+  byId('catalog-rows').replaceChildren(...catalog.map(stock => {
+    const row = document.createElement('tr');
+    const values = [stock.region === 'KR' ? '국내' : '미국', stock.name + ' · ' + stock.symbol,
+      stock.price ? money(stock.price, stock.symbol) : '준비 중',
+      stock.timestamp ? new Date(stock.timestamp * 1000).toLocaleString('ko-KR') : '—',
+      stock.error || (stock.price ? '저장된 시세' : '첫 조회 대기')];
+    for (const value of values) { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); }
+    return row;
+  }));
+}
+
 function createRow(values = {}) {
   const row = document.createElement('div');
   row.className = 'draft';
-  for (const [field, title] of [['symbol', '종목 코드'], ['name', '종목 이름'], ['average', '평균 매수가'], ['quantity', '수량']]) {
+  for (const [field, title] of [['symbol', '지원 종목'], ['average', '평균 매수가'], ['quantity', '수량']]) {
     const label = document.createElement('label');
     label.textContent = title;
-    const input = document.createElement('input');
+    const input = document.createElement(field === 'symbol' ? 'select' : 'input');
     input.name = field;
+    if (field === 'symbol') {
+      input.append(new Option('종목을 선택하세요', ''));
+      for (const [region, title] of [['KR', '국내 25종목'], ['US', '미국 25종목']]) {
+        const group = document.createElement('optgroup'); group.label = title;
+        group.append(...catalog.filter(stock => stock.region === region)
+          .map(stock => new Option(stock.name + ' · ' + stock.symbol, stock.symbol)));
+        input.append(group);
+      }
+    }
     input.value = values[field] ?? '';
     if (field === 'symbol') input.required = true;
     if (field === 'average' || field === 'quantity') {
@@ -350,7 +390,7 @@ function options(select, rows) {
 function render() {
   const demo = state.mode === 'test';
   byId('mode').textContent = demo ? '테스트 모드 · 직접 입력한 가격으로 알림을 체험합니다.'
-    : state.provider + ' · 서버가 5분마다 확인합니다.'
+    : state.provider + ' · 서버가 종목별 약 ' + Math.round((state.interval || 600) / 60) + '분마다 확인합니다.'
       + (state.provider_id === 'yahoo' ? ' 국내 주식은 지연 시세이며, 5분봉 가격을 기준으로 판단합니다.' : '');
   const push = state.push || {};
   updateInstallGuide();
@@ -375,7 +415,7 @@ function render() {
       + check.checked + '개 종목 확인' + (check.skipped?.length ? ' · 장 종료 또는 오래된 시세로 판정 보류 ' + check.skipped.join(', ') : '')
       + (check.failures.length
         ? ' · ' + check.failures.map(symbol => symbol + ': ' + (check.errors?.[symbol] || '조회 실패')).join(' / ') : '')
-    : '룰 등록 후 시세 지금 확인을 누르면 실제 현재가를 확인합니다.';
+    : '서버가 저장한 시세를 표시합니다. 첫 시세를 준비 중인 종목은 잠시 기다려 주세요.';
   list('quotes', state.quotes.filter(row => row.mode === state.mode && row.source === state.provider_id), '아직 확인된 시세가 없습니다.', (item, row) => {
     item.textContent = row.symbol + ' · ' + money(row.price, row.symbol) + ' · 가격 기준 '
       + new Date(row.timestamp * 1000).toLocaleString('ko-KR') + ' · 서버 확인 '
@@ -461,17 +501,25 @@ function form(id, action) {
 form('capture-form', async () => {
   const file = byId('capture').files[0];
   if (!file || file.size > 8000000) throw new Error('8MB 이하의 PNG 또는 JPG를 선택하세요.');
-  status('캡처를 읽고 있습니다.');
-  const result = await api('ocr', file);
-  byId('raw-text').value = result.text;
-  byId('recognized').hidden = !result.text;
-  result.rows.forEach(createRow);
-  if (!result.rows.length) createRow();
-  return result.rows.length ? '인식한 종목과 숫자를 확인한 뒤 저장하세요.' : '종목 코드를 확인해 직접 입력하세요.';
+  const generation = accountGeneration;
+  const text = await PortfolioCapture.recognize(file, message => {
+    if (generation === accountGeneration) status(message);
+  });
+  if (generation !== accountGeneration) throw new Error('계정이 바뀌었습니다. 캡처를 다시 선택해 주세요.');
+  const rows = PortfolioCapture.candidates(text, catalog);
+  byId('raw-text').value = text;
+  byId('recognized').hidden = !text;
+  for (const values of rows) {
+    const existing = [...byId('drafts').querySelectorAll('select[name="symbol"]')].some(input => input.value === values.symbol);
+    if (!existing) createRow(values);
+  }
+  if (!rows.length) createRow();
+  return rows.length ? rows.length + '개 지원 종목을 찾았습니다. 종목·숫자를 확인한 뒤 저장하세요.'
+    : '지원 종목을 찾지 못했습니다. 목록 부분을 잘라 다시 읽거나 직접 선택해 주세요.';
 });
 byId('add-draft').onclick = () => createRow();
 form('holdings-form', async () => {
-  const rows = [...byId('drafts').children].map(row => Object.fromEntries([...row.querySelectorAll('input')].map(input => [input.name, input.value])));
+  const rows = [...byId('drafts').children].map(row => Object.fromEntries([...row.querySelectorAll('input,select')].map(input => [input.name, input.value])));
   await api('holdings', {rows});
   byId('drafts').replaceChildren();
   byId('save-drafts').hidden = true;
@@ -494,8 +542,11 @@ form('test-form', async () => {
 byId('check').onclick = event => run(event.currentTarget, async () => {
   const result = await api('check', {});
   await refresh();
-  return result.checked + '개 종목 확인' + (result.failures.length
+  return '저장된 ' + result.checked + '개 종목 시세 확인' + (result.failures.length
     ? ' · ' + result.failures.map(symbol => symbol + ': ' + (result.errors?.[symbol] || '조회 실패')).join(' / ') : '');
+});
+byId('catalog-refresh').onclick = event => run(event.currentTarget, async () => {
+  await loadCatalog(); return '서버에 저장된 지원 종목 시세를 갱신했습니다.';
 });
 byId('enable').onclick = event => run(event.currentTarget, async () => {
   const {apple, installed, supported} = pushEnvironment();
@@ -549,6 +600,7 @@ byId('account-form').addEventListener('submit', event => {
     .then(async ({username}) => {
       byId('account-form').reset();
       showAccount(username);
+      await loadCatalog();
       await refresh();
       status(action === 'signup' ? '가입이 완료되었습니다.' : '로그인했습니다.');
     })
@@ -560,9 +612,9 @@ byId('logout').onclick = event => run(event.currentTarget, async () => {
   showAccount(null);
   return '로그아웃했습니다.';
 });
-api('session').then(({username}) => {
+api('session').then(async ({username}) => {
   showAccount(username);
-  if (username) return refresh();
+  if (username) { await loadCatalog(); return refresh(); }
 }).catch(error => status(error.message, true));
 setInterval(() => {
   if (currentUser) refresh().catch(error => status(error.message, true));
