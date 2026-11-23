@@ -7,6 +7,14 @@ import time
 from security import RateLimiter
 
 
+def optional_number(value, minimum):
+    try:
+        value = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return value if isfinite(value) and value >= minimum else None
+
+
 class YahooClient:
     name = 'Yahoo Finance · yfinance'
     source = 'yahoo'
@@ -84,10 +92,13 @@ class YahooClient:
                 for stamp, row in frame.sort_index().iterrows():
                     if stamp.date() > today or (stamp.date() == today and not settled):
                         continue
-                    close, high, volume = map(float, (row['Close'], row['High'], row['Volume']))
-                    if not all(isfinite(value) for value in (close, high, volume)) or close <= 0 or high < close or volume < 0:
+                    close = float(row['Close'])
+                    if not isfinite(close) or close <= 0:
                         raise ValueError
-                    bar = dict(day=stamp.date().isoformat(), price=str(close), high=str(high), volume=str(volume))
+                    high, volume = optional_number(row.get('High'), close), optional_number(row.get('Volume'), 0)
+                    bar = dict(day=stamp.date().isoformat(), price=str(close),
+                               high=str(high) if high is not None else None,
+                               volume=str(volume) if volume is not None else None)
                     if end and datetime.fromtimestamp(end, series.index.tz).date() == stamp.date():
                         bar['as_of'] = end
                     rows.append(bar)

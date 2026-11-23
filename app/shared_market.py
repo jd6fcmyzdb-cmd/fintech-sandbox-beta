@@ -173,11 +173,13 @@ class SharedMarket:
                 raise ValueError('일봉 순서를 확인하지 못했습니다.')
             series = calculate_series([dict(day=row[1], price=row[2], high=row[3], volume=row[4]) for row in validated])
             snapshot = dict(series[-1], received_at=now, as_of=observed, source=self.source)
+            partial = rich and any(snapshot.get(key) is None for key in ('rsi','volume','drawdown','ma_distance'))
             with closing(self.database.connect()) as db, db:
                 db.executemany('INSERT INTO market_bars(symbol,day,price,high,volume) VALUES(?,?,?,?,?) '
                                'ON CONFLICT(symbol,day) DO UPDATE SET price=excluded.price,high=excluded.high,volume=excluded.volume', validated)
                 db.execute('UPDATE market_symbols SET history_error=?,next_history=?,lease_until=0,indicator_snapshot=?,history_version=1 WHERE symbol=?',
-                           ('', next_history_time(symbol, now), json.dumps(snapshot, allow_nan=False), symbol))
+                           ('일부 지표 데이터가 부족해 재확인하고 있습니다.' if partial else '',
+                            now + 300 if partial else next_history_time(symbol, now), json.dumps(snapshot, allow_nan=False), symbol))
             return symbol, dict(event='daily', snapshot=snapshot)
         except (OSError, ValueError, InvalidOperation, KeyError, TypeError):
             # Fixed errors only: provider exceptions must not become public logs.

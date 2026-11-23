@@ -120,6 +120,15 @@ class SharedMarketTests(unittest.TestCase):
         self.assertEqual(restarted.indicator_snapshot('005930')['snapshot']['volume'],3)
         self.assertEqual(len(restarted.daily_history('005930')),500)
         self.assertEqual(next(row for row in restarted.catalog() if row['symbol']=='005930')['indicators_ready'],True)
+        bars[-1]['high'] = None
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('UPDATE market_symbols SET next_history=? WHERE symbol=?',(BASE+10,'005930'))
+        self.market.step(now=BASE+10)
+        partial = restarted.indicator_snapshot('005930')
+        self.assertIsNone(partial['snapshot']['drawdown'])
+        self.assertEqual(partial['snapshot']['rsi'],50)
+        self.assertEqual(partial['snapshot']['volume'],3)
+        self.assertTrue(partial['error'])
 
     def test_market_hours_weekends_and_us_daylight_saving(self):
         friday_close = datetime(2026, 11, 20, 7, 0, tzinfo=timezone.utc).timestamp()

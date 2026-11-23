@@ -94,6 +94,17 @@ class YahooTests(unittest.TestCase):
             ticker.return_value.get_history_metadata.return_value = dict(symbol='TSLA',currency='USD',currentTradingPeriod=dict(regular=dict(end=end)))
             self.assertEqual(YahooClient().daily_bars('TSLA')[-1]['as_of'],end.timestamp())
 
+    def test_missing_high_and_volume_do_not_invent_values_or_lose_valid_close(self):
+        day = pd.Timestamp.now(tz='Asia/Seoul').normalize()
+        end = day+pd.Timedelta(hours=15,minutes=30)
+        frame = pd.DataFrame({'Close':[82300], 'High':[0], 'Volume':[float('nan')]},index=[day])
+        with patch('yfinance.Ticker') as ticker, patch('yahoo.time.time',return_value=end.timestamp()+2700):
+            ticker.return_value.history.return_value=frame
+            ticker.return_value.get_history_metadata.return_value=dict(symbol='055550.KS',currency='KRW',currentTradingPeriod=dict(regular=dict(end=end)))
+            point=YahooClient().daily_bars('055550')[0]
+            self.assertEqual(point['price'],'82300.0')
+            self.assertIsNone(point['high']); self.assertIsNone(point['volume'])
+
     def test_delayed_price_triggers_once_and_new_rule_can_use_same_bar(self):
         with tempfile.TemporaryDirectory() as directory:
             app = App(Path(directory) / 'portfolio.sqlite3', market=YahooClient())

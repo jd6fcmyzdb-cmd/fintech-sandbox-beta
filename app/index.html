@@ -684,7 +684,8 @@ function updateIndicators(clear = true) {
     byId('indicator-wrap-' + key).style.setProperty('--range-position', (Number(range.value) - Number(range.min)) / (Number(range.max) - Number(range.min)) * 100 + '%');
     const value = indicatorState?.snapshot?.[key];
     byId('indicator-current-' + key).textContent = value === undefined || value === null
-      ? '최근 확정값 · 데이터 준비 중' : '최근 확정값 · ' + indicatorValue(key, value);
+      ? (indicatorState?.snapshot ? '최근 확정값 · 자료 부족으로 판정 보류' : '최근 확정값 · 데이터 준비 중')
+      : '최근 확정값 · ' + indicatorValue(key, value);
   }
   byId('indicator-rsi-op').disabled = !byId('indicator-use-rsi').checked;
   const disabled = !symbol || !config.conditions.length || !state || state.mode === 'test';
