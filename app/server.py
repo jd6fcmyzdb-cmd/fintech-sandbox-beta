@@ -335,8 +335,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Frame-Options', 'DENY')
         self.send_header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
         if content_type.startswith('text/html'):
-            script = re.search(rb'<script>(.*?)</script>', body, re.S).group(1)
-            style = re.search(rb'<style>(.*?)</style>', body, re.S).group(1)
+            # Browsers normalize HTML newlines before checking inline CSP hashes.
+            normalized = body.replace(b'\r\n', b'\n').replace(b'\r', b'\n')
+            script = re.search(rb'<script>(.*?)</script>', normalized, re.S).group(1)
+            style = re.search(rb'<style>(.*?)</style>', normalized, re.S).group(1)
             script_hash = b64encode(sha256(script).digest()).decode()
             style_hash = b64encode(sha256(style).digest()).decode()
             self.send_header('Content-Security-Policy',

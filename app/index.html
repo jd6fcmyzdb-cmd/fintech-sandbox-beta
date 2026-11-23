@@ -3,139 +3,447 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fintech Sandbox | 투자 알림</title>
+<title>Fintech Sandbox | 나의 투자 규칙</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#15372a">
+<meta name="theme-color" content="#345cf0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
-* { box-sizing: border-box; }
-body { margin: 0; background: #f4f6f1; color: #183227; font: 16px/1.55 "Malgun Gothic", sans-serif; }
-header { background: #15372a; color: white; padding: 28px max(20px, calc((100vw - 1100px) / 2)); }
-header p { margin: 0; color: #bed8c6; }
-h1 { margin: 8px 0; font-size: clamp(28px, 5vw, 44px); }
-main { width: min(1100px, calc(100% - 32px)); margin: 24px auto; }
-section { background: white; padding: 24px; border: 1px solid #d6e1d7; border-radius: 14px; margin-bottom: 16px; }
-h2 { margin: 0 0 10px; font-size: 23px; }
-p { margin: 8px 0 14px; }
-form, .actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
-label { display: grid; gap: 4px; font-size: 14px; }
-button, input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid #9bac9f; border-radius: 7px; }
-input, select, textarea { background: white; color: inherit; min-width: 0; }
-button { background: #246449; color: white; border-color: #246449; cursor: pointer; }
-button.secondary { background: white; color: #246449; }
-button:disabled { opacity: .5; cursor: default; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #839f54; outline-offset: 2px; }
-ul { padding: 0; list-style: none; margin: 12px 0 0; }
-li { padding: 10px 0; border-top: 1px solid #e1e7e0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.draft { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 8px; margin: 12px 0; }
-.draft input { width: 100%; }
-textarea { width: 100%; min-height: 100px; }
-#status { min-height: 24px; color: #275b42; }
-#status.error { color: #9c2929; }
-small { color: #496557; }
-#rule-preview { background: #f1f6f2; border: 1px solid #c9dacd; border-radius: 10px; padding: 14px; }
-#rule-chart { display: block; width: 100%; height: 230px; }
-#preview-alert { background: white; border-left: 4px solid #246449; padding: 10px 12px; }
-#iphone-guide { background: #eef5e9; border-color: #9ebaa2; }
-.install-steps { padding-left: 24px; margin: 10px 0; }
-.install-steps li { display: list-item; border: 0; padding: 4px 0; }
-#push-status { font-weight: 600; }
-.catalog-scroll { max-height: 340px; overflow: auto; margin: 12px 0; }
-table { border-collapse: collapse; width: 100%; font-size: 14px; }
-th, td { padding: 8px; text-align: left; border-bottom: 1px solid #d6e1d7; white-space: nowrap; }
-summary { cursor: pointer; font-weight: 700; }
-[hidden] { display: none !important; }
-@media (max-width: 600px) { section { padding: 16px; } .draft { grid-template-columns: 1fr 1fr; } }
+:root{--ink:#17243d;--muted:#53627a;--subtle:#738098;--blue:#345cf0;--blue-soft:#edf2ff;--line:#e3e8f0;--surface:#f5f7fb;--green:#137653;--radius:18px;--shadow:0 4px 20px #192e5010}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.025em}
+button,input,select,textarea{font:inherit}
+button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 17px;border:1px solid var(--blue);border-radius:10px;background:var(--blue);color:#fff;font-weight:700;cursor:pointer;transition:background .15s,box-shadow .15s}
+button:hover{background:#2449d6;box-shadow:0 3px 9px #345cf025}
+button.secondary{background:#fff;color:var(--ink);border-color:#d8dfeb}
+button.secondary:hover{background:#f2f5fb;box-shadow:none}
+button.quiet{background:transparent;border-color:transparent;color:var(--muted);padding:8px 10px}
+button.quiet:hover{background:#edf1f8;box-shadow:none}
+button:disabled{background:#e8ecf4;border-color:#e8ecf4;color:#69778f;cursor:default;box-shadow:none}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #9bb0ff;outline-offset:3px}
+input,select,textarea{width:100%;min-width:0;border:1px solid #ccd5e3;border-radius:10px;background:#fff;color:var(--ink);padding:11px 12px;min-height:46px;font-weight:500}
+input::placeholder{color:#77849a}
+input:focus,select:focus,textarea:focus{border-color:var(--blue)}
+label{display:grid;min-width:0;gap:7px;font-size:13px;font-weight:700;color:#35445e}
+textarea{min-height:100px;resize:vertical}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-weight:800;line-height:1.35;letter-spacing:-.045em}
+h1{font-size:32px}
+h2{font-size:20px}
+h3{font-size:16px}
+small,.muted{color:var(--muted);font-size:13px}
+small{display:block;line-height:1.75}
+.icon{width:21px;height:21px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.brand{display:flex;align-items:center;gap:11px;font-size:17px;font-weight:800;letter-spacing:-.035em}
+.brand-mark{display:grid;place-items:center;background:var(--blue);color:#fff;width:36px;height:36px;border-radius:11px}
+.brand-mark .icon{width:23px;height:23px}
+.eyebrow{font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--subtle)}
+.topbar{height:80px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(28px,calc((100vw - 1180px)/2));gap:16px}
+.topbar-note{color:var(--muted);font-size:13px;display:flex;align-items:center;gap:7px}
+.topbar-note .icon{width:16px;height:16px}
+.session-tools{display:flex;align-items:center;gap:14px;font-size:13px;font-weight:700}
+.session-tools>span{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.session-tools button{min-height:36px;font-size:12px}
+.topbar-context{display:none;font-size:13px;font-weight:700;color:var(--muted)}
+main{max-width:1240px;padding:40px 30px 28px;margin:0 auto}
+.notice{border:1px solid #cddbf9;background:#eff4ff;padding:12px 16px;border-radius:11px;font-size:14px;font-weight:600;color:#264580;margin-bottom:20px;overflow-wrap:anywhere}
+.notice:empty{display:none}
+.notice.error{background:#fff1f0;border-color:#f4cac7;color:#a62e29}
+.auth-layout{display:grid;grid-template-columns:1.25fr 1fr;gap:72px;align-items:center;min-height:calc(100vh - 200px);padding:12px 12px 40px}
+.auth-intro{padding:20px 0}
+.auth-intro .eyebrow{color:var(--blue);margin-bottom:22px}
+.auth-intro h1{font-size:clamp(34px,3.5vw,49px);line-height:1.35;letter-spacing:-.065em}
+.auth-intro h1 span{color:var(--blue)}
+.auth-copy{font-size:17px;line-height:1.9;color:var(--muted);margin-top:21px;max-width:470px}
+.notification-visual{position:relative;margin:34px 0 30px;padding:25px;background:linear-gradient(125deg,#e7eeff,#f0edff);border:1px solid #dbe4ff;border-radius:22px;max-width:465px}
+.notification-card{background:#fffffff2;border:1px solid #fff;border-radius:15px;padding:19px;box-shadow:0 12px 28px #2c428719}
+.notification-top{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:13px}
+.notification-top .bell-icon{display:grid;place-items:center;width:29px;height:29px;border-radius:9px;background:var(--blue);color:white}
+.notification-top .bell-icon .icon{width:17px;height:17px}
+.notification-top .example-tag{margin-left:auto;font-size:10px;border:1px solid #d5ddeb;border-radius:5px;padding:1px 6px}
+.notification-card strong{display:block;font-size:17px;letter-spacing:-.04em;margin-bottom:5px}
+.notification-card p{font-size:13px;color:var(--muted)}
+.intro-steps{display:flex;gap:24px;flex-wrap:wrap;font-size:13px;font-weight:700;color:#394967}
+.intro-steps span{display:flex;align-items:center;gap:7px}
+.intro-steps b{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:#e5ebfa;color:var(--blue);font-size:10px}
+.auth-card,.panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.auth-card{padding:36px;max-width:440px;width:100%;justify-self:end}
+.auth-card .eyebrow{margin-bottom:8px}
+.auth-card h2{font-size:26px}
+.auth-card>p{color:var(--muted);margin:12px 0 25px;font-size:14px}
+#account-form{display:grid;gap:18px}
+.auth-buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:5px}
+.auth-card .auth-help{font-size:12px;line-height:1.8;border-top:1px solid var(--line);padding-top:20px;margin-top:23px;color:var(--muted)}
+.auth-foot{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:22px;color:var(--muted);font-size:12px}
+.auth-foot .icon{width:15px;height:15px}
+.sidebar{position:fixed;left:0;top:0;bottom:0;width:228px;background:#fff;border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;z-index:20}
+.sidebar .brand{padding:0 10px}
+.nav-label{margin:43px 14px 12px;font-size:10px;font-weight:800;letter-spacing:.13em;color:#7a879b}
+.nav-list{display:grid;gap:8px}
+.nav-button{justify-content:flex-start;width:100%;background:transparent;border:0;color:#53627a;gap:12px;padding:13px 15px;border-radius:10px;font-size:14px;box-shadow:none}
+.nav-button:hover{background:#f4f6fb;color:var(--ink);box-shadow:none}
+.nav-button[aria-current="page"]{background:var(--blue-soft);color:var(--blue);font-weight:800}
+.rail-note{margin-top:auto;border:1px solid var(--line);border-radius:12px;padding:17px 14px;background:#f9faff}
+.rail-note .icon{color:var(--blue);margin-bottom:9px}
+.rail-note strong{display:block;font-size:13px}
+.rail-note p{margin-top:5px;color:var(--muted);font-size:12px;line-height:1.8}
+.rail-foot{font-size:11px;color:var(--subtle);padding:20px 12px 0}
+.signed-in .topbar{margin-left:228px;height:76px;padding:0 36px}
+.signed-in .topbar>.brand,.signed-in .topbar-note{display:none}
+.signed-in .topbar-context{display:block}
+.signed-in main{max-width:1640px;padding:32px 36px 25px;margin:0 0 0 228px}
+.page-heading{display:flex;justify-content:space-between;gap:20px;align-items:center;margin-bottom:26px}
+.page-heading .eyebrow{margin-bottom:7px}
+.page-heading p{color:var(--muted);margin-top:9px;font-size:14px}
+.page-heading button{white-space:nowrap}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-bottom:25px}
+.metric{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px 23px;position:relative}
+.metric-label{color:var(--muted);font-size:12px;font-weight:700}
+.metric-value{display:flex;align-items:baseline;gap:7px;margin:9px 0 3px}
+.metric-value strong{font-size:29px;line-height:1.2;letter-spacing:-.05em;font-weight:800;font-variant-numeric:tabular-nums}
+.metric-value span{font-size:12px;font-weight:600;color:var(--muted)}
+.metric small{font-size:11px}
+.metric-icon{position:absolute;right:20px;top:19px;display:grid;place-items:center;width:33px;height:33px;background:#f0f4ff;color:var(--blue);border-radius:10px}
+.metric-icon .icon{width:18px;height:18px}
+.metric:last-child .metric-icon{color:var(--green);background:#eaf7f1}
+.metric .connection{font-size:23px}
+.portfolio-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(330px,1fr);gap:22px;align-items:start}
+.panel{padding:25px;min-width:0}
+.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:20px}
+.panel-heading p{color:var(--muted);font-size:13px;margin-top:5px}
+.count-badge{font-size:11px;color:var(--blue);background:var(--blue-soft);border-radius:7px;padding:5px 9px;white-space:nowrap;font-weight:700}
+.panel-copy{color:var(--muted);font-size:13px;margin:8px 0 20px}
+.import-icon{width:45px;height:45px;display:grid;place-items:center;background:var(--blue-soft);color:var(--blue);border-radius:13px;margin-bottom:17px}
+.capture-zone{border:1.5px dashed #c6d3ee;border-radius:13px;background:#f8faff;padding:20px 16px;display:grid;gap:14px;text-align:center}
+#capture-form{display:grid;gap:12px}
+.capture-zone>strong{font-size:14px}
+.capture-zone input{background:white;font-size:12px;padding:8px;min-height:42px}
+.capture-zone input::file-selector-button{border:0;border-radius:6px;padding:6px 8px;background:#e8eeff;color:#294bb8;font-weight:700;margin-right:7px}
+.privacy-note{display:flex;align-items:flex-start;gap:7px;margin:13px 0 19px;color:var(--muted);font-size:11px;line-height:1.8}
+.privacy-note .icon{margin-top:2px;width:15px;height:15px;color:var(--green)}
+.manual-option{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:17px;font-size:12px;color:var(--muted)}
+.manual-option button{font-size:12px;min-height:38px;padding:8px 12px}
+.draft{display:grid;grid-template-columns:1fr 1fr;gap:10px;border:1px solid var(--line);border-radius:12px;background:#f8faff;padding:14px;margin-top:15px}
+.draft>label:first-child{grid-column:1/-1}
+.draft>button{justify-self:start;min-height:32px;font-size:11px;padding:4px 8px;grid-column:1/-1}
+.draft label{font-size:11px}
+.draft input,.draft select{font-size:13px;min-height:40px;padding:8px}
+.draft select{width:100%}
+#save-drafts{width:100%;margin-top:15px}
+#recognized{font-size:12px;margin-top:12px}
+summary{cursor:pointer;font-weight:700}
+#recognized textarea{font-size:12px;margin-top:9px}
+ul{padding:0;list-style:none;margin:0}
+li{border-bottom:1px solid var(--line);padding:17px 0;display:flex;align-items:center;justify-content:space-between;gap:13px;min-width:0}
+li:last-child{border-bottom:0}
+li:first-child{padding-top:4px}
+.empty-state{display:flex;flex-direction:column;justify-content:center;text-align:center;gap:11px;min-height:240px;border:1px dashed #dce3ee;border-radius:13px;padding:32px 20px!important;background:#fafbfe}
+.empty-state .empty-icon{display:grid;place-items:center;width:52px;height:52px;border:1px solid var(--line);border-radius:15px;color:#778bad;background:#fff}
+.empty-state strong{font-size:14px;font-weight:700;color:#42516c}
+.empty-state small{font-size:12px;max-width:260px}
+.asset-identity{display:flex;align-items:center;gap:11px;min-width:0}
+.asset-mark{width:39px;height:39px;display:grid;place-items:center;border-radius:12px;background:#edf2ff;color:#3155ad;font-size:11px;font-weight:800;letter-spacing:-.02em;flex-shrink:0}
+.asset-mark.us{background:#f0edfc;color:#6e50ae}
+.asset-text{min-width:0}
+.asset-text strong{font-size:14px;display:block;overflow-wrap:anywhere}
+.asset-text small{font-size:11px;color:var(--subtle);margin-top:1px}
+.holding-row{display:grid;grid-template-columns:minmax(110px,1fr) auto auto;gap:12px}
+.holding-value{text-align:right;font-variant-numeric:tabular-nums}
+.holding-value strong{font-size:13px;display:block}
+.holding-value small{font-size:11px}
+.holding-row button{font-size:11px;min-height:32px;padding:5px 9px}
+.next-step{margin-top:22px;border-top:1px solid var(--line);padding-top:19px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted)}
+.next-step button{font-size:12px;min-height:37px;padding:7px 12px}
+.rules-layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(270px,1fr);gap:22px;align-items:start}
+#rule-form{display:grid;grid-template-columns:1fr 1fr;gap:18px 15px}
+#value-label{grid-column:1/-1}
+#rule-form .form-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px}
+#rule-form .preview-source-label{grid-column:1/-1;font-size:11px}
+#rule-form .preview-source-label select{min-height:36px;font-size:12px;padding:6px 10px;max-width:190px}
+#rule-preview{background:#f7f9ff;border:1px solid #dfe6f7;border-radius:12px;padding:16px;margin-top:20px}
+#preview-status{font-size:12px;font-weight:700;margin-bottom:12px}
+#rule-chart{display:block;width:100%;height:230px}
+#preview-alert{background:white;border-left:3px solid var(--blue);padding:11px 13px;font-size:12px;margin:10px 0}
+#rule-preview small{font-size:11px}
+.how-it-works{padding:0;margin:20px 0;counter-reset:steps}
+.how-it-works li{align-items:flex-start;justify-content:flex-start;padding:13px 0;border:0;font-size:13px;gap:11px}
+.how-it-works li:before{counter-increment:steps;content:counter(steps);display:grid;place-items:center;background:var(--blue-soft);color:var(--blue);border-radius:7px;width:25px;height:25px;flex-shrink:0;font-size:11px;font-weight:800}
+.how-it-works li small{font-size:12px;margin-top:3px}
+.example-preview{background:#f1f5ff;padding:15px;border-radius:13px}
+.example-preview .notification-card{padding:15px;box-shadow:none}
+.example-preview .notification-card strong{font-size:13px}
+.example-preview .notification-card p{font-size:12px}
+.rule-note{margin-top:20px;font-size:12px;line-height:1.8;color:var(--muted)}
+.rule-list-panel{margin-top:22px}
+.rule-main{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+.rule-main strong{font-size:14px;display:block}
+.rule-main small{font-size:12px}
+.badge{display:inline-flex;align-items:center;border-radius:6px;padding:4px 8px;font-size:10px;font-weight:700;white-space:nowrap;line-height:1.5}
+.badge.active{color:#15724f;background:#e9f7ef}
+.badge.neutral{color:#5b687e;background:#edf0f5}
+.badge.amber{color:#94601c;background:#fff4dd}
+.badge.blue{color:#345bc4;background:#edf2ff}
+.rule-actions{display:flex;align-items:center;gap:12px}
+.rule-actions button{font-size:11px;padding:5px 10px;min-height:32px}
+.settings-panel{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:22px}
+.settings-panel>div:first-child{max-width:570px}
+.settings-panel h2{margin-bottom:9px}
+.settings-panel p{font-size:13px;color:var(--muted)}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+.actions button{font-size:12px;white-space:nowrap}
+.settings-panel .actions{justify-content:flex-end}
+#push-status:empty{display:none}
+#push-status{margin-top:9px!important;font-weight:700}
+#test-form{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.alerts-layout{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
+#monitor-status{font-size:12px;line-height:1.8;background:#f6f8fc;padding:12px;border-radius:9px;margin-bottom:17px;color:var(--muted)}
+.quote-row{display:block}
+.quote-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.quote-top>strong{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.quote-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}
+.quote-meta small{font-size:10px}
+.alert-row{align-items:flex-start;justify-content:flex-start}
+.alert-dot{width:9px;height:9px;background:var(--blue);border-radius:50%;margin-top:6px;flex-shrink:0}
+.alert-content strong{font-size:13px}
+.alert-content p{font-size:12px;color:var(--muted);margin:5px 0}
+.alert-content small{font-size:10px}
+.market-toolbar{display:flex;justify-content:space-between;align-items:center;gap:15px;margin:20px 0 15px}
+.market-filters{display:flex;gap:9px;min-width:0}
+.market-filters input{max-width:270px;font-size:13px}
+.market-filters select{width:125px;font-size:12px}
+.market-toolbar button{font-size:12px;white-space:nowrap}
+.catalog-scroll{overflow:auto;max-height:540px;border:1px solid var(--line);border-radius:12px;margin-bottom:17px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:12px}
+th,td{padding:15px 16px;text-align:left;border-bottom:1px solid #edf0f6;white-space:nowrap}
+th{position:sticky;top:0;background:#f7f9fc;color:#52617a;font-size:11px;font-weight:700;z-index:1}
+td.price-cell{font-weight:800;font-size:13px;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#fafbff}
+.market-name strong{display:block;font-size:13px}
+.market-name small{font-size:10px}
+#catalog-panel>summary{font-size:20px;list-style:none;pointer-events:none}
+#catalog-panel>summary::-webkit-details-marker{display:none}
+#catalog-status{font-size:12px;color:var(--muted);margin-top:7px}
+.market-empty{text-align:center;color:var(--muted);padding:30px}
+.workspace-footer{margin-top:24px;font-size:11px;color:var(--subtle);display:flex;align-items:center;gap:8px;line-height:1.9}
+#mode{margin-top:5px}
+#iphone-guide{background:#edf3ff;border:1px solid #cbd9fb;border-radius:14px;padding:22px;margin-bottom:24px}
+#iphone-guide h2{font-size:17px}
+#iphone-guide p,#iphone-guide small{font-size:12px;margin-top:8px}
+.install-steps{padding-left:20px;margin:12px 0}
+.install-steps li{display:list-item;border:0;font-size:12px;padding:4px 0}
+.view{animation:appear .15s ease-out}
+@keyframes appear{from{opacity:.5;transform:translateY(3px)}
+to{opacity:1;transform:translateY(0)}
+}
+[hidden]{display:none!important}
+@media(min-width:1600px){.signed-in main{padding:38px 55px}
+.signed-in .topbar{padding:0 55px}
+.portfolio-layout{grid-template-columns:1.45fr 1fr}
+}
+@media(max-width:1150px){.sidebar{width:200px;padding:26px 12px}
+.sidebar .brand{font-size:15px;gap:8px}
+.signed-in main{margin-left:200px;padding:27px 25px}
+.signed-in .topbar{margin-left:200px;padding:0 25px}
+.portfolio-layout,.rules-layout{grid-template-columns:minmax(0,1fr)}
+.portfolio-layout .import-panel{display:grid;grid-template-columns:1fr 1fr;gap:0 25px}
+.import-panel .import-intro{grid-column:1/-1}
+.import-panel .privacy-note{grid-column:1}
+.import-panel .manual-option{grid-column:1/-1}
+.import-panel #holdings-form{grid-column:2;grid-row:2/4}
+.import-panel #recognized{grid-column:1/-1}
+.import-panel #holdings-form:has(#drafts:empty){display:none}
+.rules-layout .how-panel{display:none}
+.auth-layout{gap:38px}
+.auth-card{padding:28px}
+.metric{padding:18px}
+.metric-icon{right:15px;top:15px}
+}
+@media(max-width:800px){.sidebar{position:sticky;top:0;width:100%;height:auto;bottom:auto;padding:0;background:#fff;border-right:0;border-bottom:1px solid var(--line);z-index:30}
+.sidebar>.brand,.nav-label,.rail-note,.rail-foot{display:none}
+.nav-list{display:flex;gap:0;padding:8px 12px;overflow-x:auto}
+.nav-button{justify-content:center;flex:1;gap:7px;padding:11px 9px;font-size:12px;min-width:83px;min-height:43px}
+.nav-button .icon{width:17px;height:17px}
+.signed-in .topbar{margin:0;height:66px;padding:0 22px}
+.signed-in .topbar>.brand{display:flex;font-size:15px}
+.signed-in .topbar-context{display:none}
+.signed-in main{margin:0;padding:25px 22px}
+.topbar{padding:0 24px}
+.topbar-note{font-size:11px}
+.auth-layout{gap:28px;grid-template-columns:1fr 1fr;padding:0;min-height:0}
+.auth-intro h1{font-size:32px}
+.auth-copy{font-size:14px}
+.intro-steps{gap:12px}
+.intro-steps span{font-size:11px}
+.notification-visual{padding:18px;margin-top:24px}
+.auth-card{padding:25px}
+.auth-card h2{font-size:22px}
+main{padding:32px 24px}
+.page-heading h1{font-size:28px}
+.metrics{gap:12px}
+.metric-value strong{font-size:26px}
+.metric-icon{display:none}
+.alerts-layout{grid-template-columns:1fr}
+.settings-panel{flex-direction:column}
+.settings-panel .actions{justify-content:flex-start}
+.portfolio-layout .import-panel{display:block}
+.import-panel #holdings-form:has(#drafts:empty){display:block}
+.metric .connection{font-size:21px}
+.session-tools{gap:9px}
+.session-tools>span{max-width:120px;font-size:11px}
+.session-tools button{padding:6px 8px}
+}
+@media(max-width:600px){body{font-size:14px}
+.topbar{height:68px;padding:0 20px}
+.topbar-note{display:none}
+.brand{font-size:16px}
+.brand-mark{width:32px;height:32px;border-radius:10px}
+.auth-layout{display:flex;flex-direction:column;gap:28px}
+.auth-intro{padding:3px 0 0;width:100%}
+.auth-intro .eyebrow{font-size:10px;margin-bottom:14px}
+.auth-intro h1{font-size:35px}
+.auth-copy{font-size:14px;line-height:1.85;margin-top:15px}
+.notification-visual{display:none}
+.intro-steps{margin-top:20px;gap:14px}
+.intro-steps span{font-size:11px}
+.intro-steps b{width:20px;height:20px}
+.auth-card{max-width:none;justify-self:auto;padding:25px;border-radius:17px}
+.auth-card>p{font-size:13px;margin-bottom:22px}
+.auth-card .auth-help{margin-top:20px;padding-top:16px}
+.auth-foot{margin-top:17px}
+main{padding:28px 20px}
+.signed-in .topbar{padding:0 16px}
+.signed-in .topbar>.brand{font-size:13px;gap:7px}
+.signed-in .topbar .brand-mark{width:28px;height:28px;border-radius:8px}
+.signed-in .topbar .brand-mark .icon{width:19px;height:19px}
+.session-tools>span{max-width:92px}
+.session-tools{gap:3px}
+.session-tools button{font-size:10px}
+.nav-list{padding:7px 8px}
+.nav-button{min-width:0;padding:10px 7px;font-size:11px;gap:5px;white-space:nowrap}
+.nav-button .icon{width:16px;height:16px}
+.signed-in main{padding:23px 16px}
+.page-heading{margin-bottom:20px;align-items:flex-start;gap:8px}
+.page-heading h1{font-size:25px}
+.page-heading p{font-size:12px;line-height:1.8;max-width:260px;margin-top:7px}
+.page-heading .eyebrow{font-size:9px}
+.page-heading>button{display:none}
+.metrics{gap:8px;margin-bottom:18px}
+.metric{padding:14px 11px;border-radius:12px}
+.metric-label{font-size:10px;white-space:nowrap}
+.metric-value{gap:4px;margin:8px 0 4px}
+.metric-value strong{font-size:25px}
+.metric-value span{font-size:10px}
+.metric small{font-size:9px;line-height:1.6}
+.metric .connection{font-size:18px}
+.panel{padding:20px 17px;border-radius:14px}
+.panel h2{font-size:18px}
+.panel-heading{margin-bottom:16px}
+.panel-heading p{font-size:11px}
+.portfolio-layout,.rules-layout,.alerts-layout{gap:17px}
+.empty-state{min-height:195px;padding:24px 17px!important}
+.holding-row{grid-template-columns:minmax(0,1fr) auto auto;gap:9px}
+.asset-identity{gap:9px}
+.asset-mark{width:34px;height:34px;border-radius:10px;font-size:10px}
+.asset-text strong{font-size:12px}
+.asset-text small{font-size:10px}
+.holding-value strong{font-size:12px}
+.holding-value small{font-size:10px}
+.holding-row button{font-size:10px;padding:4px 7px}
+.next-step{font-size:10px;gap:8px}
+.next-step button{font-size:11px;padding:6px 9px}
+.panel-copy{font-size:12px}
+#rule-form{gap:16px 11px}
+#rule-form label{font-size:11px}
+#rule-form input,#rule-form select{font-size:13px}
+#rule-form .form-actions{display:grid;grid-template-columns:1fr;width:100%}
+.rule-note{font-size:11px;margin-top:17px}
+.rule-main{gap:9px}
+.rule-main strong{font-size:12px}
+.rule-main small{font-size:11px}
+.rule-actions{gap:7px;flex-direction:column;align-items:flex-end}
+.rule-actions button{min-height:29px;font-size:10px}
+.badge{font-size:9px}
+.settings-panel .actions{gap:7px}
+.settings-panel .actions button{font-size:11px;padding:8px 11px}
+.market-toolbar{align-items:stretch;flex-direction:column;gap:10px}
+.market-filters input{max-width:none;flex:1;width:0}
+.market-filters select{width:103px}
+.market-toolbar>button{align-self:flex-start;min-height:36px;padding:7px 10px}
+.catalog-scroll{max-height:480px}
+th,td{padding:12px}
+.quote-top>strong{font-size:14px}
+.quote-meta{align-items:flex-start}
+.quote-meta small{font-size:9px}
+.workspace-footer{font-size:10px;align-items:flex-start}
+.workspace-footer .icon{width:14px;height:14px;margin-top:3px}
+}
+.capture-progress{font-size:12px;font-weight:700;color:#294bb8;overflow-wrap:anywhere}.capture-progress:empty{display:none}
+@media(max-width:600px){input,select,textarea,.draft input,.draft select,#rule-form input,#rule-form select,.market-filters input,.market-filters select{font-size:16px}.capture-zone input{font-size:13px}.asset-text strong{font-size:14px}.holding-value strong{font-size:13px}.asset-text small{font-size:11px}.nav-button{font-size:12px}.draft label{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
 </style>
 </head>
 <body>
-<header><p>Fintech Sandbox</p><h1>내 포트폴리오에 알림을 설정하세요</h1><p id="mode"></p></header>
+<svg class="sprite" aria-hidden="true"><defs>
+<symbol id="i-brand" viewBox="0 0 24 24"><path d="M5 17V9m7 8V5m7 12v-5M4 20h16"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+<symbol id="i-rule" viewBox="0 0 24 24"><path d="M4 7h7m4 0h5M4 17h3m4 0h9"/><circle cx="13" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+</defs></svg>
+
+<header class="topbar">
+<div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-brand"/></svg></span>Fintech Sandbox</div>
+<span class="topbar-context">나의 투자 워크스페이스</span>
+<span class="topbar-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>개인 투자 규칙 알림</span>
+<div id="session-tools" class="session-tools" hidden><span id="signed-in"></span><button id="logout" type="button" class="quiet">로그아웃</button></div>
+</header>
+<aside id="sidebar" class="sidebar" hidden aria-label="앱 메뉴">
+<div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-brand"/></svg></span>Fintech Sandbox</div>
+<p class="nav-label">MY INVESTMENT</p>
+<nav class="nav-list" aria-label="화면 선택">
+<button class="nav-button" data-view="portfolio" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>포트폴리오</button>
+<button class="nav-button" data-view="rules"><svg class="icon" aria-hidden="true"><use href="#i-rule"/></svg>알림 규칙</button>
+<button class="nav-button" data-view="alerts"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>알림·시세</button>
+<button class="nav-button" data-view="market"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>지원 종목</button>
+</nav>
+<div class="rail-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><strong>매일의 일상에 집중하세요.</strong><p>시세 확인은 서버가,<br>투자 원칙은 내가 정해요.</p></div>
+<p class="rail-foot">나의 투자, 나의 기준.</p>
+</aside>
 <main>
-<p id="status" role="status" aria-live="polite"></p>
+<p id="status" class="notice" role="status" aria-live="polite"></p>
 <section id="iphone-guide" hidden aria-labelledby="iphone-title">
-<h2 id="iphone-title">아이폰에서 알림 받기</h2>
-<p>먼저 홈 화면에 앱을 추가해 주세요. iOS 16.4 이상에서 사용할 수 있습니다.</p>
-<ol class="install-steps">
-<li>이 주소를 <strong>Safari</strong>에서 열고 <strong>공유 → 홈 화면에 추가</strong>를 선택하세요.</li>
-<li><strong>웹 앱으로 열기</strong> 옵션이 보이면 켠 뒤 <strong>추가</strong>를 누르세요.</li>
-<li>홈 화면의 <strong>투자 규칙</strong> 아이콘으로 앱을 열어 로그인하세요.</li>
-<li><strong>휴대폰 푸시 알림 켜기 → 허용 → 알림 수신 확인</strong>을 누르세요.</li>
-</ol>
+<h2 id="iphone-title">아이폰에서 알림 받기</h2><p>Safari에서 홈 화면에 추가하면, 앱을 닫아도 알림을 받을 수 있어요. iOS 16.4 이상에서 사용할 수 있습니다.</p>
+<ol class="install-steps"><li>Safari의 <strong>공유 → 홈 화면에 추가</strong>를 선택하세요.</li><li><strong>웹 앱으로 열기</strong> 옵션이 보이면 켠 뒤 <strong>추가</strong>를 누르세요.</li><li>홈 화면의 <strong>투자 규칙</strong> 아이콘으로 열어 로그인하세요.</li><li><strong>휴대폰 푸시 알림 켜기 → 허용 → 알림 수신 확인</strong>을 누르세요.</li></ol>
 <small>인스타그램·카카오톡 안의 브라우저에서는 Safari로 이동해 주세요. 알림 설정은 홈 화면에 추가한 앱에서 진행합니다.</small>
 </section>
-<section id="account">
-<h2>로그인 또는 회원가입</h2>
-<form id="account-form">
-<label>아이디 <input id="username" autocomplete="username" pattern="[A-Za-z0-9_]{3,24}" maxlength="24" required></label>
-<label>비밀번호 <input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label>
-<label id="invite-field" hidden>초대 코드 (회원가입 시) <input id="invite" type="password" maxlength="128" autocomplete="off"></label>
-<button value="login">로그인</button>
-<button value="signup" class="secondary">회원가입</button>
-</form>
-<p><small>아이디는 영문·숫자·밑줄 3~24자, 비밀번호는 8자 이상으로 입력하세요.</small></p>
-</section>
+<div id="auth-layout" class="auth-layout">
+<div class="auth-intro"><p class="eyebrow">YOUR RULES. YOUR EVERYDAY.</p><h1>주식창을 닫아도,<br><span>내 원칙은 켜두세요.</span></h1><p class="auth-copy">공부할 때도, 일하는 동안에도.<br>미리 정한 매매 조건에 도달하면 알려드려요.</p>
+<div class="notification-visual" aria-label="앱에서 보내는 알림 예시"><div class="notification-card"><div class="notification-top"><span class="bell-icon"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span>Fintech Sandbox<span class="example-tag">알림 예시</span></div><strong>내가 정한 조건에 도달했어요.</strong><p>삼성전자 · 목표가 이상 조건 충족<br>설정한 기준과 관측 가격을 함께 알려드려요.</p></div></div>
+<div class="intro-steps"><span><b>01</b>종목 등록</span><span><b>02</b>규칙 설정</span><span><b>03</b>알림 확인</span></div>
+</div>
+<div><section id="account" class="auth-card"><p class="eyebrow">WELCOME TO YOUR WORKSPACE</p><h2>나의 투자 원칙을 시작해요</h2><p>로그인하고 내 포트폴리오를 연결하세요.</p>
+<form id="account-form"><label>아이디<input id="username" placeholder="영문·숫자·밑줄 3~24자" autocomplete="username" pattern="[A-Za-z0-9_]{3,24}" maxlength="24" required></label><label>비밀번호<input id="password" placeholder="8자 이상 입력하세요" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label><label id="invite-field" hidden>초대 코드 <input id="invite" type="password" placeholder="처음 가입할 때만 입력하세요" maxlength="128" autocomplete="off"></label><div class="auth-buttons"><button value="login">로그인<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button><button value="signup" class="secondary">회원가입</button></div></form>
+<div class="auth-help">처음이신가요? 아이디·비밀번호와 초대 코드를 입력한 뒤 회원가입을 눌러주세요.</div></section><div class="auth-foot"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>캡처 이미지는 내 기기에서만 읽어요.</div></div>
+</div>
 <div id="workspace" hidden>
-<section class="actions"><span id="signed-in"></span><button id="logout" type="button" class="secondary">로그아웃</button></section>
-<section>
-<details id="catalog-panel"><summary>지원 종목 50개 · 국내 25 / 미국 25</summary>
-<p id="catalog-status" role="status"></p>
-<button id="catalog-refresh" type="button" class="secondary">저장된 시세 새로고침</button>
-<div class="catalog-scroll"><table><thead><tr><th>시장</th><th>종목</th><th>시세</th><th>가격 기준 시각</th><th>상태</th></tr></thead><tbody id="catalog-rows"></tbody></table></div>
-<small>각 시장의 장중 시세를 종목별 약 10분 간격으로 확인합니다. 휴장·지연 시세는 알림 판정을 보류하며, 페이지를 새로고침해도 외부 시세 조회를 추가하지 않습니다.</small>
-</details>
-</section>
-<section aria-labelledby="portfolio-title">
-<h2 id="portfolio-title">1. 보유 종목 등록</h2>
-<p>지원 종목을 직접 선택하거나, 증권 앱의 보유 종목 목록 캡처에서 읽어오세요.</p>
-<form id="capture-form">
-<label>포트폴리오 캡처 <input id="capture" type="file" accept="image/png,image/jpeg" required></label>
-<button id="capture-submit" disabled>캡처에서 종목 읽기</button>
-</form>
-<p><small>캡처는 이 기기에서 읽으며 서버에 업로드하지 않습니다. 인식한 종목·평균 매수가·수량을 확인하고 수정한 뒤 저장하세요. 지원 50개 종목만 후보에 포함되며, 숫자는 인식되지 않으면 직접 입력합니다.</small></p>
-<details id="recognized" hidden><summary>인식한 텍스트 확인</summary><textarea id="raw-text" readonly aria-label="인식한 텍스트"></textarea></details>
-<form id="holdings-form">
-<div id="drafts" style="width:100%"></div>
-<button id="add-draft" type="button" class="secondary" disabled>종목 직접 선택</button>
-<button id="save-drafts" hidden>확인한 종목 저장</button>
-</form>
-<ul id="holdings"></ul>
-</section>
-<section aria-labelledby="rules-title">
-<h2 id="rules-title">2. 알림 룰 설정</h2>
-<form id="rule-form">
-<label>종목 <select id="symbol" required></select></label>
-<label>조건 <select id="kind"><option value="above">목표가 이상</option><option value="below">목표가 이하</option><option value="stop">평균 매수가 대비 손절률</option><option value="profit">평균 매수가 대비 익절률</option></select></label>
-<label id="value-label">조건 값 <input id="value" type="number" step="any" min="0.00000001" required></label>
-<button id="save-rule">룰 등록</button>
-<button id="preview-rule" type="button" class="secondary">과거 차트로 미리 보기</button>
-<label>미리 보기 시세 <select id="preview-source"><option value="market">실제 과거 시세</option><option value="sample">시연용 예제 시세</option></select></label>
-</form>
-<div id="rule-preview" hidden>
-<p id="preview-status" role="status"></p>
-<div id="preview-result" hidden>
-<canvas id="rule-chart" role="img" aria-label="일별 종가, 알림 기준가 및 첫 조건 충족 위치"></canvas>
-<p id="preview-alert"></p>
-<small>기간 시작부터 매 거래일 종가를 비교해 첫 충족만 표시합니다. 장중에는 다른 시점에 조건이 충족될 수 있습니다. 이 화면의 결과는 시뮬레이션입니다.</small>
-</div>
-</div>
-<p><small>룰은 등록 후 들어온 시세를 확인합니다. 조건이 충족되면 한 번 알리고 종료합니다. 손절·익절 기준가는 룰을 등록할 때의 평균 매수가로 계산합니다.</small></p>
-<ul id="rules"></ul>
-</section>
-<section aria-labelledby="alerts-title">
-<h2 id="alerts-title">3. 알림 기록</h2>
-<form id="test-form" hidden>
-<label>테스트 종목 <select id="test-symbol" required></select></label>
-<label>테스트 가격 <input id="test-price" type="number" step="any" min="0.00000001" required></label>
-<button id="test-submit">조건 확인</button>
-</form>
-<div class="actions"><button id="check" type="button" hidden>저장된 시세 새로고침</button><button id="enable" type="button" class="secondary">휴대폰 푸시 알림 켜기</button><button id="push-test" type="button" class="secondary" hidden>알림 수신 확인</button><button id="push-off" type="button" class="secondary" hidden>이 기기 알림 끄기</button></div>
-<p id="delivery"></p>
-<p id="push-status" role="status" aria-live="polite"></p>
-<p id="monitor-status" role="status"></p>
-<ul id="quotes"></ul>
-<ul id="alerts"></ul>
-</section>
+<div class="page-heading"><div><p class="eyebrow">MY WORKSPACE</p><h1 id="page-title" tabindex="-1">내 포트폴리오</h1><p id="page-description">종목을 등록하고, 나만의 투자 기준을 준비하세요.</p></div><button type="button" data-open-view="rules">알림 규칙 만들기<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+<div class="metrics" aria-label="내 투자 알림 현황"><div class="metric"><span class="metric-label">등록한 종목</span><span class="metric-icon"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></span><div class="metric-value"><strong id="stat-holdings">0</strong><span>종목</span></div><small>국내·미국 50개 기업 지원</small></div><div class="metric"><span class="metric-label">감시 중인 규칙</span><span class="metric-icon"><svg class="icon" aria-hidden="true"><use href="#i-rule"/></svg></span><div class="metric-value"><strong id="stat-rules">0</strong><span>개</span></div><small>내가 정한 기준으로 확인</small></div><div class="metric"><span class="metric-label">이 기기 푸시 알림</span><span class="metric-icon"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span><div class="metric-value"><strong id="stat-push" class="connection">미연결</strong></div><small id="stat-push-hint">알림·시세에서 연결하세요</small></div></div>
+<div class="view" data-page="portfolio"><div class="portfolio-layout">
+<section class="panel" aria-labelledby="portfolio-title"><div class="panel-heading"><div><h2 id="portfolio-title">보유 종목</h2><p>내가 지킬 원칙은 여기서 시작해요.</p></div><span class="count-badge" id="holding-count">0 종목</span></div><ul id="holdings"></ul><div class="next-step"><span>종목을 등록했다면 다음 단계로</span><button type="button" class="secondary" data-open-view="rules">규칙 설정<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div></section>
+<section class="panel import-panel" aria-labelledby="import-title"><div class="import-intro"><div class="import-icon"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg></div><h2 id="import-title">종목 추가하기</h2><p class="panel-copy">증권 앱의 보유 종목 화면을 캡처해 주세요.<br>종목을 읽고, 확인한 뒤 저장할 수 있어요.</p></div><div><form id="capture-form" class="capture-zone"><strong>캡처 한 장으로 간편하게</strong><label>포트폴리오 캡처<input id="capture" type="file" accept="image/png,image/jpeg" required></label><small>PNG 또는 JPG · 최대 8MB</small><button id="capture-submit" disabled>캡처에서 종목 읽기</button><p id="capture-progress" class="capture-progress"></p></form><div class="privacy-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>이미지는 서버에 업로드하지 않아요. 인식한 종목·평균 매수가·수량은 저장 전에 꼭 확인해 주세요.</span></div></div><details id="recognized" hidden><summary>인식한 텍스트 확인</summary><textarea id="raw-text" readonly aria-label="인식한 텍스트"></textarea></details><form id="holdings-form"><div id="drafts"></div><button id="save-drafts" hidden>확인한 종목 저장</button></form><div class="manual-option"><span>직접 입력해도 괜찮아요.</span><button id="add-draft" type="button" class="secondary" disabled>종목 직접 선택</button></div></section>
+</div></div>
+<div class="view" data-page="rules" hidden><div class="rules-layout"><section class="panel" aria-labelledby="rules-title"><div class="panel-heading"><div><h2 id="rules-title">새 알림 규칙</h2><p>언제 알려드릴까요?</p></div><span class="count-badge">나의 기준</span></div><form id="rule-form"><label>종목<select id="symbol" required></select></label><label>알림 조건<select id="kind"><option value="above">목표가 이상</option><option value="below">목표가 이하</option><option value="stop">평균 매수가 대비 손절률</option><option value="profit">평균 매수가 대비 익절률</option></select></label><label id="value-label">조건 값<input id="value" type="number" step="any" min="0.00000001" placeholder="알림을 받을 기준을 입력하세요" required></label><div class="form-actions"><button id="save-rule">룰 등록</button><button id="preview-rule" type="button" class="secondary">과거 차트로 미리 보기</button></div><label class="preview-source-label">미리 보기 시세<select id="preview-source"><option value="market">실제 과거 시세</option><option value="sample">시연용 예제 시세</option></select></label></form><div id="rule-preview" hidden><p id="preview-status" role="status"></p><div id="preview-result" hidden><canvas id="rule-chart" role="img" aria-label="일별 종가, 알림 기준가 및 첫 조건 충족 위치"></canvas><p id="preview-alert"></p><small>매 거래일 종가를 비교한 시뮬레이션입니다. 장중에는 다른 시점에 충족될 수 있어요.</small></div></div><p class="rule-note">등록 이후 들어온 시세로 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요. 손절·익절 기준은 등록 당시의 평균 매수가로 계산합니다.</p></section>
+<section class="panel how-panel"><p class="eyebrow">SET IT. GET NOTIFIED.</p><h2 style="margin-top:9px">투자 원칙을 일상 속으로.</h2><ol class="how-it-works"><li><div><strong>내 기준을 먼저 정해요</strong><small>목표가, 손절률, 익절률 중 선택해요.</small></div></li><li><div><strong>서버가 시세를 확인해요</strong><small>장중 약 10분 간격으로 확인해요.</small></div></li><li><div><strong>조건에 도달하면 알려드려요</strong><small>연결한 휴대폰으로 푸시를 보내요.</small></div></li></ol><div class="example-preview"><div class="notification-card"><div class="notification-top"><span class="bell-icon"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span>투자 규칙<span class="example-tag">예시</span></div><strong>내가 정한 목표가에 도달했어요.</strong><p>이제 알림을 확인하고 직접 판단하세요.</p></div></div></section></div><section class="panel rule-list-panel"><div class="panel-heading"><div><h2>등록한 규칙</h2><p>감시 상태와 충족 여부를 확인하세요.</p></div></div><ul id="rules"></ul></section></div>
+<div class="view" data-page="alerts" hidden><section class="panel settings-panel" aria-labelledby="alerts-title"><div><h2 id="alerts-title">휴대폰으로 알림 받기</h2><p id="delivery"></p><p id="push-status" role="status" aria-live="polite"></p><form id="test-form" hidden><label>테스트 종목<select id="test-symbol" required></select></label><label>테스트 가격<input id="test-price" type="number" step="any" min="0.00000001" required></label><button id="test-submit">조건 확인</button></form></div><div class="actions"><button id="enable" type="button">휴대폰 푸시 알림 켜기</button><button id="push-test" type="button" class="secondary" hidden>알림 수신 확인</button><button id="push-off" type="button" class="secondary" hidden>이 기기 알림 끄기</button></div></section><div class="alerts-layout"><section class="panel"><div class="panel-heading"><h2>내 종목 시세</h2><button id="check" type="button" class="secondary" hidden>저장된 시세 새로고침</button></div><p id="monitor-status" role="status"></p><ul id="quotes"></ul></section><section class="panel"><div class="panel-heading"><div><h2>조건 충족 기록</h2><p>내 규칙에 도달한 순간을 모아봐요.</p></div></div><ul id="alerts"></ul></section></div></div>
+<div class="view" data-page="market" hidden><section class="panel"><div id="catalog-panel"><h2>지원 종목 50개</h2><p id="catalog-status" role="status"></p><div class="market-toolbar"><div class="market-filters"><input id="catalog-search" type="search" placeholder="기업명 또는 종목 코드 검색" aria-label="지원 종목 검색"><select id="catalog-market" aria-label="시장 선택"><option value="">전체 시장</option><option value="KR">국내 25개</option><option value="US">미국 25개</option></select></div><button id="catalog-refresh" type="button" class="secondary">저장된 시세 새로고침</button></div><div class="catalog-scroll"><table><thead><tr><th>시장</th><th>종목</th><th>저장된 가격</th><th>가격 기준 시각</th><th>조회 상태</th></tr></thead><tbody id="catalog-rows"></tbody></table></div><small>시장은 달라도, 원칙은 하나. 국내 25개·미국 25개 기업 중에서 선택하세요.<br>장 종료·지연 시세는 알림 판정을 보류해요. 새로고침은 서버에 저장된 가격만 읽습니다.</small></div></section></div>
+<footer class="workspace-footer"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><div>투자 판단은 내가, 조건 확인은 Fintech Sandbox가. 자동으로 주문하지 않습니다.<p id="mode"></p></div></footer>
 </div>
 </main>
 <script src="/capture.js"></script>
@@ -155,6 +463,31 @@ let catalog = [];
 let previewSequence = 0;
 let previewResult;
 let workerRegistration;
+const views = {
+  portfolio: ['내 포트폴리오', '종목을 등록하고, 나만의 투자 기준을 준비하세요.'],
+  rules: ['나의 알림 규칙', '흔들리기 전에 정해두는, 나만의 투자 원칙.'],
+  alerts: ['알림과 시세', '내 규칙이 도달한 순간과 종목별 시세를 확인하세요.'],
+  market: ['지원 종목 둘러보기', '국내 25개 · 미국 25개. 내가 관심 있는 기업을 찾아보세요.']
+};
+
+function setView(view, focus = false) {
+  if (!views[view]) view = 'portfolio';
+  document.querySelectorAll('[data-page]').forEach(node => { node.hidden = node.dataset.page !== view; });
+  document.querySelectorAll('[data-view]').forEach(button => {
+    if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  [byId('page-title').textContent, byId('page-description').textContent] = views[view];
+  history.replaceState(null, '', '#' + view);
+  if (focus) {
+    byId('page-title').focus({preventScroll: true});
+    window.scrollTo({top: 0, behavior: 'instant'});
+  }
+  if (view === 'rules') requestAnimationFrame(drawPreview);
+}
+document.querySelectorAll('[data-view], [data-open-view]').forEach(button => {
+  button.addEventListener('click', () => setView(button.dataset.view || button.dataset.openView, true));
+});
 
 function pushEnvironment() {
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent)
@@ -173,9 +506,14 @@ updateInstallGuide();
 function showAccount(username) {
   if (username !== currentUser) accountGeneration++;
   currentUser = username;
+  document.body.classList.toggle('signed-in', Boolean(username));
+  byId('sidebar').hidden = !username;
+  byId('session-tools').hidden = !username;
+  byId('auth-layout').hidden = Boolean(username);
   byId('account').hidden = Boolean(username);
   byId('workspace').hidden = !username;
   byId('signed-in').textContent = username ? username + '님' : '';
+  if (username) setView(location.hash.slice(1));
   if (!username) {
     refreshSequence++;
     latestAlert = null;
@@ -184,6 +522,7 @@ function showAccount(username) {
     for (const id of ['holdings', 'rules', 'alerts', 'quotes', 'drafts', 'symbol', 'test-symbol']) byId(id).replaceChildren();
     for (const id of ['capture-form', 'holdings-form', 'rule-form', 'test-form']) byId(id).reset();
     byId('raw-text').value = '';
+    byId('capture-progress').textContent = '';
     byId('recognized').hidden = true;
     byId('save-drafts').hidden = true;
     clearPreview();
@@ -212,16 +551,54 @@ async function loadCatalog() {
   catalog = result.stocks;
   byId('add-draft').disabled = false;
   byId('capture-submit').disabled = false;
-  byId('catalog-status').textContent = '서버 시세 준비 ' + result.ready + ' / ' + result.total + '개 · 첫 준비는 수 분 걸릴 수 있습니다.';
-  byId('catalog-rows').replaceChildren(...catalog.map(stock => {
+  byId('catalog-status').textContent = result.ready === result.total
+    ? result.total + '개 기업의 시세가 준비됐어요. 가격 기준 시각을 함께 확인하세요.'
+    : '첫 시세 준비 중 · ' + result.ready + ' / ' + result.total + '개. 순서대로 불러오고 있어요.';
+  renderCatalog();
+}
+
+function renderCatalog() {
+  const search = byId('catalog-search').value.trim().toLocaleLowerCase().replace(/\s+/g, '');
+  const region = byId('catalog-market').value;
+  const stocks = catalog.filter(stock => (!region || stock.region === region)
+    && [stock.name, stock.symbol, ...(stock.aliases || [])].some(value => value.toLocaleLowerCase().replace(/\s+/g, '').includes(search)));
+  byId('catalog-rows').replaceChildren(...stocks.map(stock => {
     const row = document.createElement('tr');
-    const values = [stock.region === 'KR' ? '국내' : '미국', stock.name + ' · ' + stock.symbol,
+    const values = [stock.region === 'KR' ? '국내' : '미국', stock.name,
       stock.price ? money(stock.price, stock.symbol) : '준비 중',
       stock.timestamp ? new Date(stock.timestamp * 1000).toLocaleString('ko-KR') : '—',
-      stock.error || (stock.price ? '저장된 시세' : '첫 조회 대기')];
-    for (const value of values) { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); }
+      stock.error || (stock.price ? '조회 완료' : '준비 중')];
+    values.forEach((value, index) => {
+      const cell = document.createElement('td');
+      if (index === 1) {
+        cell.className = 'market-name';
+        cell.append(textNode('strong', value), textNode('small', stock.symbol));
+      } else if (index === 4) cell.append(textNode('span', value, 'badge ' + (stock.error ? 'amber' : stock.price ? 'active' : 'neutral')));
+      else { cell.textContent = value; if (index === 2) cell.className = 'price-cell'; }
+      row.append(cell);
+    });
     return row;
   }));
+  if (!stocks.length) {
+    const row = document.createElement('tr');
+    const cell = textNode('td', '검색 결과가 없어요. 기업명이나 종목 코드를 다시 확인해 주세요.', 'market-empty');
+    cell.colSpan = 5; row.append(cell); byId('catalog-rows').append(row);
+  }
+}
+byId('catalog-search').addEventListener('input', renderCatalog);
+byId('catalog-market').addEventListener('change', renderCatalog);
+
+function textNode(tag, text, className = '') {
+  const node = document.createElement(tag); node.textContent = text; node.className = className; return node;
+}
+
+function assetIdentity(symbol, name) {
+  const stock = catalog.find(item => item.symbol === symbol);
+  const root = textNode('div', '', 'asset-identity');
+  root.append(textNode('span', /^\d/.test(symbol) ? (name || stock?.name || symbol).slice(0, 2) : symbol.slice(0, 4), 'asset-mark' + (/^\d/.test(symbol) ? '' : ' us')));
+  const text = textNode('div', '', 'asset-text');
+  text.append(textNode('strong', name || stock?.name || symbol), textNode('small', symbol + ' · ' + (/^\d/.test(symbol) ? '국내' : '미국')));
+  root.append(text); return root;
 }
 
 function createRow(values = {}) {
@@ -269,7 +646,15 @@ function list(id, rows, empty, render) {
   node.replaceChildren();
   if (!rows.length) {
     const item = document.createElement('li');
-    item.textContent = empty;
+    item.className = 'empty-state';
+    const icon = textNode('span', '', 'empty-icon');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'icon'); svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', id === 'holdings' ? '#i-grid' : id === 'rules' ? '#i-rule' : '#i-bell');
+    svg.append(use); icon.append(svg);
+    const hints = {holdings: '옆의 캡처 등록 또는 직접 선택으로 첫 종목을 추가해 보세요.', rules: '위에서 종목과 조건을 정하면 서버가 대신 확인해요.', alerts: '규칙이 충족되면 가격과 시각을 여기에 남겨드려요.', quotes: '종목을 등록하면 서버에 저장된 시세를 확인할 수 있어요.'};
+    item.append(icon, textNode('strong', empty), textNode('small', hints[id] || ''));
     node.append(item);
   }
   rows.forEach(row => {
@@ -287,6 +672,19 @@ function money(value, symbol) {
 function ruleInput() {
   return {symbol: byId('symbol').value, kind: byId('kind').value, value: byId('value').value};
 }
+
+function updateRuleField() {
+  const kind = byId('kind').value;
+  const percent = kind === 'stop' || kind === 'profit';
+  byId('value-label').firstChild.textContent = percent
+    ? (kind === 'stop' ? '손절률 (%)' : '익절률 (%)')
+    : '목표가 (' + (/^\d/.test(byId('symbol').value) ? '원' : '달러') + ')';
+  byId('value').placeholder = percent ? '예: 5' : '알림을 받을 가격을 입력하세요';
+  if (kind === 'stop') byId('value').max = '99.99999999';
+  else byId('value').removeAttribute('max');
+}
+byId('kind').addEventListener('change', updateRuleField);
+byId('symbol').addEventListener('change', updateRuleField);
 
 function clearPreview() {
   previewSequence++;
@@ -314,11 +712,24 @@ function drawPreview() {
   const spread = Math.max(high - low, high * 0.01);
   const bottom = low - spread * 0.12;
   const top = high + spread * 0.12;
-  const left = 12, right = width - 12, upper = 24, lower = height - 32;
+  const left = 10, right = width - 84, upper = 25, lower = height - 32;
   const x = i => points.length === 1 ? (left + right) / 2 : left + i * (right - left) / (points.length - 1);
   const y = price => lower - (price - bottom) * (lower - upper) / (top - bottom);
   const level = Number(threshold);
   const lineY = Math.max(upper, Math.min(lower, y(level)));
+  ctx.font = '10px sans-serif';
+  for (let i = 0; i <= 3; i++) {
+    const price = bottom + (top - bottom) * i / 3;
+    ctx.strokeStyle = '#e2e8f4'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(left, y(price)); ctx.lineTo(right, y(price)); ctx.stroke();
+    ctx.fillStyle = '#65748d'; ctx.fillText(money(price, symbol), right + 9, y(price) + 3);
+  }
+  const fill = ctx.createLinearGradient(0, upper, 0, lower);
+  fill.addColorStop(0, '#345cf025'); fill.addColorStop(1, '#345cf000');
+  ctx.fillStyle = fill;
+  ctx.beginPath(); ctx.moveTo(left, lower);
+  prices.forEach((price, i) => ctx.lineTo(x(i), y(price)));
+  ctx.lineTo(x(prices.length - 1), lower); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#653c18';
   const edge = level > top ? ' ↑' : level < bottom ? ' ↓' : '';
   ctx.fillText('기준 ' + money(threshold, symbol) + edge, left, lineY - 5);
@@ -329,14 +740,14 @@ function drawPreview() {
   ctx.lineTo(right, lineY);
   ctx.stroke();
   ctx.setLineDash([]);
-  ctx.strokeStyle = '#246449';
+  ctx.strokeStyle = '#345cf0';
   ctx.lineWidth = 2;
   ctx.beginPath();
   prices.forEach((price, i) => i ? ctx.lineTo(x(i), y(price)) : ctx.moveTo(x(i), y(price)));
   ctx.stroke();
   if (hit !== null || points.length === 1) {
     const i = hit ?? 0;
-    ctx.fillStyle = hit === null ? '#246449' : '#9c4317';
+    ctx.fillStyle = hit === null ? '#345cf0' : '#bd6e1d';
     ctx.beginPath();
     ctx.arc(x(i), y(prices[i]), 5, 0, Math.PI * 2);
     ctx.fill();
@@ -389,6 +800,11 @@ function options(select, rows) {
 
 function render() {
   const demo = state.mode === 'test';
+  byId('stat-holdings').textContent = state.holdings.length;
+  byId('holding-count').textContent = state.holdings.length + ' 종목';
+  byId('stat-rules').textContent = state.rules.filter(rule => rule.enabled).length;
+  byId('stat-push').textContent = state.push?.subscribed ? '연결됨' : '미연결';
+  byId('stat-push-hint').textContent = state.push?.subscribed ? '이 기기로 알림을 보내요' : '알림·시세에서 연결하세요';
   byId('mode').textContent = demo ? '테스트 모드 · 직접 입력한 가격으로 알림을 체험합니다.'
     : state.provider + ' · 서버가 종목별 약 ' + Math.round((state.interval || 600) / 60) + '분마다 확인합니다.'
       + (state.provider_id === 'yahoo' ? ' 국내 주식은 지연 시세이며, 5분봉 가격을 기준으로 판단합니다.' : '');
@@ -417,14 +833,18 @@ function render() {
         ? ' · ' + check.failures.map(symbol => symbol + ': ' + (check.errors?.[symbol] || '조회 실패')).join(' / ') : '')
     : '서버가 저장한 시세를 표시합니다. 첫 시세를 준비 중인 종목은 잠시 기다려 주세요.';
   list('quotes', state.quotes.filter(row => row.mode === state.mode && row.source === state.provider_id), '아직 확인된 시세가 없습니다.', (item, row) => {
-    item.textContent = row.symbol + ' · ' + money(row.price, row.symbol) + ' · 가격 기준 '
-      + new Date(row.timestamp * 1000).toLocaleString('ko-KR') + ' · 서버 확인 '
-      + new Date((row.received_at || row.timestamp) * 1000).toLocaleString('ko-KR')
-      + (!row.eligible ? ' · 알림 판정 보류' : '');
+    item.className = 'quote-row';
+    const top = textNode('div', '', 'quote-top');
+    top.append(assetIdentity(row.symbol), textNode('strong', money(row.price, row.symbol)));
+    const meta = textNode('div', '', 'quote-meta');
+    meta.append(textNode('small', '가격 기준 ' + new Date(row.timestamp * 1000).toLocaleString('ko-KR')),
+      textNode('span', row.eligible ? '판정 가능' : '판정 보류', 'badge ' + (row.eligible ? 'active' : 'neutral')));
+    item.append(top, meta, textNode('small', '서버 확인 ' + new Date((row.received_at || row.timestamp) * 1000).toLocaleString('ko-KR')));
   });
   byId('test-form').hidden = !demo;
   byId('check').hidden = demo;
   for (const id of ['symbol', 'test-symbol']) options(byId(id), state.holdings);
+  updateRuleField();
   byId('save-rule').disabled = !state.holdings.length;
   if (!state.holdings.length) clearPreview();
   else if (byId('rule-preview').hidden) byId('preview-rule').disabled = false;
@@ -434,34 +854,47 @@ function render() {
   }
   byId('test-submit').disabled = !state.holdings.length;
   list('holdings', state.holdings, '아직 등록한 종목이 없습니다.', (item, row) => {
-    item.textContent = row.name + ' · ' + row.symbol + ' | 평균 매수가 ' + money(row.average, row.symbol) + ' | 수량 ' + (row.quantity || '미입력');
+    item.className = 'holding-row';
+    const value = textNode('div', '', 'holding-value');
+    value.append(textNode('strong', money(row.average, row.symbol)), textNode('small', '평균 매수가 · ' + (row.quantity ? row.quantity + '주' : '수량 미입력')));
+    item.append(assetIdentity(row.symbol, row.name), value);
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.className = 'secondary';
     edit.textContent = '수정';
-    edit.onclick = () => createRow(row);
+    edit.onclick = () => { createRow(row); byId('drafts').scrollIntoView({behavior: 'smooth', block: 'nearest'}); };
     item.append(edit);
   });
   list('rules', state.rules, '아직 설정한 룰이 없습니다.', (item, row) => {
     const alert = state.alerts.find(entry => entry.rule_id === row.id);
     const phase = alert ? '충족' : row.enabled ? '감시 중' : '종료';
-    const mode = row.mode === 'test' ? '테스트' : '시장';
-    item.textContent = row.symbol + ' · ' + types[row.kind] + ' ' + money(row.threshold, row.symbol) + ' · ' + mode + ' · ' + phase;
+    const mode = row.mode === 'test' ? '테스트 · ' : '';
+    const main = textNode('div', '', 'rule-main');
+    main.append(assetIdentity(row.symbol));
+    const target = textNode('div', '');
+    target.append(textNode('strong', money(row.threshold, row.symbol)), textNode('small', mode + types[row.kind]));
+    main.append(target);
+    const actions = textNode('div', '', 'rule-actions');
+    actions.append(textNode('span', phase, 'badge ' + (alert ? 'blue' : row.enabled ? 'active' : 'neutral')));
+    item.append(main, actions);
     if (row.enabled) {
       const cancel = document.createElement('button');
       cancel.type = 'button';
       cancel.className = 'secondary';
       cancel.textContent = '중지';
       cancel.onclick = () => run(cancel, async () => { await api('cancel', {id: row.id}); await refresh(); return '룰을 중지했습니다.'; });
-      item.append(cancel);
+      actions.append(cancel);
     }
   });
   list('alerts', state.alerts, '조건이 충족되면 이곳에 표시됩니다.', (item, row) => {
     const label = row.mode === 'test' ? '[테스트] ' : '';
-    item.textContent = label + row.symbol + ' · ' + types[row.kind] + ' 충족 · 관측 ' + money(row.price, row.symbol)
-      + ' · 가격 기준 ' + new Date(row.timestamp * 1000).toLocaleString('ko-KR') + ' · '
-      + ({yahoo: 'Yahoo 지연 시세', kis: 'KIS', legacy: '이전 기록', test: '테스트'}[row.source] || '시장')
-      + ' · ' + deliveryLabels[row.delivery];
+    item.className = 'alert-row';
+    const content = textNode('div', '', 'alert-content');
+    content.append(textNode('strong', label + (catalog.find(stock => stock.symbol === row.symbol)?.name || row.symbol) + ' · ' + types[row.kind] + ' 충족'),
+      textNode('p', '관측 ' + money(row.price, row.symbol) + ' · 기준 ' + money(row.threshold, row.symbol)),
+      textNode('small', new Date(row.timestamp * 1000).toLocaleString('ko-KR') + ' · '
+        + ({yahoo: 'Yahoo 지연 시세', kis: 'KIS', legacy: '이전 기록', test: '테스트'}[row.source] || '시장') + ' · ' + deliveryLabels[row.delivery]));
+    item.append(textNode('span', '', 'alert-dot'), content);
   });
 }
 
@@ -502,9 +935,16 @@ form('capture-form', async () => {
   const file = byId('capture').files[0];
   if (!file || file.size > 8000000) throw new Error('8MB 이하의 PNG 또는 JPG를 선택하세요.');
   const generation = accountGeneration;
-  const text = await PortfolioCapture.recognize(file, message => {
-    if (generation === accountGeneration) status(message);
-  });
+  let text;
+  byId('capture-progress').textContent = '캡처를 읽을 준비를 하고 있어요.';
+  try {
+    text = await PortfolioCapture.recognize(file, message => {
+      if (generation === accountGeneration) { status(message); byId('capture-progress').textContent = message; }
+    });
+  } catch (error) {
+    if (generation === accountGeneration) byId('capture-progress').textContent = error.message;
+    throw error;
+  }
   if (generation !== accountGeneration) throw new Error('계정이 바뀌었습니다. 캡처를 다시 선택해 주세요.');
   const rows = PortfolioCapture.candidates(text, catalog);
   byId('raw-text').value = text;
@@ -514,8 +954,10 @@ form('capture-form', async () => {
     if (!existing) createRow(values);
   }
   if (!rows.length) createRow();
-  return rows.length ? rows.length + '개 지원 종목을 찾았습니다. 종목·숫자를 확인한 뒤 저장하세요.'
+  const message = rows.length ? rows.length + '개 지원 종목을 찾았습니다. 종목·숫자를 확인한 뒤 저장하세요.'
     : '지원 종목을 찾지 못했습니다. 목록 부분을 잘라 다시 읽거나 직접 선택해 주세요.';
+  byId('capture-progress').textContent = message;
+  return message;
 });
 byId('add-draft').onclick = () => createRow();
 form('holdings-form', async () => {
@@ -526,6 +968,7 @@ form('holdings-form', async () => {
   byId('raw-text').value = '';
   byId('recognized').hidden = true;
   byId('capture').value = '';
+  byId('capture-progress').textContent = '';
   await refresh();
   return rows.length + '개 종목을 저장했습니다.';
 });
