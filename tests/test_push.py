@@ -136,6 +136,22 @@ class PushTests(unittest.TestCase):
             send.assert_not_called()
         self.assertEqual(self.jobs()[0]['status'], 'failed')
 
+    def test_test_message_status_is_scoped_to_the_current_session(self):
+        self.queue()
+        self.assertIsNone(self.push.state(self.user['id'], self.token)['last_test'])
+        _, other_token = self.accounts.authenticate('alice', 'only-for-tests-2026')
+        other_subscription = dict(self.subscription, endpoint=self.subscription['endpoint'] + '-other-device')
+        self.push.register(self.user['id'], other_token, other_subscription)
+        self.push.queue(self.user, -time.time_ns(), time.time(), 'Connection check', 'Fixture test')
+        with closing(self.accounts.connect()) as db, db:
+            db.execute("UPDATE push_jobs SET status='accepted' WHERE alert_id<0 AND subscription_id IN "
+                       '(SELECT id FROM push_subscriptions WHERE endpoint=?)', (self.subscription['endpoint'],))
+            db.execute("UPDATE push_jobs SET status='failed' WHERE alert_id<0 AND subscription_id IN "
+                       '(SELECT id FROM push_subscriptions WHERE endpoint=?)', (other_subscription['endpoint'],))
+        self.assertEqual(self.push.state(self.user['id'], self.token)['last_test']['status'], 'accepted')
+        self.assertEqual(self.push.state(self.user['id'], other_token)['last_test']['status'], 'failed')
+        self.assertNotIn('endpoint', self.push.state(self.user['id'], self.token)['last_test'])
+
 
 if __name__ == '__main__':
     unittest.main()

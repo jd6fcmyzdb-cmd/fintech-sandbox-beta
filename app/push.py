@@ -168,7 +168,14 @@ class Push:
                 SELECT j.status,count(*) FROM push_jobs j JOIN push_subscriptions p ON p.id=j.subscription_id
                 WHERE p.user_id=? GROUP BY j.status
             """, (user_id,)))
-        return dict(enabled=self.enabled, public_key=self.public_key, subscribed=bool(subscribed), jobs=counts)
+            test = db.execute("""
+                SELECT j.status,j.attempts FROM push_jobs j
+                JOIN push_subscriptions p ON p.id=j.subscription_id
+                WHERE p.user_id=? AND p.session_digest=? AND j.alert_id<0
+                ORDER BY j.id DESC LIMIT 1
+            """, (user_id, sha256(token.encode()).digest())).fetchone()
+        return dict(enabled=self.enabled, public_key=self.public_key, subscribed=bool(subscribed), jobs=counts,
+                    last_test=dict(test) if test else None)
 
     def queue(self, user, alert_id, created, title, body):
         if not self.enabled:

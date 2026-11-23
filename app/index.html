@@ -37,6 +37,10 @@ small { color: #496557; }
 #rule-preview { background: #f1f6f2; border: 1px solid #c9dacd; border-radius: 10px; padding: 14px; }
 #rule-chart { display: block; width: 100%; height: 230px; }
 #preview-alert { background: white; border-left: 4px solid #246449; padding: 10px 12px; }
+#iphone-guide { background: #eef5e9; border-color: #9ebaa2; }
+.install-steps { padding-left: 24px; margin: 10px 0; }
+.install-steps li { display: list-item; border: 0; padding: 4px 0; }
+#push-status { font-weight: 600; }
 [hidden] { display: none !important; }
 @media (max-width: 600px) { section { padding: 16px; } .draft { grid-template-columns: 1fr 1fr; } }
 </style>
@@ -45,6 +49,17 @@ small { color: #496557; }
 <header><p>Fintech Sandbox</p><h1>내 포트폴리오에 알림을 설정하세요</h1><p id="mode"></p></header>
 <main>
 <p id="status" role="status" aria-live="polite"></p>
+<section id="iphone-guide" hidden aria-labelledby="iphone-title">
+<h2 id="iphone-title">아이폰에서 알림 받기</h2>
+<p>먼저 홈 화면에 앱을 추가해 주세요. iOS 16.4 이상에서 사용할 수 있습니다.</p>
+<ol class="install-steps">
+<li>이 주소를 <strong>Safari</strong>에서 열고 <strong>공유 → 홈 화면에 추가</strong>를 선택하세요.</li>
+<li><strong>웹 앱으로 열기</strong> 옵션이 보이면 켠 뒤 <strong>추가</strong>를 누르세요.</li>
+<li>홈 화면의 <strong>투자 규칙</strong> 아이콘으로 앱을 열어 로그인하세요.</li>
+<li><strong>휴대폰 푸시 알림 켜기 → 허용 → 알림 수신 확인</strong>을 누르세요.</li>
+</ol>
+<small>인스타그램·카카오톡 안의 브라우저에서는 Safari로 이동해 주세요. 알림 설정은 홈 화면에 추가한 앱에서 진행합니다.</small>
+</section>
 <section id="account">
 <h2>로그인 또는 회원가입</h2>
 <form id="account-form">
@@ -103,6 +118,7 @@ small { color: #496557; }
 </form>
 <div class="actions"><button id="check" type="button" hidden>시세 지금 확인</button><button id="enable" type="button" class="secondary">휴대폰 푸시 알림 켜기</button><button id="push-test" type="button" class="secondary" hidden>알림 수신 확인</button><button id="push-off" type="button" class="secondary" hidden>이 기기 알림 끄기</button></div>
 <p id="delivery"></p>
+<p id="push-status" role="status" aria-live="polite"></p>
 <p id="monitor-status" role="status"></p>
 <ul id="quotes"></ul>
 <ul id="alerts"></ul>
@@ -125,6 +141,20 @@ if (hosted) byId('capture-form').previousElementSibling.textContent = '종목 �
 let previewSequence = 0;
 let previewResult;
 let workerRegistration;
+
+function pushEnvironment() {
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const supported = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
+  return {apple, installed, supported};
+}
+
+function updateInstallGuide() {
+  const {apple, installed} = pushEnvironment();
+  byId('iphone-guide').hidden = !apple || installed;
+}
+updateInstallGuide();
 
 function showAccount(username) {
   if (username !== currentUser) accountGeneration++;
@@ -323,6 +353,7 @@ function render() {
     : state.provider + ' · 서버가 5분마다 확인합니다.'
       + (state.provider_id === 'yahoo' ? ' 국내 주식은 지연 시세이며, 5분봉 가격을 기준으로 판단합니다.' : '');
   const push = state.push || {};
+  updateInstallGuide();
   byId('enable').disabled = !push.enabled;
   byId('push-test').hidden = !push.subscribed;
   byId('push-off').hidden = !push.subscribed;
@@ -331,6 +362,13 @@ function render() {
     : push.enabled
       ? '알림을 허용해 주세요. iPhone은 Safari에서 홈 화면에 추가한 뒤 앱을 열어 설정하세요.'
       : '푸시 발송을 위한 서버 설정이 필요합니다. 조건 충족 기록은 아래에서 확인할 수 있습니다.';
+  const test = push.last_test;
+  byId('push-status').textContent = !test ? '' : ({
+    pending: '테스트 알림을 발송 대기 중입니다. 잠시 기다려 주세요.',
+    sending: '테스트 알림을 보내고 있습니다.',
+    accepted: '알림 발송 요청이 접수됐습니다. 휴대폰의 잠금 화면이나 알림 센터에서 수신을 확인해 주세요.',
+    failed: '테스트 알림을 보내지 못했습니다. 이 기기 알림을 다시 연결한 뒤 재시도해 주세요.'
+  }[test.status] || '');
   const check = state.last_check;
   byId('monitor-status').textContent = check
     ? '마지막 확인 ' + new Date(check.timestamp * 1000).toLocaleString('ko-KR') + ' · '
@@ -460,24 +498,35 @@ byId('check').onclick = event => run(event.currentTarget, async () => {
     ? ' · ' + result.failures.map(symbol => symbol + ': ' + (result.errors?.[symbol] || '조회 실패')).join(' / ') : '');
 });
 byId('enable').onclick = event => run(event.currentTarget, async () => {
-  if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+  const {apple, installed, supported} = pushEnvironment();
+  if (apple && !installed) {
+    updateInstallGuide();
+    byId('iphone-guide').scrollIntoView({behavior: 'smooth', block: 'start'});
+    return 'Safari의 공유 → 홈 화면에 추가를 누른 뒤, 홈 화면 아이콘으로 앱을 열어 주세요.';
+  }
+  if (!supported) {
     return '푸시를 지원하는 브라우저가 필요합니다. iPhone은 홈 화면에 추가한 웹 앱에서 설정하세요.';
   }
-  if (await Notification.requestPermission() !== 'granted') return '브라우저 설정에서 알림을 허용해 주세요.';
   const generation = accountGeneration;
-  const registration = await navigator.serviceWorker.register('/sw.js');
+  if (Notification.permission === 'denied') {
+    return apple ? '아이폰 설정 → 알림에서 이 앱을 선택하고 알림 허용을 켜주세요.' : '브라우저 설정에서 이 사이트의 알림을 허용해 주세요.';
+  }
+  if (await Notification.requestPermission() !== 'granted') return '알림 허용이 완료되지 않았습니다. 기기 설정에서 알림을 허용해 주세요.';
+  if (generation !== accountGeneration) throw new Error('다시 로그인한 뒤 설정해 주세요.');
+  await navigator.serviceWorker.register('/sw.js');
   workerRegistration = await navigator.serviceWorker.ready;
   if (generation !== accountGeneration) throw new Error('다시 로그인한 뒤 설정해 주세요.');
   const encoded = state.push.public_key;
   const key = Uint8Array.from(atob(encoded.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - encoded.length % 4) % 4)), ch => ch.charCodeAt(0));
-  let subscription = await registration.pushManager.getSubscription();
-  if (!subscription) subscription = await registration.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
+  let subscription = await workerRegistration.pushManager.getSubscription();
+  if (!subscription) subscription = await workerRegistration.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
   await api('push/subscribe', subscription.toJSON());
   await refresh();
   return '푸시 알림이 연결되었습니다. 알림 수신 확인 버튼으로 확인하세요.';
 });
 byId('push-test').onclick = event => run(event.currentTarget, async () => {
   await api('push/test', {});
+  await refresh();
   return '확인 알림을 발송 대기열에 넣었습니다. 잠시 후 기기 알림을 확인하세요.';
 });
 byId('push-off').onclick = event => run(event.currentTarget, async () => {
