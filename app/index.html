@@ -132,7 +132,7 @@ main{max-width:1240px;padding:40px 30px 28px;margin:0 auto}
 .draft>button{justify-self:start;min-height:32px;font-size:11px;padding:4px 8px;grid-column:1/-1}
 .draft label{font-size:11px}
 .draft input,.draft select{font-size:13px;min-height:40px;padding:8px}
-.draft select{width:100%}
+.draft select{width:100%}.retained-values{grid-column:1/-1;font-size:13px;font-weight:700;color:var(--muted)}
 .average-estimator{grid-column:1/-1;background:white;border:1px solid var(--line);border-radius:10px;padding:12px}
 .average-estimator summary{font-weight:800;color:var(--blue);font-size:14px;cursor:pointer}
 .average-estimator p,.average-estimator small{font-size:14px;line-height:1.6;margin:10px 0;color:var(--muted)}
@@ -820,6 +820,14 @@ window.addEventListener('resize', drawIndicatorPreview);
 updateIndicators(false);
 
 function createRow(values = {}) {
+  values = {...values};
+  const registered = state?.holdings?.find(item => item.symbol === values.symbol);
+  const retained = [];
+  for (const [field, title] of [['average','평균 매수가'],['quantity','수량']]) {
+    if ((values[field] === '' || values[field] == null) && registered?.[field] != null && registered[field] !== '') {
+      values[field] = registered[field]; retained.push(title);
+    }
+  }
   const row = document.createElement('div');
   row.className = 'draft';
   for (const [field, title] of [['symbol', '지원 종목'], ['average', '평균 매수가'], ['quantity', '수량']]) {
@@ -855,6 +863,10 @@ function createRow(values = {}) {
     byId('save-drafts').hidden = !byId('drafts').children.length;
   };
   row.append(remove);
+  if (retained.length) {
+    const retainedNote = textNode('small', '기존 등록값 유지: ' + retained.join(' · ') + '. 새 캡처와 비교해 수정하세요.', 'retained-values');
+    row.append(retainedNote);
+  }
   attachAverageEstimate(row, values);
   byId('drafts').append(row);
   byId('save-drafts').hidden = false;
