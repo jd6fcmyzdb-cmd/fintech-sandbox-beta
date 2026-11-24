@@ -78,9 +78,10 @@ class HttpSecurityTests(unittest.TestCase):
         self.directory.cleanup()
         self.environment.stop()
 
-    def call(self, path, data=None, cookie='', origin='https://classroom.example'):
+    def call(self, path, data=None, cookie='', origin='https://classroom.example', extra_headers=None):
         headers = {'Host': 'classroom.example', 'X-Sandbox-Request': '1',
                    'Origin': origin, 'Cookie': cookie}
+        headers.update(extra_headers or {})
         with closing(HTTPConnection('127.0.0.1', self.server.server_port, timeout=3)) as connection:
             connection.request('POST' if data is not None else 'GET', path,
                                None if data is None else json.dumps(data), headers)
@@ -218,6 +219,26 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(len(states[0]['alerts']), 1)
         self.assertEqual(len(states[1]['alerts']), 0)
         self.assertEqual(states[1]['rules'][0]['enabled'], 1)
+
+    def test_ai_correction_requires_consent_auth_and_is_limited_without_saving(self):
+        cookie = self.signup('aifixture')
+        data = dict(fragments=['AMD'])
+        consent = {'X-AI-Consent': 'gemini-names-v1'}
+        self.assertEqual(self.call('/api/capture-ai', data)[0], 401)
+        self.assertEqual(self.call('/api/capture-ai', data, cookie)[0], 400)
+        self.assertEqual(self.call('/api/capture-ai', data, cookie, 'https://evil.example', consent)[0], 403)
+        self.assertEqual(self.call('/api/capture-ai', data, cookie, extra_headers=consent)[0], 503)
+        result = dict(matches=[dict(index=0, symbol='AMD', certainty='clear')])
+        with patch.object(self.server.vision, 'enabled', True), patch.object(self.server.vision, 'generate', return_value=result) as generate:
+            self.assertEqual(self.call('/api/capture-ai', dict(fragments=['123456원']), cookie, extra_headers=consent)[0], 400)
+            code, _, body = self.call('/api/capture-ai', data, cookie, extra_headers=consent)
+            self.assertEqual(code, 200, body)
+            self.assertEqual(json.loads(body)['rows'][0]['symbol'], 'AMD')
+            self.assertEqual(self.call('/api/capture-ai', data, cookie, extra_headers=consent)[0], 429)
+            generate.assert_called_once_with(['AMD'])
+        state = json.loads(self.call('/api/state', cookie=cookie)[2])
+        self.assertEqual(state['capture_ai']['remaining'], 0)
+        self.assertEqual(state['holdings'], [])
 
     def test_html_headers_and_no_secret_file_routes(self):
         status, headers, body = self.call('/')

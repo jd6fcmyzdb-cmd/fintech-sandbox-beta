@@ -108,7 +108,45 @@
     }
   }
 
-  const api = {candidates, recognize};
+  function distance(left, right) {
+    let previous = Array.from({length: right.length + 1}, (_, index) => index);
+    for (let i = 1; i <= left.length; i++) {
+      const current = [i];
+      for (let j = 1; j <= right.length; j++) current.push(Math.min(current[j-1]+1, previous[j]+1, previous[j-1]+(left[i-1] === right[j-1] ? 0 : 1)));
+      previous = current;
+    }
+    return previous[right.length];
+  }
+
+  function possibleSymbols(fragment, catalog) {
+    const normalized = compact(fragment);
+    if (fragment.length < 2 || fragment.length > 36 || !/^[A-Z가-힣0-9.()&+-]+$/.test(normalized)
+      || /\d{3}|계좌|잔액|평가|수량|수익|비밀번호|로그인|보유|[0-9]주/.test(normalized)) return [];
+    return catalog.filter(stock => [stock.name, stock.symbol, ...(stock.aliases || [])].some(alias => {
+      const target = compact(alias);
+      if (normalized === target) return true;
+      if (Math.min(normalized.length, target.length) < 4) return false;
+      let threshold = /[가-힣]/.test(normalized+target) ? 2 : 1;
+      if (/[가-힣]/.test(target) && /[A-Z]/.test(target) && normalized.slice(0,2) === target.slice(0,2)) threshold = 3;
+      return distance(normalized, target) <= threshold;
+    })).map(stock => stock.symbol);
+  }
+
+  function nameFragments(text, catalog) {
+    const found = new Set();
+    for (const line of text.normalize('NFKC').split(/\r?\n/)) {
+      for (const part of line.split(/\s{2,}|[|:=]/)) {
+        const chunks = part.match(/[A-Za-z가-힣][A-Za-z가-힣0-9 ().&+-]{1,35}/g) || [];
+        for (let fragment of chunks) {
+          fragment = fragment.trim();
+          if (possibleSymbols(fragment, catalog).length) found.add(fragment);
+        }
+      }
+    }
+    return [...found].slice(0,50);
+  }
+
+  const api = {candidates, recognize, nameFragments, possibleSymbols};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PortfolioCapture = api;
 })(typeof window === 'undefined' ? {} : window);

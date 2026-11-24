@@ -32,6 +32,7 @@ from catalog import CATALOG, BY_SYMBOL, STOCKS, supported_symbol
 from shared_market import SharedMarket, INTERVAL
 from indicators import validate_config, describe, matches, calculate_series, readings
 from reporting import alert_message, korea_time, WEEKLY_ID_BASE
+from capture_ai import CaptureAI, CaptureLimit, CONSENT_VERSION
 
 ROOT = Path(__file__).resolve().parent
 OCR_BASE = '/assets/ocr/6.0.1/'
@@ -511,6 +512,7 @@ class Handler(BaseHTTPRequestHandler):
                 result.update(self.server.market.view(row['symbol'] for row in result['holdings']))
             result['interval'] = INTERVAL
             result['push'] = self.server.push.state(user['id'], self.token())
+            result['capture_ai'] = self.server.vision.state(user['id'])
             result['account'] = dict(expires=user['expires'],weekly_report=self.server.accounts.setting(f"weekly-report-{user['id']}"))
             self.reply(result)
         else:
@@ -538,6 +540,20 @@ class Handler(BaseHTTPRequestHandler):
             limit = 8_000_000 if self.path == '/api/ocr' else 64_000
             if not 0 < length <= limit:
                 raise ValueError('파일 또는 요청 크기를 확인하세요. 캡처는 최대 8MB입니다.')
+            if self.path == '/api/capture-ai':
+                if self.headers.get('X-AI-Consent') != CONSENT_VERSION:
+                    return self.reply({'error': 'Google Gemini로 종목명 후보를 전송하는 데 먼저 동의해 주세요.'}, 400)
+                if not self.server.vision.enabled:
+                    return self.reply({'error': 'AI 분석 연결을 준비 중입니다. 기본 OCR을 이용해 주세요.'}, 503)
+                if not self.server.vision.slot.acquire(blocking=False):
+                    return self.reply({'error': '다른 캡처를 분석 중입니다. 잠시 후 다시 시도해 주세요.'}, 429)
+                try:
+                    try:
+                        return self.reply(self.server.vision.analyze(user['id'], json.loads(self.rfile.read(length))))
+                    except CaptureLimit as error:
+                        return self.reply({'error': str(error)}, 429)
+                finally:
+                    self.server.vision.slot.release()
             content = self.rfile.read(length)
             if self.path == '/api/ocr':
                 if self.server.public_origin:
@@ -657,6 +673,7 @@ class SandboxServer(ThreadingHTTPServer):
         if os.getenv('SANDBOX_REQUIRE_DATABASE') == '1' and not database_url:
             raise ValueError('DATABASE_URL에 PostgreSQL 연결을 설정하세요. 로컬 파일 저장으로 대체하지 않습니다.')
         self.accounts = Accounts(directory, database_url)
+        self.vision = CaptureAI(self.accounts)
         if self.market is not None:
             self.market = SharedMarket(self.accounts, self.market)
         self.push = Push(self.accounts, auto_subject=self.public_origin

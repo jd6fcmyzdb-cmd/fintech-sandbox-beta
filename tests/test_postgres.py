@@ -53,6 +53,24 @@ class PostgresTests(unittest.TestCase):
         return App(path, market=type('Market', (), {'source': 'yahoo'})(),
                    database=Database(path, f'fintech_user_{user_id}', self.url))
 
+    def test_ai_daily_quota_is_persistent_and_atomic_across_instances(self):
+        from capture_ai import CaptureAI, CaptureLimit
+        _, token = self.accounts.authenticate('aifixture', 'postgres-fixture-only', True)
+        user = self.accounts.session(token)['id']
+        first = CaptureAI(self.accounts)
+        second = CaptureAI(Accounts(self.directory.name, self.url))
+        now = 1795503599.0  # Fixed synthetic quota day.
+        def reserve(index):
+            try:
+                (first if index % 2 else second).reserve(user, now)
+                return 1
+            except CaptureLimit:
+                return 0
+        with ThreadPoolExecutor(6) as pool:
+            self.assertEqual(sum(pool.map(reserve, range(12))), 1)
+        self.assertEqual(second.state(user, now)['remaining'], 0)
+        self.assertEqual(second.state(user, now+86400)['remaining'], 1)
+
     def test_schema_creation_is_not_required_and_tables_have_rls(self):
         with closing(self.accounts.connect()) as db:
             user = db.execute('SELECT current_user').fetchone()[0]
