@@ -11,7 +11,8 @@ import time
 from urllib.parse import urlsplit
 
 
-PUSH_HOSTS = {'fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com'}
+# Chromium also issues subscriptions on its Google staging push service.
+PUSH_HOSTS = {'fcm.googleapis.com', 'jmt17.google.com', 'updates.push.services.mozilla.com', 'web.push.apple.com'}
 
 
 def valid_subject(subject):
@@ -129,6 +130,8 @@ class Push:
             """)
             if 'expires' not in db.columns('push_jobs'):
                 db.execute('ALTER TABLE push_jobs ADD COLUMN expires REAL NOT NULL DEFAULT 0')
+            if 'confirmed_at' not in db.columns('push_jobs'):
+                db.execute('ALTER TABLE push_jobs ADD COLUMN confirmed_at REAL NOT NULL DEFAULT 0')
 
     @property
     def enabled(self):
@@ -169,26 +172,43 @@ class Push:
                 WHERE p.user_id=? GROUP BY j.status
             """, (user_id,)))
             test = db.execute("""
-                SELECT j.status,j.attempts FROM push_jobs j
+                SELECT j.id,j.status,j.attempts,j.confirmed_at,j.payload FROM push_jobs j
                 JOIN push_subscriptions p ON p.id=j.subscription_id
                 WHERE p.user_id=? AND p.session_digest=? AND j.alert_id<0
                 ORDER BY j.id DESC LIMIT 1
             """, (user_id, sha256(token.encode()).digest())).fetchone()
+        last_test = dict(test) if test else None
+        if last_test:
+            last_test['requested_at'] = json.loads(last_test.pop('payload')).get('created')
         return dict(enabled=self.enabled, public_key=self.public_key, subscribed=bool(subscribed), jobs=counts,
-                    last_test=dict(test) if test else None)
+                    last_test=last_test)
 
-    def queue(self, user, alert_id, created, title, body):
+    def queue(self, user, alert_id, created, title, body, *, session_digest=None, expires=None, kind='rule'):
         if not self.enabled:
-            return
+            return 0
         payload = json.dumps(dict(account=user['username'], title=title, body=body,
-                                  tag=f"rule-{user['id']}-{alert_id}"), ensure_ascii=False)
+                                  created=created, kind=kind, url='/#alerts',
+                                  tag=f"{kind}-{user['id']}-{alert_id}"), ensure_ascii=False)
         with closing(self.accounts.connect()) as db, db:
-            db.execute("""
+            cursor = db.execute("""
                 INSERT INTO push_jobs(subscription_id,alert_id,payload,due,expires)
                 SELECT p.id,?,?,?,? FROM push_subscriptions p JOIN sessions s ON p.session_digest=s.digest
                 WHERE p.user_id=? AND p.created<=? AND s.expires>?
+                AND (?=0 OR p.session_digest=?)
                 ON CONFLICT(subscription_id,alert_id) DO NOTHING
-            """, (alert_id, payload, time.time(), created + 900, user['id'], created, time.time()))
+                RETURNING id
+            """, (alert_id, payload, time.time(), min(expires,created+86400) if expires is not None else created+900,
+                  user['id'], created, time.time(), int(session_digest is not None), session_digest))
+            return len(cursor.fetchall())
+
+    def confirm_test(self, user_id, token, job_id):
+        with closing(self.accounts.connect()) as db, db:
+            row = db.execute("SELECT j.id FROM push_jobs j JOIN push_subscriptions p ON p.id=j.subscription_id "
+                             "WHERE j.id=? AND j.alert_id<0 AND j.status='accepted' AND p.user_id=? AND p.session_digest=?",
+                             (job_id,user_id,sha256(token.encode()).digest())).fetchone()
+            if not row:
+                raise ValueError('이 기기에서 발송 접수된 테스트 알림을 먼저 확인해 주세요.')
+            db.execute('UPDATE push_jobs SET confirmed_at=? WHERE id=?', (time.time(),row['id']))
 
     def send(self, subscription, payload):
         from pywebpush import webpush, WebPushException
@@ -203,8 +223,9 @@ class Push:
             validate_subscription(subscription)
             with NoRedirectSession() as session:
                 session.trust_env = False
+                ttl = 86400 if json.loads(payload).get('kind') == 'weekly' else 300
                 response = webpush(subscription, data=payload, vapid_private_key=self.private_key,
-                                   vapid_claims={'sub': self.contact}, timeout=10, ttl=300,
+                                   vapid_claims={'sub': self.contact}, timeout=10, ttl=ttl,
                                    requests_session=session)
                 code = response.status_code
         except WebPushException as error:

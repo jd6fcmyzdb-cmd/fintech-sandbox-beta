@@ -114,6 +114,21 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(self.call('/api/logout', {}, alice)[0], 200)
         self.assertEqual(self.call('/api/state', cookie=alice)[0], 401)
 
+    def test_renewal_and_weekly_report_require_own_valid_session(self):
+        alice, bob = self.signup('alice'), self.signup('bob')
+        self.call('/api/holdings', dict(rows=[dict(symbol='005930')]), alice)
+        self.assertEqual(self.call('/api/session/renew', {}, alice, 'https://evil.example')[0], 403)
+        code, headers, _ = self.call('/api/session/renew', {}, alice)
+        self.assertEqual(code, 200)
+        self.assertIn('Max-Age=604800', headers['Set-Cookie'])
+        self.assertEqual(headers['Set-Cookie'].split(';', 1)[0], alice)
+        self.assertEqual(json.loads(self.call('/api/weekly-report', {}, alice)[2])['holdings'], 1)
+        self.assertEqual(json.loads(self.call('/api/weekly-report', {}, bob)[2])['holdings'], 0)
+        self.assertGreater(json.loads(self.call('/api/session', cookie=alice)[2])['expires'], 0)
+        self.call('/api/logout', {}, alice)
+        self.assertEqual(self.call('/api/session/renew', {}, alice)[0], 401)
+        self.assertEqual(self.call('/api/weekly-report', {}, alice)[0], 401)
+
     def test_invite_login_and_market_limits(self):
         self.assertEqual(self.call('/api/signup', dict(
             username='badinvite', password='test-password', invite='wrong'))[0], 403)

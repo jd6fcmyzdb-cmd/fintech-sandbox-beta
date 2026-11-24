@@ -31,6 +31,7 @@ from yahoo import YahooClient
 from catalog import CATALOG, BY_SYMBOL, STOCKS, supported_symbol
 from shared_market import SharedMarket, INTERVAL
 from indicators import validate_config, describe, matches, calculate_series, readings
+from reporting import alert_message, korea_time, WEEKLY_ID_BASE
 
 ROOT = Path(__file__).resolve().parent
 OCR_BASE = '/assets/ocr/6.0.1/'
@@ -358,6 +359,16 @@ class App:
         return dict(result, mode=self.mode, mail=self.mail_enabled, last_check=self.last_check,
                     provider=getattr(self.market, 'name', '테스트 가격'), provider_id=self.source)
 
+    def weekly_report(self, now=None):
+        now = time.time() if now is None else now
+        start = now-7*86400
+        with closing(self.db()) as db:
+            holdings = db.execute('SELECT count(*) FROM holdings').fetchone()[0]
+            active = db.execute('SELECT count(*) FROM rules WHERE enabled=1').fetchone()[0]
+            new_rules = db.execute('SELECT count(*) FROM rules WHERE created>=?',(start,)).fetchone()[0]
+            alerts = db.execute("SELECT count(*) FROM alerts WHERE created>=? AND mode='market'",(start,)).fetchone()[0]
+        return dict(created=now,period_start=start,period_end=now,holdings=holdings,active_rules=active,new_rules=new_rules,alerts=alerts)
+
 
 def read_image(content):
     if content.startswith(b'\x89PNG\r\n\x1a\n'):
@@ -487,7 +498,7 @@ class Handler(BaseHTTPRequestHandler):
                             indicators_ready=sum(bool(row.get('indicators_ready')) for row in stocks)))
         elif self.path == '/api/session':
             user = self.server.accounts.session(self.token())
-            self.reply({'username': user['username'] if user else None})
+            self.reply({'username': user['username'] if user else None,'expires':user['expires'] if user else None})
         elif self.path == '/api/state':
             user = self.server.accounts.session(self.token())
             if not user:
@@ -497,6 +508,7 @@ class Handler(BaseHTTPRequestHandler):
                 result.update(self.server.market.view(row['symbol'] for row in result['holdings']))
             result['interval'] = INTERVAL
             result['push'] = self.server.push.state(user['id'], self.token())
+            result['account'] = dict(expires=user['expires'],weekly_report=self.server.accounts.setting(f"weekly-report-{user['id']}"))
             self.reply(result)
         else:
             self.reply({'error': '페이지가 없습니다.'}, 404)
@@ -563,6 +575,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply({'error': '시세 조회는 분당 6회까지 가능합니다.'}, 429)
             if self.path == '/api/holdings':
                 app.save_holdings(data['rows'])
+            elif self.path == '/api/session/renew':
+                self.server.accounts.renew(self.token())
+                self.set_session(self.token(),SESSION_SECONDS)
+            elif self.path == '/api/weekly-report':
+                return self.reply(app.weekly_report())
             elif self.path == '/api/rules':
                 app.save_rule(data)
             elif self.path == '/api/rule-preview':
@@ -599,7 +616,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.server.limits.allow(('push-test', user['id']), 1, 60):
                     return self.reply({'error': '테스트 알림은 1분에 한 번 보낼 수 있습니다.'}, 429)
                 self.server.push.queue(user, -time.time_ns(), time.time(), 'Fintech Sandbox 연결 확인',
-                                       '휴대폰 알림 연결을 확인하는 테스트 메시지입니다.')
+                                       '휴대폰 수신 확인용 테스트입니다.\n요청 시각 '+korea_time(time.time()),
+                                       session_digest=sha256(self.token().encode()).digest(),kind='test')
+            elif self.path == '/api/push/confirm-test':
+                self.server.push.confirm_test(user['id'],self.token(),int(data['id']))
             else:
                 return self.reply({'error': '페이지가 없습니다.'}, 404)
             self.reply({'ok': True})
@@ -643,6 +663,7 @@ class SandboxServer(ThreadingHTTPServer):
         self.limits = RateLimiter()
         self.portfolios = {}
         self.next_daily_reconcile = 0
+        self.next_weekly_scan = 0
         self.portfolio_lock = threading.Lock()
         bind = os.getenv('SANDBOX_BIND_HOST', '0.0.0.0' if self.public_origin else '127.0.0.1')
         if bind not in ('127.0.0.1', '0.0.0.0'):
@@ -679,14 +700,29 @@ class SandboxServer(ThreadingHTTPServer):
         for alert in self.portfolio(user['id']).state()['alerts']:
             if alert['mode'] != 'market':
                 continue
-            body = (f"{alert['symbol']} · {TYPES[alert['kind']]} 조건 충족 · "
-                    f"관측 가격 {alert['price']} · 설정 기준 {alert['threshold']} · "
-                    f"가격 기준 {datetime.fromtimestamp(alert['timestamp'], timezone.utc).isoformat(timespec='seconds')}"
-                    + (' · Yahoo 지연 시세' if alert['source'] == 'yahoo' else ''))
-            if alert['kind'] == 'indicators':
-                body = (f"{STOCKS[alert['symbol']]} · 지표 조건 충족 · {alert['details']['description']} · "
-                        f"관측 {alert['details']['readings']} · {alert['details']['snapshot']['day']} 확정 일봉 · 종가 {alert['price']}")
-            self.push.queue(user, alert['id'], alert['created'], '내 투자 규칙에 도달했어요', body)
+            body = alert_message(alert,STOCKS[alert['symbol']],TYPES[alert['kind']])
+            self.push.queue(user, alert['id'], alert['created'], '내 투자 조건 충족을 확인했어요', body)
+
+    def queue_weekly_reports(self, now=None):
+        now = time.time() if now is None else now
+        if now < self.next_weekly_scan or not self.push.enabled:
+            return
+        self.next_weekly_scan = now+600
+        with closing(self.accounts.connect()) as db:
+            sessions = [dict(row) for row in db.execute(
+                'SELECT DISTINCT users.id,users.username,sessions.digest,sessions.expires '
+                'FROM users JOIN sessions ON users.id=sessions.user_id '
+                'JOIN push_subscriptions ON push_subscriptions.session_digest=sessions.digest '
+                'WHERE sessions.expires>? AND sessions.expires<=?',(now,now+86400))]
+        for session in sessions:
+            report = self.portfolio(session['id']).weekly_report(now)
+            body = (f"최근 7일 · 새 규칙 {report['new_rules']}개 / 조건 충족 {report['alerts']}건\n"
+                    f"등록 종목 {report['holdings']}개 · 감시 중 {report['active_rules']}개\n"
+                    f"로그인 만료 {korea_time(session['expires'])}\n앱에서 로그인 유지를 눌러주세요.")
+            queued = self.push.queue(session,WEEKLY_ID_BASE+int(session['expires']),now,'이번 주 나의 투자 규칙 리포트',body,
+                                     session_digest=session['digest'],expires=session['expires'],kind='weekly')
+            if queued:
+                self.accounts.save_setting(f"weekly-report-{session['id']}",report)
 
     def apply_market_quote(self, symbol, quote):
         with closing(self.accounts.connect()) as db:
@@ -746,6 +782,7 @@ if __name__ == '__main__':
     def deliver_push():
         while True:
             try:
+                server.queue_weekly_reports()
                 server.push.deliver()
             except DATABASE_ERRORS + (ValueError, OSError):
                 print('푸시 발송 작업 재시도 필요', flush=True)

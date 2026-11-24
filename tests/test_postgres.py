@@ -178,6 +178,15 @@ class PostgresTests(unittest.TestCase):
             push.deliver()
             send.assert_called_once()
         self.assertEqual(push.state(user['id'], token)['jobs'], {'accepted': 1})
+        state = push.state(user['id'], token)
+        push.confirm_test(user['id'], token, state['last_test']['id'])
+        self.assertGreater(push.state(user['id'], token)['last_test']['confirmed_at'], 0)
+        self.assertGreater(self.accounts.renew(token), time.time())
+        self.assertEqual(push.queue(user, 2**62+1, time.time(), 'Weekly', 'Fixture',
+                         session_digest=__import__('hashlib').sha256(token.encode()).digest(),
+                         kind='weekly', expires=time.time()+3600), 1)
+        self.accounts.save_setting('weekly-fixture', {'alerts': 1})
+        self.assertEqual(self.accounts.setting('weekly-fixture'), {'alerts': 1})
         self.accounts.logout(token)
         self.assertEqual(push.state(user['id'], token)['jobs'], {})
 

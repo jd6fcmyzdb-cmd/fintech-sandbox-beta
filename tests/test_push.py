@@ -50,7 +50,8 @@ class PushTests(unittest.TestCase):
         self.push.queue(self.user, alert_id, created or time.time(), 'Rule reached', 'Observed price')
 
     def test_endpoint_validation_blocks_private_hosts_and_bad_keys(self):
-        for endpoint in ['http://fcm.googleapis.com/test', 'https://127.0.0.1/private',
+        validate_subscription(dict(self.subscription, endpoint='https://jmt17.google.com/fcm/send/fixture'))
+        for endpoint in ['https://jmt17.google.com.evil.example/test', 'https://eviljmt17.google.com/test', 'http://fcm.googleapis.com/test', 'https://127.0.0.1/private',
                          'https://fcm.googleapis.com.evil.example/test', 'https://fcm.googleapis.com:8443/test',
                          'https://user:password@web.push.apple.com/test']:
             with self.subTest(endpoint=endpoint), self.assertRaises(ValueError):

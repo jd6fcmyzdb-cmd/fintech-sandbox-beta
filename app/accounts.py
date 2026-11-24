@@ -79,8 +79,22 @@ class Accounts:
 
     def session(self, token):
         with closing(self.connect()) as db:
-            return db.execute('SELECT users.id, users.username FROM sessions JOIN users ON users.id=sessions.user_id '
+            return db.execute('SELECT users.id, users.username, sessions.expires FROM sessions JOIN users ON users.id=sessions.user_id '
                               'WHERE digest=? AND expires>?', (sha256(token.encode()).digest(), int(time.time()))).fetchone()
+
+    def renew(self, token):
+        now = int(time.time())
+        with closing(self.connect()) as db, db:
+            row = db.execute('UPDATE sessions SET expires=? WHERE digest=? AND expires>? RETURNING expires',
+                             (now + SESSION_SECONDS, sha256(token.encode()).digest(), now)).fetchone()
+        if not row:
+            raise ValueError('로그인이 만료됐습니다. 다시 로그인해 주세요.')
+        return row['expires']
+
+    def save_setting(self, name, value):
+        with closing(self.connect()) as db, db:
+            db.execute('INSERT INTO app_settings(name,value) VALUES(?,?) '
+                       'ON CONFLICT(name) DO UPDATE SET value=excluded.value', (name, json.dumps(value, ensure_ascii=False)))
 
     def logout(self, token):
         with closing(self.connect()) as db, db:
