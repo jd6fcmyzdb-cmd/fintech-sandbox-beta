@@ -1234,7 +1234,16 @@ byId('enable').onclick = event => run(event.currentTarget, async () => {
   const key = Uint8Array.from(atob(encoded.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - encoded.length % 4) % 4)), ch => ch.charCodeAt(0));
   let subscription = await workerRegistration.pushManager.getSubscription();
   if (!subscription) subscription = await workerRegistration.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
-  await api('push/subscribe', subscription.toJSON());
+  try {
+    await api('push/subscribe', subscription.toJSON());
+  } catch (error) {
+    // Show only the provider host; the subscription URL contains a private token.
+    if (error.message === '지원하지 않는 알림 서버입니다.') {
+      const host = new URL(subscription.endpoint).hostname;
+      throw new Error(`${error.message} (${host})`);
+    }
+    throw error;
+  }
   await refresh();
   return '푸시 알림이 연결되었습니다. 알림 수신 확인 버튼으로 확인하세요.';
 });
