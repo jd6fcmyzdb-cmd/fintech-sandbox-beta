@@ -20,4 +20,6 @@ assert.deepEqual(financialHint(text,['삼성SDI']),{valuation:'800000',currency:
 assert.deepEqual(financialHint('AMD 1,000원\nTSMC(ADR) 9,000원\n9주 2,000원(28.57%)',['AMD']),{valuation:'1000',currency:'KRW'});
 assert.deepEqual(financialHint('AMD 1,000?\n9주 2,000원(28.57%)',['AMD']),{});
 assert.deepEqual(financialHint('AMD US$100.50\n2주 US$20.50(25.63%)',['AMD']),{valuation:'100.50',currency:'USD',quantity:'2',profit:'20.50',rate:'25.63'});
+assert.deepEqual(financialHint('AMD 12,34원',['AMD']),{});
+assert.deepEqual(financialHint('AMD 1000.50원',['AMD']),{});
 console.log('Average estimate math, currency and OCR hint checks passed');

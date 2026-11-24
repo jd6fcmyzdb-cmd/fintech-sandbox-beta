@@ -169,7 +169,7 @@
     // Hints only: strict currency marks + grouped amounts, no inferred missing digits.
     const lines = text.normalize('NFKC').split(/\r?\n/);
     const amount = line => {
-      const won = line.match(/([+-]?(?:\d{1,3}(?:[,.]\d{3})+|\d+))\s*(?:원|KRW)/i);
+      const won = line.match(/(?<![\d.,])([+-]?(?:\d{1,3}(?:[,.]\d{3})+|\d+))\s*(?:원|KRW)/i);
       if (won) return {value: won[1].replace(/[,.]/g,''), currency: 'KRW'};
       const dollar = line.match(/(?:US\$|\$)\s*([+-]?\d[\d,]*(?:\.\d+)?)/);
       return dollar ? {value:dollar[1].replaceAll(',',''),currency:'USD'} : null;
