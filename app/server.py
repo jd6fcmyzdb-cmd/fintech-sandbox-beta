@@ -484,10 +484,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
         if self.path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
-        elif self.path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/capture.js'):
+        elif self.path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/capture.js',
+                            '/apple-touch-icon-v2.png', '/icon-192-v2.png', '/icon-512-v2.png'):
             mime = {'/sw.js': 'text/javascript; charset=utf-8',
                     '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml',
-                    '/capture.js': 'text/javascript; charset=utf-8'}
+                    '/capture.js': 'text/javascript; charset=utf-8',
+                    '/apple-touch-icon-v2.png': 'image/png', '/icon-192-v2.png': 'image/png',
+                    '/icon-512-v2.png': 'image/png'}
             self.send_data(200, (ROOT / self.path[1:]).read_bytes(), mime[self.path])
         elif self.path in OCR_ASSETS:
             self.send_asset(ROOT / self.path[1:], OCR_ASSETS[self.path])

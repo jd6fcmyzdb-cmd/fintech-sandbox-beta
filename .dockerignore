@@ -5,6 +5,7 @@
 !app/*.html
 !app/*.js
 !app/*.svg
+!app/*.png
 !app/*.webmanifest
 !app/assets/
 !app/assets/**
