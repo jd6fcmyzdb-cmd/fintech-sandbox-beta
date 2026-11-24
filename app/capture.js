@@ -146,7 +146,59 @@
     return [...found].slice(0,50);
   }
 
-  const api = {candidates, recognize, nameFragments, possibleSymbols};
+  function estimateAverage({valuation, profit, rate, quantity, currency, nativeCurrency, exchangeRate}) {
+    const read = value => value === '' || value === undefined || value === null ? null : Number(String(value).replaceAll(',', ''));
+    const value = read(valuation), shares = read(quantity), gain = read(profit), percent = read(rate), fx = read(exchangeRate);
+    if (!['KRW','USD'].includes(currency) || !['KRW','USD'].includes(nativeCurrency)) throw new Error('금액 통화를 확인하세요.');
+    if (!Number.isFinite(value) || value <= 0 || value > 1e12 || !Number.isFinite(shares) || shares <= 0 || shares > 1e12) throw new Error('평가금액과 보유 수량을 입력해 주세요.');
+    if (gain === null && percent === null) throw new Error('평가손익 금액 또는 수익률을 입력해 주세요.');
+    if (gain !== null && (!Number.isFinite(gain) || Math.abs(gain) > 1e12)) throw new Error('평가손익 금액을 확인하세요.');
+    if (percent !== null && (!Number.isFinite(percent) || percent <= -100 || Math.abs(percent) > 1e6)) throw new Error('수익률은 -100%보다 커야 합니다.');
+    const cost = gain !== null ? value - gain : value / (1 + percent / 100);
+    if (!Number.isFinite(cost) || cost <= 0 || cost > 1e12) throw new Error('평가금액과 손익으로 계산한 매입금액이 올바르지 않습니다.');
+    if (gain !== null && percent !== null && Math.abs(gain / cost * 100 - percent) > .15) throw new Error('평가손익과 수익률이 서로 맞지 않습니다. 사진과 비교해 수정해 주세요.');
+    const perShare = cost / shares;
+    const needsExchange = currency !== nativeCurrency;
+    if (needsExchange && fx !== null && (!Number.isFinite(fx) || fx <= 0 || fx > 100000)) throw new Error('환율은 1달러당 원화 금액으로 입력하세요.');
+    const nativeAverage = !needsExchange ? perShare : fx === null ? null : currency === 'KRW' ? perShare / fx : perShare * fx;
+    if (nativeAverage !== null && (!Number.isFinite(nativeAverage) || nativeAverage <= 0 || nativeAverage > 1e12)) throw new Error('환산한 평균 매수가를 확인하세요.');
+    return {cost, perShare, currency, nativeCurrency, nativeAverage, needsExchange};
+  }
+
+  function financialHint(text, aliases) {
+    // Hints only: strict currency marks + grouped amounts, no inferred missing digits.
+    const lines = text.normalize('NFKC').split(/\r?\n/);
+    const amount = line => {
+      const won = line.match(/([+-]?(?:\d{1,3}(?:[,.]\d{3})+|\d+))\s*(?:원|KRW)/i);
+      if (won) return {value: won[1].replace(/[,.]/g,''), currency: 'KRW'};
+      const dollar = line.match(/(?:US\$|\$)\s*([+-]?\d[\d,]*(?:\.\d+)?)/);
+      return dollar ? {value:dollar[1].replaceAll(',',''),currency:'USD'} : null;
+    };
+    const index = lines.findIndex(line => amount(line) && !/%/.test(line) && aliases.some(alias => {
+      if (!alias) return false;
+      return /^[A-Z0-9.-]+$/i.test(alias)
+        ? new RegExp('(^|[^A-Z0-9])'+escape(alias)+'(?=$|[^A-Z0-9])','i').test(line)
+        : compact(line).includes(compact(alias));
+    }));
+    if (index < 0) return {};
+    const value = amount(lines[index]);
+    const hint = {valuation:value.value,currency:value.currency};
+    for (const line of lines.slice(index+1,index+4)) {
+      // Stop at the next holding, including unsupported or misspelled company names.
+      const beforeAmount = line.split(/[+-]?\d{1,3}(?:[,.]\d{3})+/)[0];
+      if (amount(line) && !/%/.test(line) && /[가-힣A-Za-z]{2,}/.test(beforeAmount)) break;
+      const shares = line.match(/(?:^|[^\d])([\d,]+(?:\.\d+)?)\s*주(?=\s|$)/);
+      if (shares) hint.quantity = shares[1].replaceAll(',','');
+      const rate = line.match(/\(([+-]?\d+(?:\.\d+)?)\s*%\)/);
+      const gain = amount(line);
+      if (rate && gain && gain.currency === value.currency) {
+        hint.profit = gain.value; hint.rate = rate[1]; break;
+      }
+    }
+    return hint;
+  }
+
+  const api = {candidates, recognize, nameFragments, possibleSymbols, estimateAverage, financialHint};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PortfolioCapture = api;
 })(typeof window === 'undefined' ? {} : window);

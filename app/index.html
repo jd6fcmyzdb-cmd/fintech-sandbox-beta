@@ -133,6 +133,15 @@ main{max-width:1240px;padding:40px 30px 28px;margin:0 auto}
 .draft label{font-size:11px}
 .draft input,.draft select{font-size:13px;min-height:40px;padding:8px}
 .draft select{width:100%}
+.average-estimator{grid-column:1/-1;background:white;border:1px solid var(--line);border-radius:10px;padding:12px}
+.average-estimator summary{font-weight:800;color:var(--blue);font-size:14px;cursor:pointer}
+.average-estimator p,.average-estimator small{font-size:14px;line-height:1.6;margin:10px 0;color:var(--muted)}
+.estimate-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.estimate-fields label:last-child{grid-column:1/-1}
+.average-estimator .estimate-result{font-weight:800;color:var(--ink)}
+.estimate-confirm{display:flex;align-items:flex-start;gap:9px;margin:14px 0}
+.estimate-confirm input{width:20px;min-height:20px;height:20px;flex:none;margin-top:2px}
+.average-estimator>small{display:block}
+@media(max-width:430px){.estimate-fields{grid-template-columns:1fr}}
 #save-drafts{width:100%;margin-top:15px}
 #recognized{font-size:12px;margin-top:12px}
 summary{cursor:pointer;font-weight:700}
@@ -846,8 +855,77 @@ function createRow(values = {}) {
     byId('save-drafts').hidden = !byId('drafts').children.length;
   };
   row.append(remove);
+  attachAverageEstimate(row, values);
   byId('drafts').append(row);
   byId('save-drafts').hidden = false;
+}
+
+function attachAverageEstimate(row, values) {
+  const symbol = row.querySelector('select[name="symbol"]');
+  const average = row.querySelector('input[name="average"]');
+  const shares = row.querySelector('input[name="quantity"]');
+  const box = document.createElement('details'); box.className = 'average-estimator';
+  box.append(textNode('summary', '평가금액으로 추정 평균 매수가 계산'));
+  const intro = textNode('p', '사진에서 읽힌 값은 틀릴 수 있어요. 평가금액·평가손익·수량을 수정한 뒤 계산값을 가져오세요. 수수료·환율 때문에 실제 평단과 다를 수 있습니다.');
+  const controls = textNode('div', '', 'estimate-fields');
+  const fields = {};
+  for (const [key, title] of [['valuation','평가금액'],['profit','평가손익 금액 (손실은 −)'],['rate','수익률 (%) · 선택'],['currency','사진의 금액 통화'],['exchangeRate','환산 환율 (1달러당 원) · 통화가 다를 때']]) {
+    const label = textNode('label', title);
+    const input = document.createElement(key === 'currency' ? 'select' : 'input');
+    input.dataset.estimate = key;
+    if (key === 'currency') input.append(new Option('원화 · KRW','KRW'),new Option('달러 · USD','USD'));
+    else { input.type = 'number'; input.step = 'any'; if (['valuation','exchangeRate'].includes(key)) input.min = '0.00000001'; }
+    label.append(input); controls.append(label); fields[key] = input;
+  }
+  const output = textNode('p', '', 'estimate-result'); output.setAttribute('role','status');
+  const apply = textNode('button', '추정값을 평균 매수가에 넣기', 'secondary'); apply.type = 'button'; apply.disabled = true;
+  const confirmation = document.createElement('label'); confirmation.className = 'estimate-confirm';
+  const check = document.createElement('input'); check.type = 'checkbox';
+  confirmation.append(check, document.createTextNode('평가금액·손익·수량과 금액 통화를 사진과 비교했습니다.'));
+  const note = textNode('small', '계산값을 가져와도 위 평균 매수가 칸에서 수정할 수 있어요. 마지막으로 확인한 종목 저장을 눌러야 등록됩니다.');
+  box.append(intro,controls,output,confirmation,apply,note); row.append(box);
+  let estimate;
+  let appliedValue = null;
+  function update() {
+    estimate = null; apply.disabled = true;
+    const stock = catalog.find(item => item.symbol === symbol.value);
+    if (!stock) { output.textContent = '먼저 지원 종목을 선택하세요.'; return; }
+    try {
+      estimate = PortfolioCapture.estimateAverage({...Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,input.value])),quantity:shares.value,nativeCurrency:stock.currency});
+      const number = value => new Intl.NumberFormat('ko-KR',{maximumFractionDigits:2}).format(value);
+      output.textContent = '추정 매입금액 ' + number(estimate.cost) + ' ' + estimate.currency + ' · 주당 약 ' + number(estimate.perShare) + ' ' + estimate.currency;
+      if (estimate.needsExchange && estimate.nativeAverage === null) output.textContent += ' · 앱 기준 통화는 ' + stock.currency + '입니다. 환율을 입력해야 평균 매수가로 가져올 수 있어요.';
+      else if (estimate.needsExchange) output.textContent += ' · 환산 추정 평단 약 ' + number(estimate.nativeAverage) + ' ' + stock.currency;
+      apply.disabled = !check.checked || estimate.nativeAverage === null;
+    } catch (error) { output.textContent = error.message; }
+  }
+  function changed() {
+    if (appliedValue !== null && average.value === appliedValue) average.value = '';
+    appliedValue = null; check.checked = false; update();
+  }
+  Object.values(fields).forEach(input => input.addEventListener('input',changed));
+  shares.addEventListener('input',changed); check.addEventListener('change',update);
+  function fillHints() {
+    const stock = catalog.find(item => item.symbol === symbol.value);
+    const aliases = stock ? [stock.name,stock.symbol,...(stock.aliases||[]), ...(values.symbol === stock.symbol ? [values.evidence || ''] : [])] : [];
+    average.parentElement.firstChild.textContent = '평균 매수가' + (stock ? ' (' + stock.currency + ')' : '');
+    const hint = PortfolioCapture.financialHint(byId('raw-text').value,aliases);
+    for (const key of ['valuation','profit','rate']) fields[key].value = hint[key] || '';
+    fields.currency.value = hint.currency || 'KRW'; fields.exchangeRate.value = '';
+    if (!shares.value && hint.quantity) shares.value = hint.quantity;
+    if (hint.valuation) box.open = true;
+    check.checked = false; update();
+  }
+  symbol.addEventListener('change',()=>{average.value='';fillHints();});
+  apply.onclick = () => {
+    update();
+    if (!estimate || !check.checked || estimate.nativeAverage === null) return;
+    average.value = String(Number(estimate.nativeAverage.toFixed(2)));
+    appliedValue = average.value;
+    output.textContent += ' · 추정값을 위 칸에 넣었습니다. 필요하면 수정한 뒤 저장하세요.';
+    average.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  fillHints();
 }
 
 function list(id, rows, empty, render) {
@@ -1270,7 +1348,7 @@ byId('ai-import').onclick = () => {
 
 byId('add-draft').onclick = () => createRow();
 form('holdings-form', async () => {
-  const rows = [...byId('drafts').children].map(row => Object.fromEntries([...row.querySelectorAll('input,select')].map(input => [input.name, input.value])));
+  const rows = [...byId('drafts').children].map(row => Object.fromEntries([...row.querySelectorAll('input[name],select[name]')].map(input => [input.name, input.value])));
   await api('holdings', {rows});
   byId('drafts').replaceChildren();
   byId('save-drafts').hidden = true;
