@@ -594,7 +594,9 @@ function showAccount(username) {
 
 function status(message, error = false) {
   const node = byId('status');
-  node.textContent = message;
+  const connectionFailure = error && /^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?|The network connection was lost\.)$/.test(message);
+  node.dataset.connectionFailure = String(connectionFailure);
+  node.textContent = connectionFailure ? '서버와 연결하지 못했습니다. 연결 상태를 확인해 주세요. 다시 연결되면 안내가 갱신됩니다.' : message;
   node.classList.toggle('error', error);
 }
 
@@ -820,14 +822,12 @@ window.addEventListener('resize', drawIndicatorPreview);
 updateIndicators(false);
 
 function createRow(values = {}) {
-  values = {...values};
-  const registered = state?.holdings?.find(item => item.symbol === values.symbol);
-  const retained = [];
-  for (const [field, title] of [['average','평균 매수가'],['quantity','수량']]) {
-    if ((values[field] === '' || values[field] == null) && registered?.[field] != null && registered[field] !== '') {
-      values[field] = registered[field]; retained.push(title);
-    }
-  }
+  const stock = catalog.find(item => item.symbol === values.symbol);
+  const hint = PortfolioCapture.financialHint(byId('raw-text').value,
+    stock ? [stock.name,stock.symbol,...(stock.aliases||[]),values.evidence || ''] : []);
+  const merged = PortfolioCapture.mergeDraft(values, state?.holdings?.find(item => item.symbol === values.symbol), hint);
+  values = merged.draft;
+  const retained = merged.retained.map(field => ({average:'평균 매수가',quantity:'수량'}[field]));
   const row = document.createElement('div');
   row.className = 'draft';
   for (const [field, title] of [['symbol', '지원 종목'], ['average', '평균 매수가'], ['quantity', '수량']]) {
@@ -1213,6 +1213,7 @@ async function refresh() {
   const result = await api('state');
   if (sequence !== refreshSequence) return;
   state = result;
+  if (byId('status').dataset.connectionFailure === 'true') status('서버에 다시 연결되었습니다.');
   render();
   const newest = state.alerts[0]?.id ?? 0;
   if (!state.push?.enabled && latestAlert !== null && 'Notification' in window && Notification.permission === 'granted') {

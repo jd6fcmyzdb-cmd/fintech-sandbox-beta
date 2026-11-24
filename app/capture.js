@@ -198,7 +198,21 @@
     return hint;
   }
 
-  const api = {candidates, recognize, nameFragments, possibleSymbols, estimateAverage, financialHint};
+  function mergeDraft(values, registered, hint = {}) {
+    const draft = {...values};
+    const retained = [];
+    if ((draft.quantity === '' || draft.quantity == null) && hint.quantity) draft.quantity = hint.quantity;
+    if (registered?.symbol === draft.symbol) {
+      for (const field of ['average', 'quantity']) {
+        if ((draft[field] === '' || draft[field] == null) && registered[field] != null && registered[field] !== '') {
+          draft[field] = registered[field]; retained.push(field);
+        }
+      }
+    }
+    return {draft, retained};
+  }
+
+  const api = {candidates, recognize, nameFragments, possibleSymbols, estimateAverage, financialHint, mergeDraft};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PortfolioCapture = api;
 })(typeof window === 'undefined' ? {} : window);

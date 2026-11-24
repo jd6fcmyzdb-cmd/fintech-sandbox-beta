@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {estimateAverage, financialHint} = require('../app/capture.js');
+const {estimateAverage, financialHint, mergeDraft} = require('../app/capture.js');
 const base = {valuation:'1000000',profit:'200000',rate:'25',quantity:'2',currency:'KRW',nativeCurrency:'KRW',exchangeRate:''};
 assert.equal(estimateAverage(base).nativeAverage,400000);
 assert.equal(estimateAverage({...base,valuation:'800000',profit:'-200000',rate:'-20'}).nativeAverage,500000);
@@ -22,4 +22,13 @@ assert.deepEqual(financialHint('AMD 1,000?\n9주 2,000원(28.57%)',['AMD']),{});
 assert.deepEqual(financialHint('AMD US$100.50\n2주 US$20.50(25.63%)',['AMD']),{valuation:'100.50',currency:'USD',quantity:'2',profit:'20.50',rate:'25.63'});
 assert.deepEqual(financialHint('AMD 12,34원',['AMD']),{});
 assert.deepEqual(financialHint('AMD 1000.50원',['AMD']),{});
+// A new screenshot's explicit share count wins; incomplete OCR must not erase known values.
+const registered = {symbol:'000660',average:'400000',quantity:'2'};
+const emptyCapture = {symbol:'000660',average:'',quantity:''};
+assert.deepEqual(mergeDraft(emptyCapture,registered,{quantity:'3'}),{
+  draft:{symbol:'000660',average:'400000',quantity:'3'},retained:['average']});
+assert.deepEqual(mergeDraft(emptyCapture,registered),{draft:registered,retained:['average','quantity']});
+assert.equal(mergeDraft({...emptyCapture,quantity:'4'},registered,{quantity:'3'}).draft.quantity,'4');
+assert.equal(mergeDraft(emptyCapture,{...registered,symbol:'NVDA'}).draft.quantity,'');
+assert.equal(emptyCapture.quantity,'');
 console.log('Average estimate math, currency and OCR hint checks passed');
