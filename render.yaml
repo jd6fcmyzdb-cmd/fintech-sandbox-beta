@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: fintech-sandbox-private-beta
+    runtime: docker
+    plan: 0.5c-512mb
+    region: singapore
+    healthCheckPath: /api/health
+    disk:
+      name: sandbox-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: SANDBOX_POLL_SECONDS
+        value: "3600"
+      - key: SANDBOX_DB_PATH
+        value: /app/data/sandbox_monitor.db
+      - key: APP_LOGIN_PASSWORD
+        sync: false
+      - key: APP_SESSION_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite

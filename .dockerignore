@@ -1,0 +1,17 @@
+.git
+.expo
+.venv
+__pycache__
+node_modules
+marketing-site
+data
+dist
+web-build
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+*.log
+KakaoTalk_*.png

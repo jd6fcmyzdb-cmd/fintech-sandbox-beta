@@ -2,11 +2,16 @@
 
 # dependencies
 node_modules/
+.venv/
+__pycache__/
 
 # Expo
 .expo/
 dist/
 web-build/
+*.db
+*.db-shm
+*.db-wal
 expo-env.d.ts
 
 # Native
@@ -31,6 +36,7 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
 
 # typescript
@@ -39,3 +45,4 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+/data/
