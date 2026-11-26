@@ -1302,10 +1302,11 @@ function updateAiCapture() {
   const ai = state?.capture_ai;
   const fragments = selectedAiFragments();
   byId('ai-quota').textContent = !ai?.enabled ? 'AI 연결 준비 중입니다. 기본 OCR과 직접 선택은 이용할 수 있어요.'
-    : !ai.remaining ? '오늘의 AI 분석 1회를 사용했습니다. 다음 이용: ' + new Date(ai.resets_at * 1000).toLocaleString('ko-KR', {timeZone: 'Asia/Seoul'}) + ' (한국 시간)'
     : !ai.capacity_available ? '오늘의 서비스 전체 AI 한도에 도달했습니다. 기본 OCR을 이용해 주세요.'
+    : ai.daily_exempt ? '테스트 계정 · 하루 1회 제한 없음 · 서비스 전체 AI 한도는 적용됩니다.'
+    : !ai.remaining ? '오늘의 AI 분석 1회를 사용했습니다. 다음 이용: ' + new Date(ai.resets_at * 1000).toLocaleString('ko-KR', {timeZone: 'Asia/Seoul'}) + ' (한국 시간)'
     : '오늘 AI 분석 1회 이용 가능 · 기본 OCR을 실행한 뒤 전송할 종목명 후보를 확인해 주세요.';
-  byId('ai-analyze').disabled = aiCaptureBusy || !ai?.enabled || !ai.remaining || !ai.capacity_available || !fragments.length || !byId('ai-consent').checked;
+  byId('ai-analyze').disabled = aiCaptureBusy || !ai?.enabled || (!ai.daily_exempt && !ai.remaining) || !ai.capacity_available || !fragments.length || !byId('ai-consent').checked;
 }
 byId('capture').addEventListener('change', () => {
   byId('ai-consent').checked = false; byId('ai-fragments').replaceChildren(); resetAiReview(); updateAiCapture();

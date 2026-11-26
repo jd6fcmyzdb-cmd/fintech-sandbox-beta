@@ -115,6 +115,8 @@ class CaptureAI:
         self.key = os.getenv('GEMINI_API_KEY', '').strip()
         self.model = os.getenv('GEMINI_CAPTURE_MODEL', 'gemini-3.5-flash-lite').strip()
         self.enabled = bool(self.key and os.getenv('SANDBOX_AI_ENABLED') == '1' and self.model in MODELS)
+        # Server configuration only; a client cannot nominate itself as a test account.
+        self.test_username = os.getenv('AI_CAPTURE_TEST_USERNAME', '').strip().lower()
         self.slot = threading.BoundedSemaphore(1)
         try:
             self.global_limit = min(100, max(1, int(os.getenv('AI_CAPTURE_GLOBAL_DAILY_LIMIT', '20'))))
@@ -123,16 +125,26 @@ class CaptureAI:
         with closing(accounts.connect()) as db, db:
             db.executescript('''CREATE TABLE IF NOT EXISTS ai_usage (
                 user_id INTEGER NOT NULL REFERENCES users(id), day TEXT NOT NULL,
-                created REAL NOT NULL, PRIMARY KEY(user_id,day)
+                created REAL NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(user_id,day)
             );''')
+        with closing(accounts.connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            if 'attempts' not in db.columns('ai_usage'):
+                db.execute('ALTER TABLE ai_usage ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1')
+
+    def daily_exempt(self, db, user_id):
+        return bool(self.test_username and db.execute(
+            'SELECT 1 FROM users WHERE id=? AND username=?', (user_id, self.test_username)).fetchone())
 
     def state(self, user_id, now=None):
         day, reset = period(now)
         with closing(self.accounts.connect()) as db:
             used = bool(db.execute('SELECT 1 FROM ai_usage WHERE user_id=? AND day=?', (user_id, day)).fetchone())
-            total = db.execute('SELECT count(*) FROM ai_usage WHERE day=?', (day,)).fetchone()[0]
-        return dict(enabled=self.enabled, provider='Google Gemini', mode='names_only', used=used, remaining=int(not used),
-                    daily_limit=1, resets_at=reset, capacity_available=total < self.global_limit,
+            total = db.execute('SELECT COALESCE(sum(attempts),0) FROM ai_usage WHERE day=?', (day,)).fetchone()[0]
+            exempt = self.daily_exempt(db, user_id)
+        return dict(enabled=self.enabled, provider='Google Gemini', mode='names_only', used=used,
+                    remaining=None if exempt else int(not used), daily_exempt=exempt,
+                    daily_limit=None if exempt else 1, resets_at=reset, capacity_available=total < self.global_limit,
                     consent_version=CONSENT_VERSION)
 
     def reserve(self, user_id, now=None):
@@ -140,11 +152,13 @@ class CaptureAI:
         day, _ = period(now)
         with closing(self.accounts.connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')  # Serializes across processes and PostgreSQL deployments.
-            if db.execute('SELECT 1 FROM ai_usage WHERE user_id=? AND day=?', (user_id, day)).fetchone():
+            exempt = self.daily_exempt(db, user_id)
+            if not exempt and db.execute('SELECT 1 FROM ai_usage WHERE user_id=? AND day=?', (user_id, day)).fetchone():
                 raise CaptureLimit('오늘의 AI 분석 1회를 사용했습니다. 한국 시간 자정 이후 다시 이용해 주세요.')
-            if db.execute('SELECT count(*) FROM ai_usage WHERE day=?', (day,)).fetchone()[0] >= self.global_limit:
+            if db.execute('SELECT COALESCE(sum(attempts),0) FROM ai_usage WHERE day=?', (day,)).fetchone()[0] >= self.global_limit:
                 raise CaptureLimit('오늘의 서비스 AI 분석 한도에 도달했습니다. 기본 OCR은 계속 이용할 수 있습니다.')
-            db.execute('INSERT INTO ai_usage(user_id,day,created) VALUES(?,?,?)', (user_id, day, now))
+            db.execute('INSERT INTO ai_usage(user_id,day,created,attempts) VALUES(?,?,?,1) '
+                       'ON CONFLICT(user_id,day) DO UPDATE SET attempts=ai_usage.attempts+1', (user_id, day, now))
 
     def analyze(self, user_id, data):
         if not self.enabled:

@@ -23,7 +23,7 @@ class CaptureAITests(unittest.TestCase):
         self.user_id = self.accounts.session(token)['id']
         self.environment = patch.dict(os.environ, {'GEMINI_API_KEY': 'fixture-key-not-real',
             'SANDBOX_AI_ENABLED': '1', 'GEMINI_CAPTURE_MODEL': 'gemini-3.5-flash-lite',
-            'AI_CAPTURE_GLOBAL_DAILY_LIMIT': '20'})
+            'AI_CAPTURE_GLOBAL_DAILY_LIMIT': '20', 'AI_CAPTURE_TEST_USERNAME': ''})
         self.environment.start()
         self.addCleanup(self.environment.stop)
         self.ai = CaptureAI(self.accounts)
@@ -68,6 +68,37 @@ class CaptureAITests(unittest.TestCase):
             self.ai.reserve(second)
         self.ai.global_limit = 2
         self.ai.reserve(second)
+
+    def test_only_configured_test_account_can_repeat_and_every_attempt_counts(self):
+        _, token = self.accounts.authenticate('85213', 'capture-fixture-only', True)
+        tester = self.accounts.session(token)['id']
+        self.ai.test_username = '85213'
+        self.ai.global_limit = 3
+        self.ai.reserve(tester)
+        self.ai.reserve(tester)
+        state = self.ai.state(tester)
+        self.assertTrue(state['daily_exempt'])
+        self.assertIsNone(state['remaining'])
+        self.assertIsNone(state['daily_limit'])
+        self.assertFalse(self.ai.state(self.user_id)['daily_exempt'])
+        self.ai.reserve(self.user_id)
+        with self.assertRaises(CaptureLimit):
+            self.ai.reserve(tester)
+        self.assertFalse(self.ai.state(tester)['capacity_available'])
+        self.ai.test_username = ''
+        with self.assertRaises(CaptureLimit):
+            self.ai.reserve(tester)
+
+    def test_legacy_usage_migration_preserves_spent_quota(self):
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('DROP TABLE ai_usage')
+            db.execute('CREATE TABLE ai_usage (user_id INTEGER NOT NULL, day TEXT NOT NULL, '
+                       'created REAL NOT NULL, PRIMARY KEY(user_id,day))')
+            db.execute('INSERT INTO ai_usage VALUES(?,?,?)', (self.user_id, period()[0], 1))
+        migrated = CaptureAI(self.accounts)
+        self.assertEqual(migrated.state(self.user_id)['remaining'], 0)
+        with closing(self.accounts.connect()) as db:
+            self.assertEqual(db.execute('SELECT attempts FROM ai_usage').fetchone()[0], 1)
 
     def test_result_uses_catalog_and_cannot_invent_numbers_or_unrelated_symbols(self):
         data = {'matches': [dict(index=0, symbol='NVDA', certainty='clear', quantity='999', average='123'),

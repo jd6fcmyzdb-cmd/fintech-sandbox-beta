@@ -82,6 +82,24 @@ class PostgresTests(unittest.TestCase):
             # Fixed SQL string literals must not be interpreted as identifiers.
             self.assertEqual(db.execute("SELECT 'users' AS label").fetchone()['label'], 'users')
 
+    def test_ai_test_account_repeats_still_respect_atomic_global_cap(self):
+        from capture_ai import CaptureAI, CaptureLimit
+        _, token = self.accounts.authenticate('85213', 'postgres-fixture-only', True)
+        user = self.accounts.session(token)['id']
+        with patch.dict(os.environ, {'AI_CAPTURE_TEST_USERNAME': '85213', 'AI_CAPTURE_GLOBAL_DAILY_LIMIT': '3'}):
+            instances = [CaptureAI(self.accounts), CaptureAI(Accounts(self.directory.name, self.url))]
+        def reserve(index):
+            try:
+                instances[index % 2].reserve(user, 1795503599.0)
+                return 1
+            except CaptureLimit:
+                return 0
+        with ThreadPoolExecutor(6) as pool:
+            self.assertEqual(sum(pool.map(reserve, range(12))), 3)
+        state = instances[1].state(user, 1795503599.0)
+        self.assertTrue(state['daily_exempt'])
+        self.assertFalse(state['capacity_available'])
+
     def test_shared_catalog_quote_and_daily_cache_persist_with_restricted_role(self):
         stamp = 1795395600.0  # 2026-11-23 01:00 UTC; fixture observation only.
         feed = Mock()
