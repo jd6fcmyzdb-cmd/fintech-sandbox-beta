@@ -1,5 +1,6 @@
 """Opt-in correction of stock-name OCR fragments, never images or portfolio amounts."""
 from contextlib import closing
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -180,9 +181,11 @@ class CaptureAI:
             'No tools, web searches or calculations.\nCATALOG:\n'+catalog)
         candidates = [dict(index=index, text=fragment, candidates=sorted(possible_symbols(fragment)))
                       for index, fragment in enumerate(fragments)]
+        schema = deepcopy(SCHEMA)
+        schema['properties']['matches']['maxItems'] = len(fragments)
         body = dict(contents=[dict(role='user', parts=[dict(text=instruction),
                     dict(text=json.dumps(dict(fragments=candidates), ensure_ascii=False))])],
-                    generationConfig=dict(maxOutputTokens=4096, responseMimeType='application/json', responseJsonSchema=SCHEMA))
+                    generationConfig=dict(maxOutputTokens=4096, responseMimeType='application/json', responseJsonSchema=schema))
         try:
             with requests.Session() as session:
                 session.trust_env = False
@@ -190,7 +193,14 @@ class CaptureAI:
                                   headers={'x-goog-api-key': self.key}, json=body, timeout=(5, 45),
                                   allow_redirects=False, stream=True) as response:
                     if response.status_code != 200:
-                        raise ValueError('AI 분석을 완료하지 못했습니다. 기본 OCR을 이용해 주세요. 오늘의 AI 요청 횟수는 사용됐습니다.')
+                        # Never log provider bodies, headers or exception strings: they may contain secrets.
+                        status = int(response.status_code)
+                        print(f'AI provider request failed [HTTP_{status}]', flush=True)
+                        reason = ('AI 제공사의 요청 한도에 도달했습니다.' if status == 429 else
+                                  'AI 제공사가 일시적으로 응답하지 못했습니다.' if status >= 500 else
+                                  'AI 서비스 인증·권한을 확인해야 합니다.' if status in (401, 403) else
+                                  'AI 요청을 처리하지 못했습니다.')
+                        raise ValueError(f'{reason} (HTTP {status}) 기본 OCR을 이용해 주세요. 요청 횟수에 반영됩니다.')
                     chunks, length = [], 0
                     for chunk in response.iter_content(8192):
                         length += len(chunk)

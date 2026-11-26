@@ -139,6 +139,8 @@ class CaptureAITests(unittest.TestCase):
         self.assertNotIn('fixture-key', json.dumps(call.kwargs['json']))
         sent = json.loads(call.kwargs['json']['contents'][0]['parts'][1]['text'])
         self.assertEqual(sent['fragments'], [dict(index=0, text='AMD', candidates=['AMD'])])
+        self.assertEqual(call.kwargs['json']['generationConfig']['responseJsonSchema']['properties']['matches']['maxItems'], 1)
+        self.assertEqual(SCHEMA['properties']['matches']['maxItems'], 50)
         self.assertEqual(call.kwargs['json']['generationConfig']['maxOutputTokens'], 4096)
         self.assertEqual(call.kwargs['headers']['x-goog-api-key'], 'fixture-key-not-real')
 
@@ -153,6 +155,19 @@ class CaptureAITests(unittest.TestCase):
         result = review_result({'matches': [dict(index=0, symbol='UNLISTED', certainty='clear')]}, ['AMD'])
         self.assertEqual(result['rows'], [])
         self.assertEqual(result['uncertain'][0]['name'], 'AMD')
+
+    def test_provider_failures_expose_only_fixed_status_not_response_or_key(self):
+        for status in [400, 401, 403, 429, 503]:
+            with self.subTest(status=status), patch('capture_ai.requests.Session') as factory, patch('builtins.print') as log:
+                response = MagicMock(status_code=status)
+                response.text = 'private-provider-response fixture-key-not-real'
+                factory.return_value.__enter__.return_value.post.return_value.__enter__.return_value = response
+                with self.assertRaises(ValueError) as error:
+                    self.ai.generate(['AMD'])
+                self.assertIn(f'HTTP {status}', str(error.exception))
+                self.assertNotIn('fixture-key', str(error.exception))
+                self.assertNotIn('private-provider', str(error.exception))
+                log.assert_called_once_with(f'AI provider request failed [HTTP_{status}]', flush=True)
 
 
 if __name__ == '__main__':
