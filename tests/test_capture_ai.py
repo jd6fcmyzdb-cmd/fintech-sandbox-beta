@@ -106,6 +106,8 @@ class CaptureAITests(unittest.TestCase):
         self.assertFalse(session.trust_env)
         self.assertNotIn('inlineData', json.dumps(call.kwargs['json']))
         self.assertNotIn('fixture-key', json.dumps(call.kwargs['json']))
+        sent = json.loads(call.kwargs['json']['contents'][0]['parts'][1]['text'])
+        self.assertEqual(sent['fragments'], [dict(index=0, text='AMD', candidates=['AMD'])])
         self.assertEqual(call.kwargs['json']['generationConfig']['maxOutputTokens'], 4096)
         self.assertEqual(call.kwargs['headers']['x-goog-api-key'], 'fixture-key-not-real')
 
