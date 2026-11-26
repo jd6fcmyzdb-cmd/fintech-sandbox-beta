@@ -16,7 +16,9 @@ CONSENT_VERSION = 'gemini-names-v1'
 MODELS = {'gemini-3.5-flash-lite', 'gemini-3.5-flash'}
 SCHEMA = {'type': 'object', 'properties': {'matches': {'type': 'array', 'maxItems': 50,
     'items': {'type': 'object', 'properties': {
-        'index': {'type': 'integer'}, 'symbol': {'type': 'string', 'enum': ['', *BY_SYMBOL]},
+        # A repeated 51-value symbol enum exceeds Gemini's structured-output state budget.
+        # review_result still enforces the catalog and fragment-specific candidates.
+        'index': {'type': 'integer'}, 'symbol': {'type': 'string'},
         'certainty': {'type': 'string', 'enum': ['clear', 'uncertain']}},
         'required': ['index', 'symbol', 'certainty'], 'additionalProperties': False}}},
     'required': ['matches'], 'additionalProperties': False}

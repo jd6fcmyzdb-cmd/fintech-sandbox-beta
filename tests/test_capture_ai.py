@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 from accounts import Accounts
-from capture_ai import CaptureAI, CaptureLimit, period, review_result, validate_fragments
+from capture_ai import CaptureAI, CaptureLimit, SCHEMA, period, review_result, validate_fragments
 
 
 class CaptureAITests(unittest.TestCase):
@@ -114,6 +114,12 @@ class CaptureAITests(unittest.TestCase):
             self.assertFalse(CaptureAI(self.accounts).enabled)
         with patch.dict(os.environ, {'GEMINI_CAPTURE_MODEL': '../../private'}):
             self.assertFalse(CaptureAI(self.accounts).enabled)
+
+    def test_compact_schema_keeps_server_owned_symbol_validation(self):
+        self.assertNotIn('enum', SCHEMA['properties']['matches']['items']['properties']['symbol'])
+        result = review_result({'matches': [dict(index=0, symbol='UNLISTED', certainty='clear')]}, ['AMD'])
+        self.assertEqual(result['rows'], [])
+        self.assertEqual(result['uncertain'][0]['name'], 'AMD')
 
 
 if __name__ == '__main__':
