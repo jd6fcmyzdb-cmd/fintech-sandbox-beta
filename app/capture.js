@@ -202,7 +202,7 @@
     const draft = {...values};
     const retained = [];
     if ((draft.quantity === '' || draft.quantity == null) && hint.quantity) draft.quantity = hint.quantity;
-    if (registered?.symbol === draft.symbol) {
+    if (registered && registered.symbol === draft.symbol) {
       for (const field of ['average', 'quantity']) {
         if ((draft[field] === '' || draft[field] == null) && registered[field] != null && registered[field] !== '') {
           draft[field] = registered[field]; retained.push(field);

@@ -32,3 +32,5 @@ assert.equal(mergeDraft({...emptyCapture,quantity:'4'},registered,{quantity:'3'}
 assert.equal(mergeDraft(emptyCapture,{...registered,symbol:'NVDA'}).draft.quantity,'');
 assert.equal(emptyCapture.quantity,'');
 console.log('Average estimate math, currency and OCR hint checks passed');
+
+assert.deepEqual(mergeDraft({}, undefined), {draft:{},retained:[]});

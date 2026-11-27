@@ -434,6 +434,79 @@ th,td{padding:12px}
 @media(max-width:800px){.indicator-cards{gap:13px}.indicator-panel{padding:23px}.indicator-card{padding:17px}.indicator-toggle strong{font-size:14px}.sentence-box>p{font-size:18px}.indicator-rule .rule-main{flex-direction:column;gap:9px}.indicator-rule .rule-main>.asset-identity{min-width:0}}
 @media(max-width:600px){.indicator-cards{grid-template-columns:1fr;gap:14px}.indicator-panel{padding:19px 16px}.indicator-top-fields{grid-template-columns:1fr;gap:15px}.indicator-top-fields select,.rsi-direction select{font-size:16px}.rsi-direction select{width:112px;min-height:39px}.indicator-card{padding:18px}.sentence-box{padding:17px}.sentence-box>p{font-size:17px}.sentence-box small{font-size:11px}.rule-mode-switch{width:100%;gap:3px}.rule-mode-switch button{flex:1;font-size:12px;padding:8px 11px}.indicator-toggle strong{font-size:15px}.indicator-actions{display:grid;grid-template-columns:1fr}.range-ticks button{min-height:32px;font-size:11px}.range-legend{font-size:11px}#indicator-preview{padding:13px}.range-output{font-size:12px}}
 .range-markers{position:absolute;inset:0;pointer-events:none}.range-markers span{position:absolute;top:68px;width:2px;height:7px;border-radius:2px;background:#5678cb;transform:translateX(-50%)}
+/* Readable task-first layout. Shared controls retain their existing IDs. */
+:root{--ink:#14243b;--muted:#485b73;--subtle:#52647b;--blue:#2855d9;--blue-soft:#edf3ff;--line:#dce4ef;--surface:#f3f6fb;--shadow:0 3px 14px #18304d05}
+body{font-size:16px;line-height:1.7;color:var(--ink);text-rendering:optimizeLegibility}
+button{font-weight:750;min-height:46px;border-radius:12px}
+input,select,textarea{font-size:16px;font-weight:600;min-height:48px}
+label{font-size:14px;color:#263b55}
+button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #446fea;outline-offset:4px}
+summary{cursor:pointer;font-weight:750;color:var(--ink);min-height:44px;align-content:center}
+h1{font-size:34px}h2{font-size:22px}h3{font-size:17px}
+.signed-in main{max-width:1640px;padding:34px 36px 40px}
+.page-heading{margin-bottom:22px}.page-heading .eyebrow{color:var(--blue);font-size:12px;letter-spacing:.04em}
+.page-heading p{font-size:15px;max-width:620px;line-height:1.7}.page-heading>button{display:none}
+.topbar{border-color:var(--line)}.sidebar{width:228px;background:#fff}
+.nav-label{font-size:13px;letter-spacing:0;color:#4b5f7c}.nav-button{font-size:15px;min-height:52px}
+.nav-button[aria-current=page]{box-shadow:inset 3px 0 var(--blue);border-radius:8px}
+.rail-note p,.rail-foot{font-size:13px}.session-tools button{font-size:13px;min-height:44px}
+.metrics{gap:14px;margin-bottom:22px}.metric{padding:17px 20px;box-shadow:none}
+.metric-label{font-size:14px}.metric-value{margin:7px 0 3px}.metric-value strong{font-size:28px}
+#workspace .metric small{font-size:13px}.metric .connection{font-size:22px}
+.journey{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:26px 28px;margin-bottom:24px;border-radius:18px;background:#173865;color:#fff}
+.section-kicker{font-size:13px;font-weight:700;color:#cadbff}.journey h2{font-size:23px;margin:5px 0 7px;line-height:1.45;color:#fff}
+.journey p{font-size:14px;color:#e0e9f9}.journey button{white-space:nowrap;background:#fff;color:#153565;border-color:#fff;min-width:174px}
+.journey button:hover{background:#eaf0ff}.panel{padding:26px;border-color:var(--line);border-radius:18px}
+.panel-heading p,.panel-copy,.auth-card>p{font-size:15px;color:var(--muted)}
+.panel-heading{margin-bottom:20px}#workspace small{font-size:13px;line-height:1.75;color:var(--muted)}
+.asset-text strong{font-size:16px;font-weight:800;color:var(--ink)}.asset-text small{font-size:13px}
+.asset-mark{width:42px;height:42px;font-size:13px}.holding-value strong{font-size:17px}.holding-value small{font-size:13px}
+.holding-row{padding:20px 0;gap:14px}.holding-row button{font-size:13px;min-height:44px}
+.next-step{font-size:14px}.next-step button{font-size:14px}
+.capture-zone{background:#f5f8ff;border:1px dashed #89a5d8;border-radius:14px;padding:20px}
+.capture-zone>strong{font-size:17px}.capture-zone label{margin-top:12px}.privacy-note{font-size:13px;line-height:1.75;color:#415875}
+.manual-option{padding:18px 0 0;font-size:14px}.manual-option button{font-size:14px}
+.ai-capture{padding:12px 17px;background:#f8faff;margin:18px 0;border-radius:12px}.ai-capture summary{font-size:14px}
+.ai-capture summary span{display:block;margin-left:18px;color:var(--muted);font-size:13px;font-weight:600}
+.ai-capture[open]>summary{margin-bottom:14px}.ai-capture p{font-size:14px}
+.rules-layout,.rules-layout.indicator-mode{grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);align-items:start;gap:22px}
+.rule-list-panel{margin-top:0;position:sticky;top:24px}.rule-cadence{margin-top:20px;padding:16px;background:#f3f6fc;border-radius:12px;font-size:14px;color:#344d6c}
+.rule-cadence strong,.rule-cadence span{display:block}.rule-cadence strong{font-size:13px;margin-bottom:4px}
+.rule-main{display:grid;gap:12px}.rule-main>div:last-child{padding-left:0}.rule-main strong{font-size:17px}.rule-main small{font-size:14px}
+#rules>li{padding:20px 0;gap:12px;flex-wrap:wrap}.rule-actions{margin-left:auto;gap:8px}.rule-actions button{font-size:13px;min-height:44px}
+#workspace .badge{font-size:12px;font-weight:750;padding:5px 9px;line-height:1.45;border-radius:7px;white-space:normal}
+.badge.active{color:#075d43;background:#e5f5ed}.badge.neutral{color:#44566f;background:#eef2f7}.badge.blue{color:#1f49b8;background:#eaf0ff}
+.indicator-panel{padding:26px}.indicator-top-fields{gap:16px}.indicator-card{padding:20px;border-color:#d9e2ee}
+.indicator-toggle strong{font-size:17px}.indicator-subtitle,.indicator-endpoint-help{font-size:14px!important;color:#405572!important}
+.indicator-toggle small,.range-legend,.range-ticks,.range-ticks button,.indicator-current,.indicator-situation{font-size:13px!important}
+.indicator-ends strong{font-size:13px}.indicator-ends span{font-size:13px}.range-output{font-size:15px}
+.sentence-box{background:#edf3ff;border:1px solid #cad9f6;padding:20px;border-radius:13px}.sentence-box>p{font-size:19px;line-height:1.8;color:#173765;font-weight:750}
+.indicator-actions{gap:10px}.indicator-actions button{min-height:50px}.rule-mode-switch{margin-bottom:20px}.rule-mode-switch button{font-size:14px;min-height:44px}
+.settings-panel{background:#fff;border-top:4px solid var(--blue);margin-bottom:22px;gap:20px}
+.settings-panel p{font-size:14px;line-height:1.75}.settings-panel .actions{max-width:340px;flex-shrink:0}
+.settings-panel .actions button{font-size:14px}#push-off{color:#53647b;background:transparent;border-color:#dce4ef}
+.alerts-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;margin-bottom:22px}
+#monitor-status{font-size:13px;line-height:1.8;color:#435977;background:#f4f7fb;border-radius:10px;padding:12px;margin-bottom:12px}
+.quote-top>strong{font-size:19px}.quote-meta{justify-content:flex-start;gap:8px;margin-top:12px}.quote-meta small{width:100%}
+.quote-row{padding:20px 0!important}.quote-detail{margin-top:10px}.quote-detail summary{font-size:13px;color:#365c94;min-height:34px}
+.quote-detail[open]{padding:8px 12px;background:#f6f8fc;border-radius:10px}.quote-detail small{padding:3px 0}
+.alert-content>strong{font-size:17px}.alert-content>p{font-size:15px;font-weight:700;color:#274563;margin:8px 0}.alert-content small{line-height:1.8}
+.account-settings{padding:14px 24px}.account-settings>summary{font-size:16px}.account-settings-body{padding:12px 0 8px}.account-settings-body>p{font-size:14px;margin-bottom:14px}.account-settings-body .actions{margin:14px 0}
+.empty-state{min-height:150px}.empty-state strong{font-size:16px}.empty-state small{font-size:14px}
+.workspace-footer{font-size:13px;line-height:1.8}#mode{font-size:13px}.notice{font-size:14px;line-height:1.7}
+.auth-card .eyebrow,.auth-intro .eyebrow{letter-spacing:.03em;font-size:13px}.auth-copy{color:#405674}.auth-card .auth-help,.auth-foot{font-size:13px}
+@media(max-width:1200px){.rules-layout,.rules-layout.indicator-mode{grid-template-columns:1fr}.rule-list-panel{position:static}.indicator-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:800px){.signed-in main{padding:26px 22px}.sidebar{width:100%}.nav-button{font-size:14px;min-height:46px}.nav-button[aria-current=page]{box-shadow:inset 0 -3px var(--blue)}.nav-list{padding:6px 10px;overflow:visible}.alerts-layout{grid-template-columns:1fr}.journey{padding:22px;gap:18px}.journey h2{font-size:21px}.journey button{min-width:0}.rule-list-panel{position:static}}
+@media(max-width:600px){body{font-size:15px}.signed-in main{padding:24px 16px 32px}.signed-in .topbar{height:64px}.session-tools>span{font-size:12px}.session-tools button{font-size:12px}.nav-button{flex-direction:column;gap:3px;padding:8px 3px;font-size:12px;min-height:58px}.nav-button .icon{width:19px;height:19px}.page-heading h1{font-size:28px}.page-heading p{font-size:14px;max-width:none}.page-heading .eyebrow{font-size:12px}.metrics{gap:0;border:1px solid var(--line);border-radius:13px;background:#fff;overflow:hidden}.metric{border:0;border-radius:0;padding:15px 10px;background:transparent}.metric+.metric{border-left:1px solid var(--line)}.metric-label{font-size:12px;white-space:normal}.metric-value strong{font-size:26px}.metric-value span{font-size:12px}.metric .connection{font-size:18px}#workspace .metric small{display:none}.journey{display:block;padding:21px}.journey h2{font-size:21px}.journey p{font-size:14px}.journey button{width:100%;margin-top:17px;min-height:48px}.panel,.indicator-panel{padding:21px 17px;border-radius:15px}.panel h2{font-size:21px}.panel-heading p{font-size:14px}.asset-identity{gap:10px}.asset-text strong{font-size:15px}.holding-row{grid-template-columns:minmax(0,1fr) auto;gap:10px}.holding-row button{grid-column:2;grid-row:2;min-height:40px;padding:7px 12px}.holding-value{grid-column:1;grid-row:2;padding-left:52px;text-align:left}.holding-value strong{font-size:16px}.holding-value small{font-size:13px}.next-step{align-items:flex-start;flex-direction:column;font-size:14px}.next-step button{width:100%}.indicator-cards{grid-template-columns:1fr}.indicator-card{padding:18px 15px}.sentence-box{padding:17px}.sentence-box>p{font-size:18px}.indicator-top-fields{grid-template-columns:1fr}.indicator-toggle strong{font-size:16px}.rule-mode-switch button{font-size:13px;padding:10px 8px}.rule-main strong{font-size:16px}.rule-actions{align-items:center;flex-direction:row;flex-wrap:wrap}.rule-actions button{font-size:13px;min-height:44px}.settings-panel .actions{max-width:none;width:100%;display:grid;grid-template-columns:1fr}.settings-panel .actions button{width:100%;min-height:46px}.quote-top{gap:8px}.quote-top>strong{font-size:18px}.quote-meta{gap:7px}.alert-content>strong{font-size:16px}.account-settings{padding:14px 17px}.auth-card{padding:25px 22px}.auth-card h2{font-size:24px}.auth-copy,.auth-card>p{font-size:15px}.intro-steps span{font-size:13px}.auth-intro .eyebrow{font-size:12px}.privacy-note{font-size:13px}.market-filters{flex-wrap:wrap}.market-filters input{width:100%;flex:auto;min-width:0}.catalog-scroll{max-width:100%}#rule-form label{font-size:14px}#rule-form input,#rule-form select{font-size:16px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+.portfolio-layout.no-holdings{grid-template-columns:1fr}.portfolio-layout.no-holdings>[aria-labelledby=portfolio-title]{display:none}
+.draft label{font-size:14px}.draft input,.draft select{font-size:16px}.draft{padding:20px;border:1px solid var(--line);border-radius:12px;background:#fbfcff;margin-top:14px}.average-estimator summary{font-size:14px;color:#2d5192}.average-estimator p{font-size:14px}.draft-note{font-size:14px;color:#3e5574;margin:18px 0 8px}#save-drafts{width:100%;margin-top:18px;min-height:50px}#import-title{scroll-margin-top:100px}
+.indicator-card:has(.indicator-toggle input:not(:checked))>:not(.indicator-card-head):not(.indicator-subtitle):not(.indicator-situation){display:none}.indicator-card:has(.indicator-toggle input:not(:checked)){background:#f8fafd}.indicator-card:has(.indicator-toggle input:not(:checked)) .indicator-subtitle{margin-bottom:0}.notice{position:sticky;top:14px;z-index:25;box-shadow:0 4px 18px #1d355315;max-height:35vh;overflow:auto}
+@media(max-width:800px){.notice{top:82px}}
+@media(min-width:1201px) and (max-width:1500px){.indicator-cards{grid-template-columns:1fr}}
+.indicator-help{width:44px;height:44px;min-height:44px;flex-shrink:0}.range-ticks button,.draft>button{min-height:44px;font-size:13px}
+[data-page=rules].empty-rules .rules-layout,[data-page=rules].empty-rules .rule-mode-switch{display:none}
 </style>
 </head>
 <body>
@@ -456,7 +529,7 @@ th,td{padding:12px}
 </header>
 <aside id="sidebar" class="sidebar" hidden aria-label="앱 메뉴">
 <div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-brand"/></svg></span>Fintech Sandbox</div>
-<p class="nav-label">MY INVESTMENT</p>
+<p class="nav-label">나의 투자 원칙</p>
 <nav class="nav-list" aria-label="화면 선택">
 <button class="nav-button" data-view="portfolio" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>포트폴리오</button>
 <button class="nav-button" data-view="rules"><svg class="icon" aria-hidden="true"><use href="#i-rule"/></svg>알림 규칙</button>
@@ -474,24 +547,24 @@ th,td{padding:12px}
 <small>인스타그램·카카오톡 안의 브라우저에서는 Safari로 이동해 주세요. 알림 설정은 홈 화면에 추가한 앱에서 진행합니다.</small>
 </section>
 <div id="auth-layout" class="auth-layout">
-<div class="auth-intro"><p class="eyebrow">YOUR RULES. YOUR EVERYDAY.</p><h1>주식창을 닫아도,<br><span>내 원칙은 켜두세요.</span></h1><p class="auth-copy">공부할 때도, 일하는 동안에도.<br>미리 정한 매매 조건에 도달하면 알려드려요.</p>
+<div class="auth-intro"><p class="eyebrow">내 일상은 그대로, 투자 기준은 선명하게</p><h1>주식창을 닫아도,<br><span>내 원칙은 켜두세요.</span></h1><p class="auth-copy">공부할 때도, 일하는 동안에도.<br>미리 정한 매매 조건에 도달하면 알려드려요.</p>
 <div class="notification-visual" aria-label="앱에서 보내는 알림 예시"><div class="notification-card"><div class="notification-top"><span class="bell-icon"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span>Fintech Sandbox<span class="example-tag">알림 예시</span></div><strong>내가 정한 조건에 도달했어요.</strong><p>삼성전자 · 목표가 이상 조건 충족<br>설정한 기준과 관측 가격을 함께 알려드려요.</p></div></div>
 <div class="intro-steps"><span><b>01</b>종목 등록</span><span><b>02</b>규칙 설정</span><span><b>03</b>알림 확인</span></div>
 </div>
-<div><section id="account" class="auth-card"><p class="eyebrow">WELCOME TO YOUR WORKSPACE</p><h2>나의 투자 원칙을 시작해요</h2><p>로그인하고 내 포트폴리오를 연결하세요.</p>
+<div><section id="account" class="auth-card"><p class="eyebrow">나만의 투자 알림</p><h2>나의 투자 원칙을 시작해요</h2><p>로그인하고 내 포트폴리오를 연결하세요.</p>
 <form id="account-form"><label>아이디<input id="username" placeholder="영문·숫자·밑줄 3~24자" autocomplete="username" pattern="[A-Za-z0-9_]{3,24}" maxlength="24" required></label><label>비밀번호<input id="password" placeholder="8자 이상 입력하세요" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label><label id="invite-field" hidden>초대 코드 <input id="invite" type="password" placeholder="처음 가입할 때만 입력하세요" maxlength="128" autocomplete="off"></label><div class="auth-buttons"><button value="login">로그인<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button><button value="signup" class="secondary">회원가입</button></div></form>
 <div class="auth-help">처음이신가요? 아이디·비밀번호와 초대 코드를 입력한 뒤 회원가입을 눌러주세요.</div></section><div class="auth-foot"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>사진은 기기 안에서 읽고, AI에는 확인한 종목명 후보만 보내요.</div></div>
 </div>
 <div id="workspace" hidden>
-<div class="page-heading"><div><p class="eyebrow">MY WORKSPACE</p><h1 id="page-title" tabindex="-1">내 포트폴리오</h1><p id="page-description">종목을 등록하고, 나만의 투자 기준을 준비하세요.</p></div><button type="button" data-open-view="rules">알림 규칙 만들기<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+<div class="page-heading"><div><p class="eyebrow">나의 투자 원칙</p><h1 id="page-title" tabindex="-1">내 포트폴리오</h1><p id="page-description">종목을 등록하고, 나만의 투자 기준을 준비하세요.</p></div><button type="button" data-open-view="rules">알림 규칙 만들기<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
 <div class="metrics" aria-label="내 투자 알림 현황"><div class="metric"><span class="metric-label">등록한 종목</span><span class="metric-icon"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></span><div class="metric-value"><strong id="stat-holdings">0</strong><span>종목</span></div><small>국내·미국 50개 기업 지원</small></div><div class="metric"><span class="metric-label">감시 중인 규칙</span><span class="metric-icon"><svg class="icon" aria-hidden="true"><use href="#i-rule"/></svg></span><div class="metric-value"><strong id="stat-rules">0</strong><span>개</span></div><small>내가 정한 기준으로 확인</small></div><div class="metric"><span class="metric-label">이 기기 푸시 알림</span><span class="metric-icon"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span><div class="metric-value"><strong id="stat-push" class="connection">미연결</strong></div><small id="stat-push-hint">알림·시세에서 연결하세요</small></div></div>
-<div class="view" data-page="portfolio"><div class="portfolio-layout">
+<div class="view" data-page="portfolio"><section class="journey" aria-label="시작 안내"><div><span class="section-kicker">이제 이렇게 시작하세요</span><h2 id="journey-title">관심 종목을 먼저 등록해 주세요.</h2><p id="journey-copy">캡처로 읽거나 목록에서 직접 선택할 수 있어요.</p></div><button id="journey-action" type="button">종목 등록하기 <span aria-hidden="true">→</span></button></section><div class="portfolio-layout">
 <section class="panel" aria-labelledby="portfolio-title"><div class="panel-heading"><div><h2 id="portfolio-title">보유 종목</h2><p>내가 지킬 원칙은 여기서 시작해요.</p></div><span class="count-badge" id="holding-count">0 종목</span></div><ul id="holdings"></ul><div class="next-step"><span>종목을 등록했다면 다음 단계로</span><button type="button" class="secondary" data-open-view="rules">규칙 설정<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div></section>
-<section class="panel import-panel" aria-labelledby="import-title"><div class="import-intro"><div class="import-icon"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg></div><h2 id="import-title">종목 추가하기</h2><p class="panel-copy">증권 앱의 보유 종목 화면을 캡처해 주세요.<br>종목을 읽고, 확인한 뒤 저장할 수 있어요.</p></div><div><form id="capture-form" class="capture-zone"><strong>캡처 한 장으로 간편하게</strong><label>포트폴리오 캡처<input id="capture" type="file" accept="image/png,image/jpeg" required></label><small>PNG 또는 JPG · 최대 8MB</small><button id="capture-submit" disabled>캡처에서 종목 읽기</button><p id="capture-progress" class="capture-progress"></p></form><div class="privacy-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>사진과 수량·금액은 기기 안에서 읽습니다. AI에는 아래에서 확인한 종목명 후보 텍스트만 전송합니다. 계좌번호·이름·잔액이 포함되지 않았는지 확인해 주세요.</span></div></div><section class="ai-capture" aria-labelledby="ai-capture-title"><h3 id="ai-capture-title">누락된 종목이 있나요?</h3><p>AI가 잘못 읽힌 종목명 후보를 보정하고 지원 종목과 대조해요. 계정당 하루 1회 · 한국 시간 자정 초기화.</p><p id="ai-quota" role="status"></p><div id="ai-fragments" aria-label="AI에 전송할 종목명 후보"></div><label class="ai-consent"><input id="ai-consent" type="checkbox">위 목록이 개인정보 없는 종목명 후보임을 확인했고, 선택한 텍스트만 Google Gemini로 전송하는 데 동의합니다.</label><p>원본 사진·전체 OCR·수량·금액은 전송하지 않습니다. 무료 Gemini는 입력·출력을 서비스 개선에 사용할 수 있습니다. AI는 종목명만 보정하며 수량·평균 매수가는 추측하지 않습니다. 분석 요청 이후에는 실패해도 오늘의 1회로 계산합니다.</p><button id="ai-analyze" type="button" class="secondary" disabled>AI로 종목명 보정</button><p id="ai-progress" role="status" aria-live="polite"></p><div id="ai-review" hidden><h4>사진과 비교해 등록할 종목을 선택하세요</h4><ul id="ai-candidates"></ul><p id="ai-excluded"></p><label><input id="ai-review-confirm" type="checkbox">선택한 종목명을 사진과 비교해 확인했습니다.</label><button id="ai-import" type="button" disabled>확인한 후보 가져오기</button><small>아래 등록 후보에 가져온 후 ‘확인한 종목 저장’을 눌러야 포트폴리오에 저장됩니다.</small></div></section><details id="recognized" hidden><summary>인식한 텍스트 확인</summary><textarea id="raw-text" readonly aria-label="인식한 텍스트"></textarea></details><form id="holdings-form"><div id="drafts"></div><button id="save-drafts" hidden>확인한 종목 저장</button></form><div class="manual-option"><span>직접 입력해도 괜찮아요.</span><button id="add-draft" type="button" class="secondary" disabled>종목 직접 선택</button></div></section>
+<section class="panel import-panel" aria-labelledby="import-title"><div class="import-intro"><div class="import-icon"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg></div><h2 id="import-title">종목 추가하기</h2><p class="panel-copy">증권 앱의 보유 종목 화면을 캡처해 주세요.<br>종목을 읽고, 확인한 뒤 저장할 수 있어요.</p></div><div><form id="capture-form" class="capture-zone"><strong>캡처 한 장으로 간편하게</strong><label>포트폴리오 캡처<input id="capture" type="file" accept="image/png,image/jpeg" required></label><small>PNG 또는 JPG · 최대 8MB</small><button id="capture-submit" disabled>캡처에서 종목 읽기</button><p id="capture-progress" class="capture-progress"></p></form><div class="privacy-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>사진과 수량·금액은 기기 안에서 읽습니다. AI에는 아래에서 확인한 종목명 후보 텍스트만 전송합니다. 계좌번호·이름·잔액이 포함되지 않았는지 확인해 주세요.</span></div></div><details class="ai-capture"><summary id="ai-capture-title">종목명이 잘못 읽혔나요? <span>AI 보정 · 선택 사항</span></summary><p>AI가 잘못 읽힌 종목명 후보를 보정하고 지원 종목과 대조해요. 계정당 하루 1회 · 한국 시간 자정 초기화.</p><p id="ai-quota" role="status"></p><div id="ai-fragments" aria-label="AI에 전송할 종목명 후보"></div><label class="ai-consent"><input id="ai-consent" type="checkbox">위 목록이 개인정보 없는 종목명 후보임을 확인했고, 선택한 텍스트만 Google Gemini로 전송하는 데 동의합니다.</label><p>원본 사진·전체 OCR·수량·금액은 전송하지 않습니다. 무료 Gemini는 입력·출력을 서비스 개선에 사용할 수 있습니다. AI는 종목명만 보정하며 수량·평균 매수가는 추측하지 않습니다. 분석 요청 이후에는 실패해도 오늘의 1회로 계산합니다.</p><button id="ai-analyze" type="button" class="secondary" disabled>AI로 종목명 보정</button><p id="ai-progress" role="status" aria-live="polite"></p><div id="ai-review" hidden><h4>사진과 비교해 등록할 종목을 선택하세요</h4><ul id="ai-candidates"></ul><p id="ai-excluded"></p><label><input id="ai-review-confirm" type="checkbox">선택한 종목명을 사진과 비교해 확인했습니다.</label><button id="ai-import" type="button" disabled>확인한 후보 가져오기</button><small>아래 등록 후보에 가져온 후 ‘확인한 종목 저장’을 눌러야 포트폴리오에 저장됩니다.</small></div></details><details id="recognized" hidden><summary>인식한 텍스트 확인</summary><textarea id="raw-text" readonly aria-label="인식한 텍스트"></textarea></details><form id="holdings-form"><p id="draft-note" class="draft-note" hidden>등록 전 사진과 비교해 주세요. 빠진 종목은 직접 추가할 수 있어요. 평균 매수가와 수량은 비워도 등록할 수 있습니다.</p><div id="drafts"></div><button id="save-drafts" hidden>확인한 종목 저장</button></form><div class="manual-option"><span>직접 입력해도 괜찮아요.</span><button id="add-draft" type="button" class="secondary" disabled>종목 직접 선택</button></div></section>
 </div></div>
-<div class="view" data-page="rules" hidden><div class="rule-mode-switch" aria-label="규칙 설정 방식"><button type="button" id="mode-indicators" aria-pressed="true">쉬운 지표 조합</button><button type="button" id="mode-price" aria-pressed="false">가격·손익 기준</button></div><div class="rules-layout indicator-mode" id="rules-layout"><section class="panel indicator-panel" id="indicator-rule-panel" aria-labelledby="indicator-title"><div class="panel-heading"><div><h2 id="indicator-title">숫자보다 쉬운 나의 기준</h2><p>쓸 조건을 켜고, 슬라이더로 기준을 정해보세요.</p></div><span class="count-badge">확정 일봉</span></div><form id="indicator-form"><div class="indicator-top-fields"><label>어떤 종목을 살펴볼까요?<select id="indicator-symbol" required></select></label><label>선택한 조건이 여러 개라면<select id="indicator-join"><option value="all">모두 충족할 때 · 그리고</option><option value="any">하나라도 충족할 때 · 또는</option></select></label></div><div class="sentence-box"><span>이렇게 알려드릴게요</span><p id="indicator-sentence" aria-live="polite"></p><small>장 마감 후 확정 일봉으로 하루 한 번 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요.</small></div><div class="indicator-cards"><div class="indicator-card" id="indicator-card-rsi"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-rsi" checked><span><strong>종목 온도계</strong><small>RSI · 14거래일</small></span></label><button type="button" class="indicator-help" aria-label="종목 온도계 활용 상황" aria-expanded="false" aria-controls="indicator-help-rsi">?</button></div><p class="indicator-subtitle">최근 주가의 상승·하락 강도를 살펴봐요.</p><p class="indicator-situation" id="indicator-help-rsi" hidden>최근 하락·상승이 강했던 종목을 살펴보고 싶을 때 활용해요.</p><label class="rsi-direction">알림 방향<select id="indicator-rsi-op"><option value="le">이하일 때</option><option value="ge">이상일 때</option></select></label><div class="range-wrap" id="indicator-wrap-rsi" style="--track:linear-gradient(90deg,#86b3ff 0%,#86b3ff 30%,#dce2ec 30%,#dce2ec 70%,#f59b93 70%,#f59b93 100%)"><output class="range-output" id="indicator-output-rsi" for="indicator-range-rsi"></output><input id="indicator-range-rsi" aria-describedby="indicator-ends-rsi indicator-direction-rsi" type="range" min="0" max="100" step="1" value="30" aria-label="종목 온도계 기준"></div><div class="range-legend" id="indicator-ends-rsi"><span><strong>0 · 차가움</strong><small>최근 하락이 강한 구간</small></span><span>50 · 균형</span><span><strong>100 · 뜨거움</strong><small>최근 상승이 강한 구간</small></span></div><p class="range-rule-hint" id="indicator-direction-rsi"></p><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="rsi" data-value="30">30도</button><button type="button" data-indicator-tick="rsi" data-value="70">70도</button></div><p class="indicator-current" id="indicator-current-rsi">최근 확정값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-volume"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-volume"><span><strong>거래 관심도</strong><small>거래량 · 이전 20거래일 평균 대비</small></span></label><button type="button" class="indicator-help" aria-label="거래 관심도 활용 상황" aria-expanded="false" aria-controls="indicator-help-volume">?</button></div><p class="indicator-subtitle">평소보다 거래가 얼마나 활발해졌는지 봐요.</p><p class="indicator-situation" id="indicator-help-volume" hidden>거래가 평소보다 크게 늘어난 종목을 살펴보고 싶을 때 켜보세요.</p><div class="range-wrap" id="indicator-wrap-volume"><output class="range-output" id="indicator-output-volume" for="indicator-range-volume"></output><input id="indicator-range-volume" aria-describedby="indicator-ends-volume" type="range" min="1" max="5" step="0.1" value="3" aria-label="거래 관심도 기준"></div><div class="range-legend" id="indicator-ends-volume"><span><strong>1배 · 평소 수준</strong><small>평소 거래량부터 알림</small></span><span>3배</span><span><strong>5배 · 거래 급증</strong><small>평소의 5배 이상일 때만</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="volume" data-value="2">2배</button><button type="button" data-indicator-tick="volume" data-value="3">3배</button></div><p class="indicator-current" id="indicator-current-volume">최근 확정값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-drawdown"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-drawdown"><span><strong>최고점에서 얼마나 내려왔나요?</strong><small>52주 최고가 대비 하락률</small></span></label><button type="button" class="indicator-help" aria-label="최고점에서 얼마나 내려왔나요? 활용 상황" aria-expanded="false" aria-controls="indicator-help-drawdown">?</button></div><p class="indicator-subtitle">최근 최고가와 현재 종가의 거리를 확인해요.</p><p class="indicator-situation" id="indicator-help-drawdown" hidden>최고가에서 일정 비율 내려온 종목을 다시 살펴보고 싶을 때 활용해요.</p><div class="range-wrap" id="indicator-wrap-drawdown"><output class="range-output" id="indicator-output-drawdown" for="indicator-range-drawdown"></output><input id="indicator-range-drawdown" aria-describedby="indicator-ends-drawdown" type="range" min="0" max="60" step="1" value="20" aria-label="최고점에서 얼마나 내려왔나요? 기준"></div><div class="range-legend" id="indicator-ends-drawdown"><span><strong>0% · 최고가 부근</strong><small>최고가 부근부터 알림</small></span><span>30% 아래</span><span><strong>60% 아래</strong><small>최고가보다 60% 이상 낮을 때</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="drawdown" data-value="10">10%</button><button type="button" data-indicator-tick="drawdown" data-value="20">20%</button></div><p class="indicator-current" id="indicator-current-drawdown">최근 확정값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-ma_distance"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-ma_distance"><span><strong>최근 평균가 대비 위치</strong><small>20거래일 이동평균가 대비</small></span></label><button type="button" class="indicator-help" aria-label="최근 평균가 대비 위치 활용 상황" aria-expanded="false" aria-controls="indicator-help-ma_distance">?</button></div><p class="indicator-subtitle">최근 평균 가격보다 얼마나 아래에 있는지 봐요.</p><p class="indicator-situation" id="indicator-help-ma_distance" hidden>최근 평균 가격보다 내려온 시점에 종목을 다시 살펴보고 싶을 때 켜보세요.</p><div class="range-wrap" id="indicator-wrap-ma_distance"><output class="range-output" id="indicator-output-ma_distance" for="indicator-range-ma_distance"></output><input id="indicator-range-ma_distance" aria-describedby="indicator-ends-ma_distance" type="range" min="0" max="30" step="1" value="10" aria-label="최근 평균가 대비 위치 기준"></div><div class="range-legend" id="indicator-ends-ma_distance"><span><strong>0% · 평균가</strong><small>최근 평균가 이하부터 알림</small></span><span>15% 아래</span><span><strong>30% 아래</strong><small>평균가보다 30% 이상 낮을 때</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="ma_distance" data-value="5">5%</button><button type="button" data-indicator-tick="ma_distance" data-value="10">10%</button></div><p class="indicator-current" id="indicator-current-ma_distance">최근 확정값을 준비하고 있어요.</p></div></div><p id="indicator-data-status" class="indicator-data-status" role="status"></p><div class="indicator-actions"><button id="save-indicators">이 조건으로 알림 등록</button><button id="preview-indicators" type="button" class="secondary">과거 차트로 확인</button></div><p id="indicator-result" class="indicator-result" role="status"></p><div id="indicator-preview" hidden><p id="indicator-preview-summary"></p><canvas id="indicator-chart" role="img" aria-label="확정 일봉 종가와 조건이 처음 충족된 위치"></canvas><p id="indicator-preview-note"></p></div></form></section><section class="panel" id="price-rule-panel" hidden aria-labelledby="rules-title"><div class="panel-heading"><div><h2 id="rules-title">새 알림 규칙</h2><p>언제 알려드릴까요?</p></div><span class="count-badge">나의 기준</span></div><form id="rule-form"><label>종목<select id="symbol" required></select></label><label>알림 조건<select id="kind"><option value="above">목표가 이상</option><option value="below">목표가 이하</option><option value="stop">평균 매수가 대비 손절률</option><option value="profit">평균 매수가 대비 익절률</option></select></label><label id="value-label">조건 값<input id="value" type="number" step="any" min="0.00000001" placeholder="알림을 받을 기준을 입력하세요" required></label><div class="form-actions"><button id="save-rule">룰 등록</button><button id="preview-rule" type="button" class="secondary">과거 차트로 미리 보기</button></div><label class="preview-source-label">미리 보기 시세<select id="preview-source"><option value="market">실제 과거 시세</option><option value="sample">시연용 예제 시세</option></select></label></form><div id="rule-preview" hidden><p id="preview-status" role="status"></p><div id="preview-result" hidden><canvas id="rule-chart" role="img" aria-label="일별 종가, 알림 기준가 및 첫 조건 충족 위치"></canvas><p id="preview-alert"></p><small>매 거래일 종가를 비교한 시뮬레이션입니다. 장중에는 다른 시점에 충족될 수 있어요.</small></div></div><p class="rule-note">등록 이후 들어온 시세로 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요. 손절·익절 기준은 등록 당시의 평균 매수가로 계산합니다.</p></section>
-<section class="panel how-panel"><p class="eyebrow">SET IT. GET NOTIFIED.</p><h2 style="margin-top:9px">투자 원칙을 일상 속으로.</h2><ol class="how-it-works"><li><div><strong>내 기준을 먼저 정해요</strong><small>목표가, 손절률, 익절률 중 선택해요.</small></div></li><li><div><strong>서버가 시세를 확인해요</strong><small id="how-frequency">장 마감 후 확정 일봉으로 확인해요.</small></div></li><li><div><strong>조건에 도달하면 알려드려요</strong><small>연결한 휴대폰으로 푸시를 보내요.</small></div></li></ol><div class="example-preview"><div class="notification-card"><div class="notification-top"><span class="bell-icon"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span>투자 규칙<span class="example-tag">예시</span></div><strong>내가 정한 목표가에 도달했어요.</strong><p>이제 알림을 확인하고 직접 판단하세요.</p></div></div></section></div><section class="panel rule-list-panel"><div class="panel-heading"><div><h2>등록한 규칙</h2><p>감시 상태와 충족 여부를 확인하세요.</p></div></div><ul id="rules"></ul></section></div>
-<div class="view" data-page="alerts" hidden><section class="panel settings-panel" aria-labelledby="alerts-title"><div><h2 id="alerts-title">휴대폰으로 알림 받기</h2><p id="delivery"></p><p id="push-status" role="status" aria-live="polite"></p><form id="test-form" hidden><label>테스트 종목<select id="test-symbol" required></select></label><label>테스트 가격<input id="test-price" type="number" step="any" min="0.00000001" required></label><button id="test-submit">조건 확인</button></form></div><div class="actions"><button id="enable" type="button" disabled>휴대폰 푸시 알림 켜기</button><button id="push-test" type="button" class="secondary" hidden>알림 수신 확인</button><button id="confirm-push-test" type="button" class="secondary" hidden>이 기기에서 받았어요</button><button id="push-off" type="button" class="secondary" hidden>이 기기 알림 끄기</button></div></section><section class="panel"><h2>로그인과 주간 리포트</h2><p id="session-expires"></p><p>로그인 만료 하루 전, 최근 7일의 규칙·조건 충족 기록을 푸시로 보내드려요. 알림 수신만으로 로그인 기간이 늘어나지는 않습니다.</p><div class="actions"><button id="renew-session" type="button">로그인 7일 유지</button><button id="preview-report" type="button" class="secondary">최근 7일 리포트 보기</button></div><p id="weekly-report" role="status"></p></section><div class="alerts-layout"><section class="panel"><div class="panel-heading"><h2>내 종목 시세</h2><button id="check" type="button" class="secondary" hidden>저장된 시세 새로고침</button></div><p id="monitor-status" role="status"></p><ul id="quotes"></ul></section><section class="panel"><div class="panel-heading"><div><h2>조건 충족 기록</h2><p>내 규칙에 도달한 순간을 모아봐요.</p></div></div><ul id="alerts"></ul></section></div></div>
+<div class="view" data-page="rules" hidden><section id="rules-empty-guide" class="journey" hidden><div><span class="section-kicker">첫 번째 단계</span><h2>알림을 받을 종목부터 담아 주세요.</h2><p>관심 종목을 등록하면 가격·지표 조건을 설정할 수 있어요.</p></div><button type="button" data-open-view="portfolio">종목 등록하러 가기 →</button></section><div class="rule-mode-switch" aria-label="규칙 설정 방식"><button type="button" id="mode-indicators" aria-pressed="true">쉬운 지표 조합</button><button type="button" id="mode-price" aria-pressed="false">가격·손익 기준</button></div><div class="rules-layout indicator-mode" id="rules-layout"><section class="panel indicator-panel" id="indicator-rule-panel" aria-labelledby="indicator-title"><div class="panel-heading"><div><h2 id="indicator-title">알림 조건 만들기</h2><p>필요한 조건만 켜세요. 아래 문장으로 설정을 확인할 수 있어요.</p></div><span class="count-badge">확정 일봉</span></div><form id="indicator-form"><div class="indicator-top-fields"><label>어떤 종목을 살펴볼까요?<select id="indicator-symbol" required></select></label><label>선택한 조건이 여러 개라면<select id="indicator-join"><option value="all">모두 충족할 때 · 그리고</option><option value="any">하나라도 충족할 때 · 또는</option></select></label></div><div class="sentence-box"><span>이렇게 알려드릴게요</span><p id="indicator-sentence" aria-live="polite"></p><small>장 마감 후 확정 일봉으로 하루 한 번 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요.</small></div><div class="indicator-cards"><div class="indicator-card" id="indicator-card-rsi"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-rsi" checked><span><strong>종목 온도계</strong><small>RSI · 14거래일</small></span></label><button type="button" class="indicator-help" aria-label="종목 온도계 활용 상황" aria-expanded="false" aria-controls="indicator-help-rsi">?</button></div><p class="indicator-subtitle">최근 주가의 상승·하락 강도를 살펴봐요.</p><p class="indicator-situation" id="indicator-help-rsi" hidden>최근 하락·상승이 강했던 종목을 살펴보고 싶을 때 활용해요.</p><label class="rsi-direction">알림 방향<select id="indicator-rsi-op"><option value="le">이하일 때</option><option value="ge">이상일 때</option></select></label><div class="range-wrap" id="indicator-wrap-rsi" style="--track:linear-gradient(90deg,#86b3ff 0%,#86b3ff 30%,#dce2ec 30%,#dce2ec 70%,#f59b93 70%,#f59b93 100%)"><output class="range-output" id="indicator-output-rsi" for="indicator-range-rsi"></output><input id="indicator-range-rsi" aria-describedby="indicator-ends-rsi indicator-direction-rsi" type="range" min="0" max="100" step="1" value="30" aria-label="종목 온도계 기준"></div><div class="range-legend" id="indicator-ends-rsi"><span><strong>0 · 차가움</strong><small>최근 하락이 강한 구간</small></span><span>50 · 균형</span><span><strong>100 · 뜨거움</strong><small>최근 상승이 강한 구간</small></span></div><p class="range-rule-hint" id="indicator-direction-rsi"></p><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="rsi" data-value="30">30도</button><button type="button" data-indicator-tick="rsi" data-value="70">70도</button></div><p class="indicator-current" id="indicator-current-rsi">최근 확정값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-volume"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-volume"><span><strong>거래 관심도</strong><small>거래량 · 이전 20거래일 평균 대비</small></span></label><button type="button" class="indicator-help" aria-label="거래 관심도 활용 상황" aria-expanded="false" aria-controls="indicator-help-volume">?</button></div><p class="indicator-subtitle">평소보다 거래가 얼마나 활발해졌는지 봐요.</p><p class="indicator-situation" id="indicator-help-volume" hidden>거래가 평소보다 크게 늘어난 종목을 살펴보고 싶을 때 켜보세요.</p><div class="range-wrap" id="indicator-wrap-volume"><output class="range-output" id="indicator-output-volume" for="indicator-range-volume"></output><input id="indicator-range-volume" aria-describedby="indicator-ends-volume" type="range" min="1" max="5" step="0.1" value="3" aria-label="거래 관심도 기준"></div><div class="range-legend" id="indicator-ends-volume"><span><strong>1배 · 평소 수준</strong><small>평소 거래량부터 알림</small></span><span>3배</span><span><strong>5배 · 거래 급증</strong><small>평소의 5배 이상일 때만</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="volume" data-value="2">2배</button><button type="button" data-indicator-tick="volume" data-value="3">3배</button></div><p class="indicator-current" id="indicator-current-volume">최근 확정값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-drawdown"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-drawdown"><span><strong>최고가 대비 하락폭</strong><small>52주 최고가 대비 하락률</small></span></label><button type="button" class="indicator-help" aria-label="최고가 대비 하락폭 활용 상황" aria-expanded="false" aria-controls="indicator-help-drawdown">?</button></div><p class="indicator-subtitle">최근 최고가와 현재 종가의 거리를 확인해요.</p><p class="indicator-situation" id="indicator-help-drawdown" hidden>최고가에서 일정 비율 내려온 종목을 다시 살펴보고 싶을 때 활용해요.</p><div class="range-wrap" id="indicator-wrap-drawdown"><output class="range-output" id="indicator-output-drawdown" for="indicator-range-drawdown"></output><input id="indicator-range-drawdown" aria-describedby="indicator-ends-drawdown" type="range" min="0" max="60" step="1" value="20" aria-label="최고가 대비 하락폭 기준"></div><div class="range-legend" id="indicator-ends-drawdown"><span><strong>0% · 최고가 부근</strong><small>최고가 부근부터 알림</small></span><span>30% 아래</span><span><strong>60% 아래</strong><small>최고가보다 60% 이상 낮을 때</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="drawdown" data-value="10">10%</button><button type="button" data-indicator-tick="drawdown" data-value="20">20%</button></div><p class="indicator-current" id="indicator-current-drawdown">최근 확정값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-ma_distance"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-ma_distance"><span><strong>최근 평균가 대비 위치</strong><small>20거래일 이동평균가 대비</small></span></label><button type="button" class="indicator-help" aria-label="최근 평균가 대비 위치 활용 상황" aria-expanded="false" aria-controls="indicator-help-ma_distance">?</button></div><p class="indicator-subtitle">최근 평균 가격보다 얼마나 아래에 있는지 봐요.</p><p class="indicator-situation" id="indicator-help-ma_distance" hidden>최근 평균 가격보다 내려온 시점에 종목을 다시 살펴보고 싶을 때 켜보세요.</p><div class="range-wrap" id="indicator-wrap-ma_distance"><output class="range-output" id="indicator-output-ma_distance" for="indicator-range-ma_distance"></output><input id="indicator-range-ma_distance" aria-describedby="indicator-ends-ma_distance" type="range" min="0" max="30" step="1" value="10" aria-label="최근 평균가 대비 위치 기준"></div><div class="range-legend" id="indicator-ends-ma_distance"><span><strong>0% · 평균가</strong><small>최근 평균가 이하부터 알림</small></span><span>15% 아래</span><span><strong>30% 아래</strong><small>평균가보다 30% 이상 낮을 때</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="ma_distance" data-value="5">5%</button><button type="button" data-indicator-tick="ma_distance" data-value="10">10%</button></div><p class="indicator-current" id="indicator-current-ma_distance">최근 확정값을 준비하고 있어요.</p></div></div><p id="indicator-data-status" class="indicator-data-status" role="status"></p><div class="indicator-actions"><button id="save-indicators">이 조건으로 알림 등록</button><button id="preview-indicators" type="button" class="secondary">과거 차트로 확인</button></div><p id="indicator-result" class="indicator-result" role="status"></p><div id="indicator-preview" hidden><p id="indicator-preview-summary"></p><canvas id="indicator-chart" role="img" aria-label="확정 일봉 종가와 조건이 처음 충족된 위치"></canvas><p id="indicator-preview-note"></p></div></form></section><section class="panel" id="price-rule-panel" hidden aria-labelledby="rules-title"><div class="panel-heading"><div><h2 id="rules-title">새 알림 규칙</h2><p>언제 알려드릴까요?</p></div><span class="count-badge">나의 기준</span></div><form id="rule-form"><label>종목<select id="symbol" required></select></label><label>알림 조건<select id="kind"><option value="above">목표가 이상</option><option value="below">목표가 이하</option><option value="stop">평균 매수가 대비 손절률</option><option value="profit">평균 매수가 대비 익절률</option></select></label><label id="value-label">조건 값<input id="value" type="number" step="any" min="0.00000001" placeholder="알림을 받을 기준을 입력하세요" required></label><div class="form-actions"><button id="save-rule">알림 규칙 등록</button><button id="preview-rule" type="button" class="secondary">과거 차트로 확인</button></div><label class="preview-source-label">미리 보기 시세<select id="preview-source"><option value="market">실제 과거 시세</option><option value="sample">시연용 예제 시세</option></select></label></form><div id="rule-preview" hidden><p id="preview-status" role="status"></p><div id="preview-result" hidden><canvas id="rule-chart" role="img" aria-label="일별 종가, 알림 기준가 및 첫 조건 충족 위치"></canvas><p id="preview-alert"></p><small>매 거래일 종가를 비교한 시뮬레이션입니다. 장중에는 다른 시점에 충족될 수 있어요.</small></div></div><p class="rule-note">등록 이후 들어온 시세로 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요. 손절·익절 기준은 등록 당시의 평균 매수가로 계산합니다.</p></section>
+<section class="panel rule-list-panel"><div class="panel-heading"><div><h2>등록한 규칙</h2><p>감시 상태와 충족 여부를 확인하세요.</p></div></div><ul id="rules"></ul><p class="rule-cadence"><strong>선택한 설정 방식의 확인 주기</strong><span id="how-frequency">장 마감 후 확정 일봉으로 확인해요.</span></p></section></div></div>
+<div class="view" data-page="alerts" hidden><section class="panel settings-panel" aria-labelledby="alerts-title"><div><h2 id="alerts-title">휴대폰으로 알림 받기</h2><p id="delivery"></p><p id="push-status" role="status" aria-live="polite"></p><form id="test-form" hidden><label>테스트 종목<select id="test-symbol" required></select></label><label>테스트 가격<input id="test-price" type="number" step="any" min="0.00000001" required></label><button id="test-submit">조건 확인</button></form></div><div class="actions"><button id="enable" type="button" disabled>휴대폰 푸시 알림 켜기</button><button id="push-test" type="button" class="secondary" hidden>알림 수신 확인</button><button id="confirm-push-test" type="button" class="secondary" hidden>이 기기에서 받았어요</button><button id="push-off" type="button" class="secondary" hidden>이 기기 알림 끄기</button></div></section><div class="alerts-layout"><section class="panel"><div class="panel-heading"><div><h2>내 알림 기록</h2><p>어떤 조건이 충족됐는지, 언제 확인했는지 확인하세요.</p></div></div><ul id="alerts"></ul></section><section class="panel"><div class="panel-heading"><h2>내 종목 시세</h2><button id="check" type="button" class="secondary" hidden>저장된 시세 새로고침</button></div><p id="monitor-status" role="status"></p><ul id="quotes"></ul></section></div><details id="account-settings" class="panel account-settings"><summary>로그인 유지 · 주간 리포트</summary><div class="account-settings-body"><p id="session-expires"></p><p>로그인 만료 하루 전, 최근 7일의 규칙·조건 충족 기록을 푸시로 보내드려요. 알림 수신만으로 로그인 기간이 늘어나지는 않습니다.</p><div class="actions"><button id="renew-session" type="button">로그인 7일 유지</button><button id="preview-report" type="button" class="secondary">최근 7일 리포트 보기</button></div><p id="weekly-report" role="status"></p></div></details></div>
 <div class="view" data-page="market" hidden><section class="panel"><div id="catalog-panel"><h2>지원 종목 50개</h2><p id="catalog-status" role="status"></p><div class="market-toolbar"><div class="market-filters"><input id="catalog-search" type="search" placeholder="기업명 또는 종목 코드 검색" aria-label="지원 종목 검색"><select id="catalog-market" aria-label="시장 선택"><option value="">전체 시장</option><option value="KR">국내 25개</option><option value="US">미국 25개</option></select></div><button id="catalog-refresh" type="button" class="secondary">저장된 시세 새로고침</button></div><div class="catalog-scroll"><table><thead><tr><th>시장</th><th>종목</th><th>저장된 가격</th><th>가격 기준 시각</th><th>조회 상태</th></tr></thead><tbody id="catalog-rows"></tbody></table></div><small>시장은 달라도, 원칙은 하나. 국내 25개·미국 25개 기업 중에서 선택하세요.<br>장 종료·지연 시세는 알림 판정을 보류해요. 새로고침은 서버에 저장된 가격만 읽습니다.</small></div></section></div>
 <footer class="workspace-footer"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><div>투자 판단은 내가, 조건 확인은 Fintech Sandbox가. 자동으로 주문하지 않습니다.<p id="mode"></p></div></footer>
 </div>
@@ -520,10 +593,11 @@ let workerRegistration;
 let pushLocalIssue = '';
 let lastPushSync = 0;
 let pushSyncBusy = false;
+const quoteDetailsOpen = new Set();
 const views = {
-  portfolio: ['내 포트폴리오', '종목을 등록하고, 나만의 투자 기준을 준비하세요.'],
-  rules: ['나의 알림 규칙', '흔들리기 전에 정해두는, 나만의 투자 원칙.'],
-  alerts: ['알림과 시세', '내 규칙이 도달한 순간과 종목별 시세를 확인하세요.'],
+  portfolio: ['내 관심 종목', '종목을 담고, 나만의 알림 조건을 준비하세요.'],
+  rules: ['어떤 때 알려드릴까요?', '종목과 조건을 선택하고, 알림을 등록하세요.'],
+  alerts: ['알림과 시세', '조건 충족 기록과 지금의 감시 상태를 한곳에서 확인하세요.'],
   market: ['지원 종목 둘러보기', '국내 25개 · 미국 25개. 내가 관심 있는 기업을 찾아보세요.']
 };
 
@@ -572,6 +646,7 @@ function showAccount(username) {
   byId('signed-in').textContent = username ? username + '님' : '';
   if (username) setView(location.hash.slice(1));
   if (!username) {
+    quoteDetailsOpen.clear();
     refreshSequence++;
     latestAlert = null;
     reportPreview = null;
@@ -830,6 +905,9 @@ window.addEventListener('resize', drawIndicatorPreview);
 updateIndicators(false);
 
 function createRow(values = {}) {
+  const existing = values.symbol && [...byId('drafts').children].find(row => row.querySelector('select[name=symbol]')?.value === values.symbol);
+  if (existing) { existing.scrollIntoView({behavior:'smooth',block:'center'}); existing.querySelector('select').focus({preventScroll:true}); return; }
+  byId('draft-note').hidden = false;
   const stock = catalog.find(item => item.symbol === values.symbol);
   const hint = PortfolioCapture.financialHint(byId('raw-text').value,
     stock ? [stock.name,stock.symbol,...(stock.aliases||[]),values.evidence || ''] : []);
@@ -858,6 +936,7 @@ function createRow(values = {}) {
       input.type = 'number';
       input.step = 'any';
       input.min = '0.00000001';
+      input.placeholder = '선택 입력';
     }
     label.append(input);
     row.append(label);
@@ -869,6 +948,7 @@ function createRow(values = {}) {
   remove.onclick = () => {
     row.remove();
     byId('save-drafts').hidden = !byId('drafts').children.length;
+    byId('draft-note').hidden = !byId('drafts').children.length;
   };
   row.append(remove);
   if (retained.length) {
@@ -885,7 +965,8 @@ function attachAverageEstimate(row, values) {
   const average = row.querySelector('input[name="average"]');
   const shares = row.querySelector('input[name="quantity"]');
   const box = document.createElement('details'); box.className = 'average-estimator';
-  box.append(textNode('summary', '평가금액으로 추정 평균 매수가 계산'));
+  const estimateSummary = textNode('summary', '평가금액으로 평균 매수가 추정 · 선택');
+  box.append(estimateSummary);
   const intro = textNode('p', '사진에서 읽힌 값은 틀릴 수 있어요. 평가금액·평가손익·수량을 수정한 뒤 계산값을 가져오세요. 수수료·환율 때문에 실제 평단과 다를 수 있습니다.');
   const controls = textNode('div', '', 'estimate-fields');
   const fields = {};
@@ -917,6 +998,7 @@ function attachAverageEstimate(row, values) {
       output.textContent = '추정 매입금액 ' + number(estimate.cost) + ' ' + estimate.currency + ' · 주당 약 ' + number(estimate.perShare) + ' ' + estimate.currency;
       if (estimate.needsExchange && estimate.nativeAverage === null) output.textContent += ' · 앱 기준 통화는 ' + stock.currency + '입니다. 환율을 입력해야 평균 매수가로 가져올 수 있어요.';
       else if (estimate.needsExchange) output.textContent += ' · 환산 추정 평단 약 ' + number(estimate.nativeAverage) + ' ' + stock.currency;
+      estimateSummary.textContent = estimate.nativeAverage !== null ? '추정 평단 약 ' + number(estimate.nativeAverage) + ' ' + stock.currency + ' · 확인하기' : '환율을 입력해 평균 매수가 추정하기';
       apply.disabled = !check.checked || estimate.nativeAverage === null;
     } catch (error) { output.textContent = error.message; }
   }
@@ -934,7 +1016,7 @@ function attachAverageEstimate(row, values) {
     for (const key of ['valuation','profit','rate']) fields[key].value = hint[key] || '';
     fields.currency.value = hint.currency || 'KRW'; fields.exchangeRate.value = '';
     if (!shares.value && hint.quantity) shares.value = hint.quantity;
-    if (hint.valuation) box.open = true;
+    box.open = false;
     check.checked = false; update();
   }
   symbol.addEventListener('change',()=>{average.value='';fillHints();});
@@ -1108,8 +1190,18 @@ function options(select, rows) {
 
 function render() {
   const demo = state.mode === 'test';
+  const hasStocks = state.holdings.length > 0;
+  const activeCount = state.rules.filter(rule => rule.enabled).length;
+  byId('journey-title').textContent = !hasStocks ? '어떤 종목을 살펴볼까요?' : !activeCount ? '종목을 담았으니, 알림 조건을 정해볼까요?' : !state.push?.subscribed ? '규칙은 준비됐어요. 기기를 연결해 주세요.' : '내 일상에 집중하세요. 조건은 서버가 확인해요.';
+  byId('journey-copy').textContent = !hasStocks ? '증권 앱 캡처를 읽거나, 지원 종목에서 직접 선택하세요.' : !activeCount ? '가격 또는 지표를 기준으로 나에게 맞는 알림을 만들어요.' : !state.push?.subscribed ? '알림·시세에서 기기를 연결하고 테스트 알림을 받아보세요.' : '알림과 시세에서 가격 기준 시각과 충족 기록을 확인할 수 있어요.';
+  byId('journey-action').textContent = !hasStocks ? '종목 등록하기 →' : !activeCount ? '알림 조건 만들기 →' : !state.push?.subscribed ? '알림 연결하기 →' : '감시 상태 확인 →';
+  byId('journey-action').onclick = () => { if (!hasStocks) { byId('import-title').scrollIntoView({behavior:'smooth',block:'start'}); byId('capture').focus({preventScroll:true}); } else setView(!activeCount ? 'rules' : 'alerts', true); };
+  document.querySelector('.portfolio-layout').classList.toggle('no-holdings', !hasStocks);
+  document.querySelector('[data-page=rules]').classList.toggle('empty-rules', !hasStocks);
+  byId('rules-empty-guide').hidden = hasStocks;
   byId('stat-holdings').textContent = state.holdings.length;
   byId('holding-count').textContent = state.holdings.length + ' 종목';
+  byId('draft-note').hidden = !byId('drafts').children.length;
   byId('stat-rules').textContent = state.rules.filter(rule => rule.enabled).length;
   byId('stat-push').textContent = state.push?.subscribed ? '연결됨' : '미연결';
   byId('stat-push-hint').textContent = state.push?.subscribed ? '이 기기로 알림을 보내요' : '알림·시세에서 연결하세요';
@@ -1136,6 +1228,7 @@ function render() {
   if (push.last_error === 'retrying') byId('delivery').textContent += ' 일시적인 발송 오류로 서버가 자동 재시도 중입니다.';
   if (push.last_error === 'delivery_failed') byId('delivery').textContent += ' 최근 발송에 실패했습니다. 다시 연결한 뒤 테스트 알림을 확인해 주세요.';
   const expiring = state.account?.expires && state.account.expires * 1000 - Date.now() < 86400000;
+  if (expiring) byId('account-settings').open = true;
   if (expiring) byId('delivery').textContent += ' 로그인 만료까지 하루 미만입니다. 아래 로그인 7일 유지 버튼을 눌러주세요.';
   if (Object.values(state.monitoring || {}).some(worker => !worker.healthy || worker.retrying))
     byId('delivery').textContent += ' 서버 감시·발송 작업이 복구 중입니다. 조건 충족 기록은 보존됩니다.';
@@ -1170,12 +1263,17 @@ function render() {
     meta.append(textNode('small', row.timestamp ? '가격 기준 ' + moment(row.timestamp) : '가격 미수신'),
       textNode('span', marketLabel || '장 상태 확인 중', 'badge neutral'),
       textNode('span', quoteLabel, 'badge ' + (row.eligible ? 'active' : 'neutral')));
-    item.append(top, meta, textNode('small', row.received_at ? '서버 저장 ' + moment(row.received_at) + ' · 한국 시간' : '서버가 첫 시세를 준비하고 있어요.'));
+    item.append(top, meta);
     if (row.status === 'stale') item.append(textNode('small', '오래된 가격으로 알림을 보내지 않습니다. 새 시세가 들어오면 다시 판단해요.'));
     if (row.status === 'closing') item.append(textNode('small', '마감 후 도착한 당일 정규장 시세를 확인했습니다. 마감 1시간 이내에서만 지연된 조건을 판단해요.'));
-    if (row.market?.early_close) item.append(textNode('small', '오늘은 조기 폐장 · 마감 ' + moment(row.market.closes_at)));
-    if (row.market?.state !== 'open' && row.market?.next_open_at) item.append(textNode('small', '다음 정규장 ' + moment(row.market.next_open_at)));
-    if (row.next_quote_at) item.append(textNode('small', row.next_quote_at * 1000 > Date.now() ? '다음 조회 예정 ' + moment(row.next_quote_at) : '다음 시세 조회 대기 중'));
+    const detail = document.createElement('details'); detail.className = 'quote-detail'; detail.open = quoteDetailsOpen.has(row.symbol);
+    detail.append(textNode('summary', '조회 시각 · 다음 업데이트'));
+    detail.append(textNode('small', row.received_at ? '서버 저장 ' + moment(row.received_at) + ' · 한국 시간' : '서버가 첫 시세를 준비하고 있어요.'));
+    if (row.market?.early_close) detail.append(textNode('small', '오늘은 조기 폐장 · 마감 ' + moment(row.market.closes_at)));
+    if (row.market?.state !== 'open' && row.market?.next_open_at) detail.append(textNode('small', '다음 정규장 ' + moment(row.market.next_open_at)));
+    if (row.next_quote_at) detail.append(textNode('small', row.next_quote_at * 1000 > Date.now() ? '다음 조회 예정 ' + moment(row.next_quote_at) : '다음 시세 조회 대기 중'));
+    detail.addEventListener('toggle', () => { if (detail.isConnected) { if (detail.open) quoteDetailsOpen.add(row.symbol); else quoteDetailsOpen.delete(row.symbol); } });
+    item.append(detail);
     if (row.error) item.append(textNode('small', row.error));
   });
   byId('test-form').hidden = !demo;
@@ -1201,10 +1299,11 @@ function render() {
     edit.type = 'button';
     edit.className = 'secondary';
     edit.textContent = '수정';
+    edit.setAttribute('aria-label', (row.name || row.symbol) + ' 수정');
     edit.onclick = () => { createRow(row); byId('drafts').scrollIntoView({behavior: 'smooth', block: 'nearest'}); };
     item.append(edit);
   });
-  list('rules', state.rules, '아직 설정한 룰이 없습니다.', (item, row) => {
+  list('rules', state.rules, '아직 등록한 알림 규칙이 없어요.', (item, row) => {
     const alert = state.alerts.find(entry => entry.rule_id === row.id);
     const phase = alert ? '충족' : row.enabled ? '감시 중' : '종료';
     const mode = row.mode === 'test' ? '테스트 · ' : '';
@@ -1223,7 +1322,7 @@ function render() {
       cancel.type = 'button';
       cancel.className = 'secondary';
       cancel.textContent = '중지';
-      cancel.onclick = () => run(cancel, async () => { await api('cancel', {id: row.id}); await refresh(); return '룰을 중지했습니다.'; });
+      cancel.onclick = () => run(cancel, async () => { await api('cancel', {id: row.id}); await refresh(); return '규칙 감시를 중지했습니다.'; });
       actions.append(cancel);
     } else if (!state.rules.some(entry => entry.rearmed_from === row.id)) {
       const rearm = document.createElement('button');
@@ -1340,9 +1439,10 @@ form('capture-form', async () => {
     if (!existing) createRow(values);
   }
   if (!rows.length) createRow();
-  const message = rows.length ? rows.length + '개 지원 종목을 찾았습니다. 종목·숫자를 확인한 뒤 저장하세요.'
+  const message = rows.length ? rows.length + '개 종목을 찾았습니다. 사진과 비교하고, 빠진 종목은 직접 추가해 주세요.'
     : '지원 종목을 찾지 못했습니다. 목록 부분을 잘라 다시 읽거나 직접 선택해 주세요.';
   byId('capture-progress').textContent = message;
+  byId('drafts').scrollIntoView({behavior:'smooth',block:'start'});
   return message;
 });
 
@@ -1435,7 +1535,7 @@ byId('ai-import').onclick = () => {
   byId('ai-progress').textContent = added + '개 후보를 아래에 가져왔습니다. 기존 후보는 덮어쓰지 않았습니다. 확인 후 저장해 주세요.';
 };
 
-byId('add-draft').onclick = () => createRow();
+byId('add-draft').onclick = () => { createRow(); const row = byId('drafts').lastElementChild; row?.scrollIntoView({behavior:'smooth',block:'center'}); row?.querySelector('select')?.focus({preventScroll:true}); };
 form('holdings-form', async () => {
   const rows = [...byId('drafts').children].map(row => Object.fromEntries([...row.querySelectorAll('input[name],select[name]')].map(input => [input.name, input.value])));
   await api('holdings', {rows});
@@ -1579,6 +1679,7 @@ byId('account-form').addEventListener('submit', event => {
       lastPushSync = 0; pushLocalIssue = '';
       await loadCatalog();
       await refresh();
+      if (action === 'signup' || !state.holdings.length) setView('portfolio', true);
       status(action === 'signup' ? '가입이 완료되었습니다.' : '로그인했습니다.');
     })
     .catch(error => status(error.message, true))
