@@ -33,6 +33,7 @@ from shared_market import SharedMarket, INTERVAL
 from indicators import validate_config, describe, matches, calculate_series, readings
 from reporting import alert_message, korea_time, WEEKLY_ID_BASE
 from capture_ai import CaptureAI, CaptureLimit, CONSENT_VERSION
+from workers import Worker
 
 ROOT = Path(__file__).resolve().parent
 OCR_BASE = '/assets/ocr/6.0.1/'
@@ -511,6 +512,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.accounts.database.health()
             except DATABASE_ERRORS + (OSError,):
                 return self.reply({'ok': False}, 503)
+            if not all(worker.state()['healthy'] for worker in self.server.workers):
+                return self.reply({'ok': False}, 503)
             return self.reply({'ok': True, 'storage': 'postgresql'
                                if self.server.accounts.database.remote else 'sqlite'})
         if not self.valid_host():
@@ -519,11 +522,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
         if self.path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
-        elif self.path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/capture.js',
+        elif self.path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/capture.js', '/push_recovery.js',
                             '/apple-touch-icon-v2.png', '/icon-192-v2.png', '/icon-512-v2.png'):
             mime = {'/sw.js': 'text/javascript; charset=utf-8',
                     '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml',
                     '/capture.js': 'text/javascript; charset=utf-8',
+                    '/push_recovery.js': 'text/javascript; charset=utf-8',
                     '/apple-touch-icon-v2.png': 'image/png', '/icon-192-v2.png': 'image/png',
                     '/icon-512-v2.png': 'image/png'}
             self.send_data(200, (ROOT / self.path[1:]).read_bytes(), mime[self.path])
@@ -549,6 +553,7 @@ class Handler(BaseHTTPRequestHandler):
             result['push']['alerts'] = self.server.push.alert_states(user['id'], [row['id'] for row in result['alerts']])
             result['capture_ai'] = self.server.vision.state(user['id'])
             result['account'] = dict(expires=user['expires'],weekly_report=self.server.accounts.setting(f"weekly-report-{user['id']}"))
+            result['monitoring'] = {worker.name: worker.state() for worker in self.server.workers}
             self.reply(result)
         else:
             self.reply({'error': '페이지가 없습니다.'}, 404)
@@ -664,6 +669,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(result)
             elif self.path == '/api/push/subscribe':
                 self.server.push.register(user['id'], self.token(), data)
+            elif self.path == '/api/push/sync':
+                self.server.push.register(user['id'], self.token(), data, automatic=True)
             elif self.path == '/api/push/unsubscribe':
                 self.server.push.remove(user['id'], data['endpoint'])
             elif self.path == '/api/push/test':
@@ -722,6 +729,7 @@ class SandboxServer(ThreadingHTTPServer):
         self.next_daily_reconcile = 0
         self.next_weekly_scan = 0
         self.portfolio_lock = threading.Lock()
+        self.workers = []
         bind = os.getenv('SANDBOX_BIND_HOST', '0.0.0.0' if self.public_origin else '127.0.0.1')
         if bind not in ('127.0.0.1', '0.0.0.0'):
             raise ValueError('SANDBOX_BIND_HOST must be a local bind address.')
@@ -796,7 +804,7 @@ class SandboxServer(ThreadingHTTPServer):
                 self.queue_alerts(user)
 
     def reconcile_daily(self, now=None):
-        """Retry persisted daily observations after restart/temporary DB errors."""
+        """Replay cached observations and committed alerts after interrupted work."""
         now = time.time() if now is None else now
         if now < self.next_daily_reconcile or not isinstance(self.market, SharedMarket):
             return
@@ -805,16 +813,39 @@ class SandboxServer(ThreadingHTTPServer):
         with closing(self.accounts.connect()) as db:
             users = [dict(row) for row in db.execute('SELECT id,username FROM users')]
         for user in users:
-            app = self.portfolio(user['id'])
-            with closing(app.db()) as db:
-                symbols = [row[0] for row in db.execute("SELECT DISTINCT symbol FROM rules WHERE kind='indicators' AND enabled=1 AND mode='market'")]
-            for symbol in symbols:
-                if symbol not in snapshots:
-                    snapshots[symbol] = self.market.indicator_snapshot(symbol)['snapshot']
-                if snapshots[symbol]:
-                    app.evaluate_indicators(symbol, snapshots[symbol])
-            if symbols:
-                self.queue_alerts(user)
+            try:
+                self.reconcile_user(user, snapshots)
+            except Exception as error:
+                print(f'계정 감시 기록 복구 재시도 필요 [{type(error).__name__}]', flush=True)
+
+    def reconcile_user(self, user, snapshots):
+        app = self.portfolio(user['id'])
+        with closing(app.db()) as db:
+            rules = db.execute("SELECT DISTINCT symbol,kind FROM rules WHERE enabled=1 AND mode='market'").fetchall()
+        for symbol in {row['symbol'] for row in rules if row['kind'] == 'indicators'}:
+            if symbol not in snapshots:
+                snapshots[symbol] = self.market.indicator_snapshot(symbol)['snapshot']
+            if snapshots[symbol]:
+                app.evaluate_indicators(symbol, snapshots[symbol])
+        for symbol in {row['symbol'] for row in rules if row['kind'] != 'indicators'}:
+            try:
+                app.evaluate(symbol, self.market.quote(symbol))
+            except ValueError:
+                continue  # First quote may not have arrived yet.
+        # Includes fulfilled rules: a crash can occur between alert commit and enqueue.
+        self.queue_alerts(user)
+
+    def start_workers(self):
+        def monitor():
+            updated = self.market.step()
+            if updated:
+                self.apply_market_quote(*updated)
+        self.workers = [Worker('market', monitor, 1),
+                        Worker('reconcile', self.reconcile_daily, 5),
+                        Worker('reports', self.queue_weekly_reports, 30),
+                        Worker('push', self.push.deliver, 5)]
+        for worker in self.workers:
+            worker.thread.start()
 
 
 if __name__ == '__main__':
@@ -825,28 +856,7 @@ if __name__ == '__main__':
         code, hint = failure_hint(error)
         raise SystemExit(f'데이터 저장소 초기화 실패 [{code}]: {hint}') from None
 
-    def monitor():
-        while True:
-            try:
-                updated = server.market.step()
-                if updated:
-                    server.apply_market_quote(*updated)
-                server.reconcile_daily()
-            except DATABASE_ERRORS + (ValueError, OSError):
-                print('공유 시세 감시 작업 재시도 필요', flush=True)
-            time.sleep(1)
-
-    def deliver_push():
-        while True:
-            try:
-                server.queue_weekly_reports()
-                server.push.deliver()
-            except DATABASE_ERRORS + (ValueError, OSError):
-                print('푸시 발송 작업 재시도 필요', flush=True)
-            time.sleep(5)
-
     if server.market:
-        threading.Thread(target=monitor, daemon=True).start()
-        threading.Thread(target=deliver_push, daemon=True).start()
+        server.start_workers()
     print(f'Fintech Sandbox: http://127.0.0.1:{server.server_port}/', flush=True)
     server.serve_forever()

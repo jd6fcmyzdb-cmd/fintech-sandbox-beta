@@ -123,7 +123,78 @@ class PushTests(unittest.TestCase):
         with patch.object(self.push, 'send', return_value='expired'):
             self.push.deliver()
         self.assertFalse(self.push.state(self.user['id'], self.token)['subscribed'])
-        self.assertEqual(self.jobs(), [])
+        self.assertEqual(self.jobs()[0]['status'], 'failed')
+
+        self.assertEqual(self.push.state(self.user['id'], self.token)['last_error'], 'expired')
+        self.assertTrue(self.push.state(self.user['id'], self.token)['recovery_required'])
+        replacement = dict(self.subscription, endpoint=self.subscription['endpoint']+'-replacement')
+        self.push.register(self.user['id'],self.token,replacement)
+        self.assertFalse(self.push.state(self.user['id'],self.token)['recovery_required'])
+
+    def test_automatic_sync_preserves_jobs_across_relogin_and_does_not_revive_expired_endpoint(self):
+        self.queue()
+        _, token = self.accounts.authenticate('alice', 'only-for-tests-2026')
+        self.push.register(self.user['id'], token, self.subscription, automatic=True)
+        self.assertEqual(len(self.jobs()), 1)
+        self.assertFalse(self.push.state(self.user['id'], self.token)['subscribed'])
+        self.assertTrue(self.push.state(self.user['id'], token)['subscribed'])
+        with patch.object(self.push, 'send', return_value='expired'):
+            self.push.deliver()
+        self.push.register(self.user['id'], token, self.subscription, automatic=True)
+        self.assertFalse(self.push.state(self.user['id'], token)['subscribed'])
+        self.push.register(self.user['id'], token, self.subscription)
+        self.assertTrue(self.push.state(self.user['id'], token)['subscribed'])
+
+    def test_explicit_off_survives_late_sync_and_account_switch_requires_explicit_connect(self):
+        self.queue()
+        self.push.remove(self.user['id'], self.subscription['endpoint'])
+        self.push.register(self.user['id'], self.token, self.subscription, automatic=True)
+        self.assertFalse(self.push.state(self.user['id'], self.token)['subscribed'])
+        self.assertFalse(self.push.state(self.user['id'], self.token)['recovery_required'])
+        _, token = self.accounts.authenticate('bob', 'only-for-tests-2026', True)
+        bob = self.accounts.session(token)
+        self.push.register(bob['id'], token, self.subscription, automatic=True)
+        self.assertFalse(self.push.state(bob['id'], token)['subscribed'])
+        with patch.object(self.push, 'send') as send:
+            self.push.deliver()
+            send.assert_not_called()
+
+    def test_transient_failure_recovers_after_restart_and_leased_job_is_not_duplicated(self):
+        self.queue()
+        with patch.object(self.push, 'send', return_value='pending'):
+            self.push.deliver()
+        self.assertEqual(self.push.state(self.user['id'], self.token)['last_error'], 'retrying')
+        with closing(self.accounts.connect()) as db, db:
+            db.execute("UPDATE push_jobs SET status='sending',due=?,lease_token='dead-process'", (time.time()+60,))
+        restarted = Push(self.accounts)
+        with patch.object(restarted, 'send', return_value='accepted') as send:
+            restarted.deliver()
+            send.assert_not_called()
+            with closing(self.accounts.connect()) as db, db:
+                db.execute('UPDATE push_jobs SET due=0')
+            restarted.deliver()
+            restarted.deliver()
+            send.assert_called_once()
+        self.assertEqual(self.jobs()[0]['status'], 'accepted')
+        self.assertGreater(restarted.state(self.user['id'], self.token)['last_success'], 0)
+        self.assertEqual(restarted.state(self.user['id'], self.token)['last_error'], '')
+
+    def test_stale_sender_cannot_overwrite_new_lease_or_explicit_off(self):
+        self.queue()
+        def replaced_lease(*args):
+            with closing(self.accounts.connect()) as db, db:
+                db.execute("UPDATE push_jobs SET status='accepted',lease_token='new-process'")
+            return 'pending'
+        with patch.object(self.push, 'send', side_effect=replaced_lease):
+            self.push.deliver()
+        self.assertEqual(self.jobs()[0]['status'], 'accepted')
+        self.queue(2)
+        def disabled(*args):
+            self.push.remove(self.user['id'], self.subscription['endpoint'])
+            return 'accepted'
+        with patch.object(self.push, 'send', side_effect=disabled):
+            self.push.deliver()
+        self.assertEqual(self.jobs()[1]['status'], 'failed')
 
     def test_logout_and_account_switch_revoke_old_deliveries(self):
         self.queue()
@@ -149,6 +220,7 @@ class PushTests(unittest.TestCase):
             self.push.deliver()
             send.assert_not_called()
         self.assertEqual(self.jobs()[0]['status'], 'failed')
+        self.assertEqual(self.push.state(self.user['id'], self.token)['last_error'], 'delivery_failed')
 
     def test_test_message_status_is_scoped_to_the_current_session(self):
         self.queue()

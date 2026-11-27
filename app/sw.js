@@ -3,19 +3,24 @@ self.addEventListener('activate', event => event.waitUntil(self.clients.claim())
 
 self.addEventListener('push', event => {
   event.waitUntil((async () => {
-    const payload = event.data?.json();
+    let payload;
+    try { payload = event.data?.json(); } catch { return; }
     if (!payload) return;
     // Check the active account before showing private investment information.
     let account;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
     try {
-      const response = await fetch('/api/session', {cache: 'no-store', credentials: 'same-origin'});
+      const response = await fetch('/api/session', {cache: 'no-store', credentials: 'same-origin', signal:controller.signal});
+      if (!response.ok) throw new Error('Session unavailable');
       account = (await response.json()).username;
     } catch {
       await self.registration.showNotification('Fintech Sandbox', {
-        body: '새 알림이 있습니다. 앱에서 확인해 주세요.', tag: payload.tag
+        body: '새 알림이 있습니다. 앱에서 확인해 주세요.', tag: payload.tag,
+        data: {url:'/#alerts'}
       });
       return;
-    }
+    } finally { clearTimeout(timer); }
     if (!account || account !== payload.account) return;
     await self.registration.showNotification(payload.title, {
       body: payload.body, tag: payload.tag, icon: '/icon.svg', data: {url: '/#alerts'}

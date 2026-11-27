@@ -8,6 +8,7 @@ import re
 import threading
 import tempfile
 import time
+import secrets
 from urllib.parse import urlsplit
 
 
@@ -132,12 +133,19 @@ class Push:
                 db.execute('ALTER TABLE push_jobs ADD COLUMN expires REAL NOT NULL DEFAULT 0')
             if 'confirmed_at' not in db.columns('push_jobs'):
                 db.execute('ALTER TABLE push_jobs ADD COLUMN confirmed_at REAL NOT NULL DEFAULT 0')
+            for name, definition in [('active', 'INTEGER NOT NULL DEFAULT 1'),
+                                     ('last_error', "TEXT NOT NULL DEFAULT ''"),
+                                     ('last_success', 'REAL NOT NULL DEFAULT 0')]:
+                if name not in db.columns('push_subscriptions'):
+                    db.execute('ALTER TABLE push_subscriptions ADD COLUMN ' + name + ' ' + definition)
+            if 'lease_token' not in db.columns('push_jobs'):
+                db.execute("ALTER TABLE push_jobs ADD COLUMN lease_token TEXT NOT NULL DEFAULT ''")
 
     @property
     def enabled(self):
         return bool(self.public_key)
 
-    def register(self, user_id, token, data):
+    def register(self, user_id, token, data, *, automatic=False):
         if not self.enabled:
             raise ValueError('서버의 푸시 알림 설정이 필요합니다.')
         subscription = validate_subscription(data)
@@ -149,11 +157,18 @@ class Push:
             if not session:
                 raise ValueError('다시 로그인해 주세요.')
             old = db.execute('SELECT * FROM push_subscriptions WHERE endpoint=?', (subscription['endpoint'],)).fetchone()
-            if old and old['session_digest'] == digest:
-                db.execute('UPDATE push_subscriptions SET subscription=? WHERE id=?',
-                           (json.dumps(subscription), old['id']))
+            if old and old['user_id'] == user_id:
+                if not automatic and not old['active'] and db.execute('SELECT count(*) FROM push_subscriptions WHERE user_id=? AND active=1', (user_id,)).fetchone()[0] >= 5:
+                    raise ValueError('푸시 기기는 계정당 최대 5개입니다.')
+                # Refresh a login without losing queued jobs or replaying old alerts.
+                # A silently observed expired endpoint must not be reactivated.
+                db.execute('UPDATE push_subscriptions SET subscription=?,session_digest=?,active=?,last_error=? WHERE id=?',
+                           (json.dumps(subscription), digest, old['active'] if automatic else 1,
+                            old['last_error'] if automatic else '', old['id']))
                 return
-            if db.execute('SELECT count(*) FROM push_subscriptions WHERE user_id=?', (user_id,)).fetchone()[0] >= 5:
+            if automatic and old:
+                return  # Account switches require the explicit connect button.
+            if db.execute('SELECT count(*) FROM push_subscriptions WHERE user_id=? AND active=1', (user_id,)).fetchone()[0] >= 5:
                 raise ValueError('푸시 기기는 계정당 최대 5개입니다.')
             db.execute('DELETE FROM push_subscriptions WHERE endpoint=?', (subscription['endpoint'],))
             db.execute('INSERT INTO push_subscriptions(user_id,session_digest,endpoint,subscription,created) VALUES(?,?,?,?,?)',
@@ -161,12 +176,17 @@ class Push:
 
     def remove(self, user_id, endpoint):
         with closing(self.accounts.connect()) as db, db:
-            db.execute('DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?', (user_id, endpoint))
+            db.execute('BEGIN IMMEDIATE')
+            db.execute("UPDATE push_subscriptions SET active=0,last_error='disabled' WHERE user_id=? AND endpoint=?", (user_id, endpoint))
+            db.execute("UPDATE push_jobs SET status='failed' WHERE status IN ('pending','sending') AND subscription_id IN "
+                       '(SELECT id FROM push_subscriptions WHERE user_id=? AND endpoint=?)', (user_id, endpoint))
 
     def state(self, user_id, token):
         with closing(self.accounts.connect()) as db:
-            subscribed = db.execute('SELECT count(*) FROM push_subscriptions WHERE user_id=? AND session_digest=?',
-                                    (user_id, sha256(token.encode()).digest())).fetchone()[0]
+            connections = db.execute('SELECT active,last_error,last_success FROM push_subscriptions '
+                                     'WHERE user_id=? AND session_digest=?',
+                                     (user_id, sha256(token.encode()).digest())).fetchall()
+            subscribed = any(row['active'] for row in connections)
             counts = dict(db.execute("""
                 SELECT j.status,count(*) FROM push_jobs j JOIN push_subscriptions p ON p.id=j.subscription_id
                 WHERE p.user_id=? GROUP BY j.status
@@ -181,7 +201,9 @@ class Push:
         if last_test:
             last_test['requested_at'] = json.loads(last_test.pop('payload')).get('created')
         return dict(enabled=self.enabled, public_key=self.public_key, subscribed=bool(subscribed), jobs=counts,
-                    last_test=last_test)
+                    recovery_required=not subscribed and any(row['last_error'] == 'expired' for row in connections),
+                    last_error=next((row['last_error'] for row in connections if row['last_error'] and (row['active'] or not subscribed)), ''),
+                    last_success=max((row['last_success'] for row in connections), default=0), last_test=last_test)
 
     def alert_states(self, user_id, alert_ids):
         ids = [value for value in alert_ids[:100] if type(value) is int and value > 0]
@@ -207,7 +229,7 @@ class Push:
             cursor = db.execute("""
                 INSERT INTO push_jobs(subscription_id,alert_id,payload,due,expires)
                 SELECT p.id,?,?,?,? FROM push_subscriptions p JOIN sessions s ON p.session_digest=s.digest
-                WHERE p.user_id=? AND p.created<=? AND s.expires>?
+                WHERE p.user_id=? AND p.active=1 AND p.created<=? AND s.expires>?
                 AND (?=0 OR p.session_digest=?)
                 ON CONFLICT(subscription_id,alert_id) DO NOTHING
                 RETURNING id
@@ -259,28 +281,42 @@ class Push:
             for _ in range(10):
                 with closing(self.accounts.connect()) as db, db:
                     db.execute('BEGIN IMMEDIATE')
+                    db.execute("UPDATE push_subscriptions SET last_error='delivery_failed' WHERE active=1 AND id IN "
+                               "(SELECT subscription_id FROM push_jobs WHERE status IN ('pending','sending') "
+                               "AND (expires<=? OR (attempts>=5 AND due<=?)))", (time.time(), time.time()))
                     db.execute("UPDATE push_jobs SET status='failed' WHERE status IN ('pending','sending') "
                                "AND (expires<=? OR (attempts>=5 AND due<=?))", (time.time(), time.time()))
                     job = db.execute("""
                         SELECT j.*,p.subscription FROM push_jobs j
                         JOIN push_subscriptions p ON p.id=j.subscription_id
                         JOIN sessions s ON s.digest=p.session_digest
-                        WHERE j.status IN ('pending','sending') AND j.due<=? AND s.expires>?
+                        WHERE j.status IN ('pending','sending') AND j.due<=? AND s.expires>? AND p.active=1
                         ORDER BY j.id LIMIT 1
                     """, (time.time(), time.time())).fetchone()
                     if not job:
                         break
-                    db.execute("UPDATE push_jobs SET status='sending',attempts=attempts+1,due=? WHERE id=?",
-                               (time.time() + 60, job['id']))
+                    lease = secrets.token_hex(16)
+                    db.execute("UPDATE push_jobs SET status='sending',attempts=attempts+1,due=?,lease_token=? WHERE id=?",
+                               (time.time() + 60, lease, job['id']))
                 status = self.send(json.loads(job['subscription']), job['payload'])
                 with closing(self.accounts.connect()) as db, db:
+                    db.execute('BEGIN IMMEDIATE')
+                    owned = db.execute("SELECT 1 FROM push_jobs WHERE id=? AND status='sending' AND lease_token=?",
+                                       (job['id'], lease)).fetchone()
+                    if not owned:
+                        continue
                     if status == 'expired':
-                        db.execute('DELETE FROM push_subscriptions WHERE id=?', (job['subscription_id'],))
+                        db.execute("UPDATE push_subscriptions SET active=0,last_error='expired' WHERE id=?", (job['subscription_id'],))
+                        db.execute("UPDATE push_jobs SET status='failed' WHERE subscription_id=? AND status IN ('pending','sending')",
+                                   (job['subscription_id'],))
                     else:
                         if status == 'pending' and job['attempts'] >= 4:
                             status = 'failed'
                         db.execute('UPDATE push_jobs SET status=?,due=? WHERE id=?',
                                    (status, time.time() + 30 * 2 ** job['attempts'], job['id']))
+                        db.execute('UPDATE push_subscriptions SET last_error=?,last_success=CASE WHEN ?=? THEN ? ELSE last_success END WHERE id=?',
+                                   ('' if status == 'accepted' else 'retrying' if status == 'pending' else 'delivery_failed',
+                                    status, 'accepted', time.time(), job['subscription_id']))
         finally:
             self.lock.release()
 

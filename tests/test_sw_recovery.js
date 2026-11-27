@@ -1,0 +1,29 @@
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+async function push(fetch, malformed=false) {
+  const handlers={}, shown=[];
+  const context={self:{addEventListener:(name,fn)=>handlers[name]=fn,
+    registration:{showNotification:async(title,options)=>shown.push({title,...options})}},
+    fetch, AbortController, setTimeout, clearTimeout};
+  vm.runInNewContext(fs.readFileSync('app/sw.js','utf8'),context);
+  let work;
+  handlers.push({data:{json:()=>{if(malformed)throw Error('bad json');return {account:'alice',title:'private title',body:'private holdings',tag:'fixture'};}},waitUntil:p=>work=p});
+  await work;
+  return shown;
+}
+(async()=>{
+  const own=await push(async()=>({ok:true,json:async()=>({username:'alice'})}));
+  assert.equal(own[0].body,'private holdings');
+  const other=await push(async()=>({ok:true,json:async()=>({username:'bob'})}));
+  assert.equal(other.length,0);
+  const expired=await push(async()=>({ok:true,json:async()=>({username:null})}));
+  assert.equal(expired.length,0);
+  const unavailable=await push(async()=>({ok:false}));
+  assert.equal(unavailable.length,1);
+  assert.ok(!JSON.stringify(unavailable).includes('private'));
+  const offline=await push(async()=>{throw Error('offline');});
+  assert.equal(offline[0].data.url,'/#alerts');
+  assert.equal((await push(()=>{},true)).length,0);
+  console.log('Service worker: own account, account switch, expired login, offline and server failure passed');
+})().catch(error=>{console.error(error);process.exitCode=1;});

@@ -53,6 +53,43 @@ class PostgresTests(unittest.TestCase):
         return App(path, market=type('Market', (), {'source': 'yahoo'})(),
                    database=Database(path, f'fintech_user_{user_id}', self.url))
 
+    def test_push_lease_and_endpoint_recovery_across_instances(self):
+        from threading import Event
+        _, token = self.accounts.authenticate('pushfixture', 'postgres-fixture-only', True)
+        user = dict(self.accounts.session(token))
+        first = Push(self.accounts, auto_subject='https://fixture.example')
+        second = Push(Accounts(self.directory.name, self.url), auto_subject='https://fixture.example')
+        key = ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        subscription = dict(endpoint='https://fcm.googleapis.com/fcm/send/fixture-recovery', keys=dict(p256dh=encode(key),auth=encode(os.urandom(16))))
+        first.register(user['id'], token, subscription)
+        first.queue(user, 1, time.time(), 'Fixture', 'Fixture')
+        entered, release = Event(), Event()
+        def send(*args):
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError('Fixture timed out')
+            return 'pending'
+        with patch.object(first,'send',side_effect=send), patch.object(second,'send') as duplicate, ThreadPoolExecutor(2) as pool:
+            task = pool.submit(first.deliver)
+            try:
+                self.assertTrue(entered.wait(5))
+                second.deliver()
+                duplicate.assert_not_called()
+            finally:
+                release.set()
+            task.result()
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('UPDATE push_jobs SET due=0')
+        with patch.object(second,'send',return_value='expired'):
+            second.deliver()
+        first.register(user['id'],token,subscription,automatic=True)
+        self.assertTrue(first.state(user['id'],token)['recovery_required'])
+        first.register(user['id'],token,subscription)
+        first.queue(user,2,time.time(),'Fixture','Fixture')
+        with patch.object(second,'send',return_value='accepted'):
+            second.deliver()
+        self.assertEqual(first.alert_states(user['id'],[1,2]), {'1':{'failed':1},'2':{'accepted':1}})
+
     def test_ai_daily_quota_is_persistent_and_atomic_across_instances(self):
         from capture_ai import CaptureAI, CaptureLimit
         _, token = self.accounts.authenticate('aifixture', 'postgres-fixture-only', True)
@@ -283,6 +320,10 @@ class PostgresTests(unittest.TestCase):
                         else:
                             self.assertEqual(state['push']['public_key'], public_key)
                         self.assertFalse(list(Path(directory).glob('*.sqlite3')))
+                        server.workers = [Mock(name='fixture-worker')]
+                        server.workers[0].state.return_value = dict(healthy=False)
+                        self.assertEqual(request(server, '/healthz'), (503, unittest.mock.ANY, {'ok': False}))
+                        server.workers = []
                         with patch.object(server.accounts.database, 'health', side_effect=psycopg.OperationalError('private-detail')):
                             self.assertEqual(request(server, '/healthz'), (503, unittest.mock.ANY, {'ok': False}))
                     finally:

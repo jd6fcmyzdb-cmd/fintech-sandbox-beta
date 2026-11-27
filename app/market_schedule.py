@@ -2,15 +2,26 @@
 from datetime import datetime, time as day_time
 from functools import lru_cache
 from zoneinfo import ZoneInfo
+import threading
 
 from catalog import BY_SYMBOL
 
 
+_calendar_lock = threading.Lock()
+
+
 @lru_cache(maxsize=8)
-def calendar(region, year):
+def _calendar(region, year):
     import exchange_calendars as xcals
     return xcals.get_calendar('XKRX' if region == 'KR' else 'XNYS',
                               start=f'{year-1}-01-01', end=f'{year+1}-12-31', side='left')
+
+
+def calendar(region, year):
+    # lru_cache alone allows simultaneous cache misses. XKRX initializes a
+    # shared mutable pandas holiday cache, which must have a single writer.
+    with _calendar_lock:
+        return _calendar(region, year)
 
 
 def schedule(symbol, now):

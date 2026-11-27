@@ -497,6 +497,7 @@ th,td{padding:12px}
 </div>
 </main>
 <script src="/capture.js"></script>
+<script src="/push_recovery.js"></script>
 <script>
 const byId = id => document.getElementById(id);
 const types = {above: '목표가 이상', below: '목표가 이하', stop: '손절', profit: '익절', indicators: '지표 조합'};
@@ -516,6 +517,9 @@ let catalog = [];
 let previewSequence = 0;
 let previewResult;
 let workerRegistration;
+let pushLocalIssue = '';
+let lastPushSync = 0;
+let pushSyncBusy = false;
 const views = {
   portfolio: ['내 포트폴리오', '종목을 등록하고, 나만의 투자 기준을 준비하세요.'],
   rules: ['나의 알림 규칙', '흔들리기 전에 정해두는, 나만의 투자 원칙.'],
@@ -1113,6 +1117,10 @@ function render() {
     : state.provider + ' · 서버가 종목별 약 ' + Math.round((state.interval || 600) / 60) + '분마다 확인합니다.'
       + (state.provider_id === 'yahoo' ? ' 국내 주식은 지연 시세이며, 5분봉 가격을 기준으로 판단합니다.' : '');
   const push = state.push || {};
+  const reconnect = push.recovery_required || pushLocalIssue === 'key_changed' || (pushLocalIssue === 'missing' && push.subscribed);
+  byId('stat-push').textContent = pushLocalIssue === 'denied' ? '권한 꺼짐' : reconnect ? '재연결 필요' : push.subscribed ? '연결됨' : '미연결';
+  byId('stat-push-hint').textContent = pushLocalIssue === 'denied' ? '기기 알림 설정을 확인하세요' : reconnect ? '알림·시세에서 다시 연결하세요' : push.subscribed ? '이 기기로 알림을 보내요' : '알림·시세에서 연결하세요';
+  byId('enable').textContent = reconnect || push.last_error === 'delivery_failed' ? '푸시 알림 다시 연결' : '휴대폰 푸시 알림 켜기';
   updateInstallGuide();
   updateAiCapture();
   byId('enable').disabled = !push.enabled;
@@ -1123,6 +1131,14 @@ function render() {
     : push.enabled
       ? '알림을 허용해 주세요. iPhone은 Safari에서 홈 화면에 추가한 뒤 앱을 열어 설정하세요.'
       : '푸시 발송을 위한 서버 설정이 필요합니다. 조건 충족 기록은 아래에서 확인할 수 있습니다.';
+  if (reconnect) byId('delivery').textContent = '이 기기의 알림 연결이 만료되었거나 변경됐습니다. 푸시 알림 다시 연결을 누른 뒤 테스트 알림을 확인해 주세요.';
+  if (pushLocalIssue === 'denied') byId('delivery').textContent = '기기 또는 브라우저에서 알림 권한이 꺼졌습니다. 설정에서 알림을 허용한 뒤 다시 연결해 주세요.';
+  if (push.last_error === 'retrying') byId('delivery').textContent += ' 일시적인 발송 오류로 서버가 자동 재시도 중입니다.';
+  if (push.last_error === 'delivery_failed') byId('delivery').textContent += ' 최근 발송에 실패했습니다. 다시 연결한 뒤 테스트 알림을 확인해 주세요.';
+  const expiring = state.account?.expires && state.account.expires * 1000 - Date.now() < 86400000;
+  if (expiring) byId('delivery').textContent += ' 로그인 만료까지 하루 미만입니다. 아래 로그인 7일 유지 버튼을 눌러주세요.';
+  if (Object.values(state.monitoring || {}).some(worker => !worker.healthy || worker.retrying))
+    byId('delivery').textContent += ' 서버 감시·발송 작업이 복구 중입니다. 조건 충족 기록은 보존됩니다.';
   const test = push.last_test;
   byId('confirm-push-test').hidden = !test || test.status !== 'accepted' || !!test.confirmed_at;
   byId('session-expires').textContent = state.account?.expires
@@ -1256,6 +1272,34 @@ async function refresh() {
     }
   }
   latestAlert = newest;
+  void syncExistingPush();
+}
+
+async function syncExistingPush() {
+  if (pushSyncBusy || !currentUser || !state?.push?.enabled || Date.now()-lastPushSync < 300000) return;
+  const generation = accountGeneration;
+  lastPushSync = Date.now(); pushSyncBusy = true;
+  try {
+    if (!pushEnvironment().supported) return;
+    if (Notification.permission !== 'granted') {
+      pushLocalIssue = Notification.permission === 'denied' ? 'denied' : '';
+      render(); return;
+    }
+    const registration = await navigator.serviceWorker.getRegistration();
+    const outcome = await PushRecovery.restore(registration, state.push.public_key, async data => {
+      if (generation !== accountGeneration) throw new Error('계정이 바뀌었습니다.');
+      await api('push/sync', data);
+    });
+    if (generation !== accountGeneration) return;
+    pushLocalIssue = outcome === 'synced' ? '' : outcome;
+    if (outcome === 'synced') await refresh();
+    else render();
+  } catch {
+    if (generation === accountGeneration) {
+      lastPushSync = 0;
+      byId('push-status').textContent = '알림 연결 상태를 확인하지 못했습니다. 네트워크가 복구되면 다시 확인합니다.';
+    }
+  } finally { pushSyncBusy = false; }
 }
 
 async function run(button, action) {
@@ -1471,6 +1515,11 @@ byId('enable').onclick = event => run(event.currentTarget, async () => {
   const encoded = state.push.public_key;
   const key = Uint8Array.from(atob(encoded.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - encoded.length % 4) % 4)), ch => ch.charCodeAt(0));
   let subscription = await workerRegistration.pushManager.getSubscription();
+  if (subscription && (state.push.recovery_required || state.push.last_error === 'delivery_failed' || !PushRecovery.matches(subscription, encoded))) {
+    await api('push/unsubscribe', {endpoint: subscription.endpoint});
+    if (!await subscription.unsubscribe()) throw new Error('기존 알림 연결을 해제하지 못했습니다. 앱을 다시 열어 시도해 주세요.');
+    subscription = null;
+  }
   if (!subscription) subscription = await workerRegistration.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
   try {
     await api('push/subscribe', subscription.toJSON());
@@ -1482,6 +1531,7 @@ byId('enable').onclick = event => run(event.currentTarget, async () => {
     }
     throw error;
   }
+  pushLocalIssue = ''; lastPushSync = Date.now();
   await refresh();
   return '푸시 알림이 연결되었습니다. 알림 수신 확인 버튼으로 확인하세요.';
 });
@@ -1526,6 +1576,7 @@ byId('account-form').addEventListener('submit', event => {
     .then(async ({username}) => {
       byId('account-form').reset();
       showAccount(username);
+      lastPushSync = 0; pushLocalIssue = '';
       await loadCatalog();
       await refresh();
       status(action === 'signup' ? '가입이 완료되었습니다.' : '로그인했습니다.');
@@ -1545,6 +1596,9 @@ api('session').then(async ({username}) => {
 setInterval(() => {
   if (currentUser) refresh().catch(error => status(error.message, true));
 }, 12000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && currentUser) refresh().catch(error => status(error.message, true));
+});
 </script>
 </body>
 </html>
