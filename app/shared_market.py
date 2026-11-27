@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from catalog import CATALOG, BY_SYMBOL, supported_symbol
 from indicators import calculate_series
+from market_schedule import schedule, next_settlement
 
 INTERVAL = 600
 REQUEST_GAP = 10
@@ -24,35 +25,41 @@ def session_times(symbol, now):
 
 
 def session_open(symbol, now):
-    local, opening, closing_time = session_times(symbol, now)
-    # Holidays are additionally rejected by the provider's trading metadata.
-    return local.weekday() < 5 and opening <= local.time().replace(tzinfo=None) < closing_time
+    return schedule(symbol, now)['state'] == 'open'
 
 
 def next_quote_time(symbol, now):
-    if session_open(symbol, now):
-        return now + INTERVAL
-    local, opening, _ = session_times(symbol, now)
-    day = local.date()
-    if local.time().replace(tzinfo=None) >= opening:
-        day += timedelta(days=1)
-    while day.weekday() >= 5:
-        day += timedelta(days=1)
+    info = schedule(symbol, now)
     # Spread each region's 25 opening requests over its first four minutes.
     region_rows = [row for row in CATALOG if row['region'] == BY_SYMBOL[symbol]['region']]
     offset = next(index for index, row in enumerate(region_rows) if row['symbol'] == symbol) * REQUEST_GAP
-    return datetime.combine(day, opening, local.tzinfo).timestamp() + offset
+    if info['state'] == 'open' and now + INTERVAL < info['closes_at']:
+        return now + INTERVAL
+    # One final refresh after delayed closing bars have settled, including early closes.
+    last_close = info['closes_at'] if info['closes_at'] and now >= info['closes_at'] else info['previous_close_at']
+    final_refresh = last_close + 45 * 60 + offset
+    if info['closes_at'] and info['state'] == 'open':
+        return info['closes_at'] + 45 * 60 + offset
+    if now < final_refresh:
+        return final_refresh
+    return info['next_open_at'] + offset
 
 
 def next_history_time(symbol, now):
-    local, _, closing_time = session_times(symbol, now)
-    day = local.date()
-    update = datetime.combine(day, closing_time, local.tzinfo) + timedelta(minutes=45)
-    if now >= update.timestamp():
-        day += timedelta(days=1)
-    while day.weekday() >= 5:
-        day += timedelta(days=1)
-    return (datetime.combine(day, closing_time, local.tzinfo) + timedelta(minutes=45)).timestamp()
+    return next_settlement(symbol, now)
+
+
+def quote_eligible(symbol, observed, received, permitted, now):
+    if not all(isfinite(value) for value in (observed, received)) or not 0 < observed <= received <= now + 60:
+        return False
+    info = schedule(symbol, now)
+    if info['state'] == 'open':
+        return bool(permitted and info['opens_at'] <= observed <= now and now-observed <= 1800)
+    # Delayed bars near today's close may be received after trading stops.
+    # Accept only the settled, same-session tail; never yesterday's bar or a holiday quote.
+    closing = info['closes_at']
+    return bool(info['state'] == 'closed' and closing and closing+1800 <= received <= now <= closing+3600
+                and closing-1800 <= observed < closing and now-received <= 1800)
 
 
 class SharedMarket:
@@ -138,7 +145,7 @@ class SharedMarket:
                     db.execute('UPDATE market_symbols SET price=?,timestamp=?,received_at=?,eligible=?,error=?,next_quote=?,lease_until=0 '
                                'WHERE symbol=? AND timestamp<=?',
                                (str(price), quote['timestamp'], quote.get('received_at', now),
-                                int(quote.get('eligible', True) and session_open(symbol, now)), '',
+                                int(quote_eligible(symbol, quote['timestamp'], quote.get('received_at', now), quote.get('eligible', True), now)), '',
                                 next_quote_time(symbol, now), symbol, quote['timestamp']))
                     # An older provider response must not overwrite newer data,
                     # but must release its lease and respect the next interval.
@@ -200,7 +207,7 @@ class SharedMarket:
         if not row or row['price'] is None:
             raise ValueError('서버가 이 종목의 첫 시세를 준비 중입니다. 잠시 후 다시 확인해 주세요.')
         return dict(price=row['price'], timestamp=row['timestamp'], received_at=row['received_at'],
-                    eligible=bool(row['eligible'] and 0 <= now - row['timestamp'] <= 1800 and session_open(symbol, now)),
+                    eligible=bool(not row['error'] and quote_eligible(symbol, row['timestamp'], row['received_at'], row['eligible'], now)),
                     currency=BY_SYMBOL[symbol]['currency'], source=self.source)
 
     def history(self, symbol):
@@ -248,13 +255,19 @@ class SharedMarket:
             if row['error'] or row['price'] is None:
                 failures.append(symbol)
                 errors[symbol] = row['error'] or '첫 시세를 준비 중입니다.'
-            if row['price'] is None:
-                continue
-            eligible = bool(row['eligible'] and 0 <= now - row['timestamp'] <= 1800 and session_open(symbol, now))
+            eligible = bool(not row['error'] and row['price'] is not None and quote_eligible(symbol, row['timestamp'], row['received_at'], row['eligible'], now))
+            market = schedule(symbol, now)
+            status = ('waiting' if row['price'] is None else 'error' if row['error'] else
+                      'closing' if eligible and market['state'] == 'closed' else
+                      market['state'] if market['state'] != 'open' else
+                      'stale' if now - row['timestamp'] > 1800 or row['timestamp'] < market['opens_at'] else
+                      'ready' if eligible else 'unconfirmed')
             quotes.append(dict(symbol=symbol, mode='market', price=row['price'], timestamp=row['timestamp'],
-                               received_at=row['received_at'], eligible=int(eligible), source=self.source))
+                               received_at=row['received_at'], eligible=int(eligible), source=self.source,
+                               status=status, market=market, next_quote_at=row['next_quote'],
+                               error=row['error'], delay_seconds=max(0, now-row['timestamp']) if row['timestamp'] else None))
             if not eligible:
                 skipped.append(symbol)
         stamp = max((row['received_at'] for row in rows), default=0)
-        return dict(quotes=quotes, last_check=dict(timestamp=stamp, checked=len(quotes),
+        return dict(quotes=quotes, last_check=dict(timestamp=stamp, checked=sum(row['price'] is not None for row in quotes),
                     failures=failures, errors=errors, skipped=skipped) if stamp else None)

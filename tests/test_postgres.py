@@ -185,6 +185,20 @@ class PostgresTests(unittest.TestCase):
             db.execute('DELETE FROM holdings WHERE symbol=?', ('005930',))
         self.assertEqual(alice.state()['rules'], [])
 
+    def test_rearm_is_atomic_and_preserves_original_alert_in_postgres(self):
+        alice, bob = self.app(1), self.app(2)
+        alice.save_holdings([dict(symbol='005930')])
+        alice.save_rule(dict(symbol='005930', kind='above', value='100'))
+        old = alice.state()['rules'][0]['id']
+        alice.evaluate('005930', dict(price='110', timestamp=time.time(), received_at=time.time()))
+        with ThreadPoolExecutor(4) as pool:
+            ids = list(pool.map(lambda _: alice.rearm_rule(old), range(8)))
+        self.assertEqual(len(set(ids)), 1)
+        self.assertEqual(len(alice.state()['alerts']), 1)
+        self.assertEqual(len(self.app(1).state()['rules']), 2)
+        with self.assertRaises(ValueError):
+            bob.rearm_rule(old)
+
     def test_push_keys_subscriptions_queue_and_logout_persist(self):
         _, token = self.accounts.authenticate('alice', 'postgres-fixture-only', True)
         user = dict(self.accounts.session(token))
@@ -208,6 +222,11 @@ class PostgresTests(unittest.TestCase):
         for _ in range(2):
             push.queue(user, alert_id, created, 'Fixture alert', 'Synthetic fixture price')
         self.assertEqual(push.state(user['id'], token)['jobs'], {'pending': 1})
+        push.queue(user, 100, created, 'Fixture rule', 'Synthetic fixture price')
+        self.assertEqual(push.alert_states(user['id'], [100]), {'100': {'pending': 1}})
+        self.assertEqual(push.alert_states(user['id']+1, [100]), {})
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('DELETE FROM push_jobs WHERE alert_id=?', (100,))
         self.assertNotIn(push.private_key, json.dumps(push.state(user['id'], token)))
         with patch.object(push, 'send', return_value='accepted') as send:
             push.deliver()

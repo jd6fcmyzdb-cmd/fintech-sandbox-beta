@@ -130,7 +130,7 @@ class App:
                 );
             """)
             for table, fields in {
-                'rules': [('config', "TEXT NOT NULL DEFAULT ''")],
+                'rules': [('config', "TEXT NOT NULL DEFAULT ''"), ('rearmed_from', 'INTEGER')],
                 'quotes': [('received_at', 'REAL NOT NULL DEFAULT 0'),
                            ('eligible', 'INTEGER NOT NULL DEFAULT 1'), ('source', "TEXT NOT NULL DEFAULT 'legacy'")],
                 'alerts': [('received_at', 'REAL NOT NULL DEFAULT 0'), ('source', "TEXT NOT NULL DEFAULT 'legacy'"),
@@ -197,6 +197,40 @@ class App:
         if self.demo or not callable(getattr(type(self.market), 'indicator_snapshot', None)):
             raise ValueError('실제 일봉 시세를 연결해 주세요.')
         return self.market.indicator_snapshot(symbol)
+
+    def rearm_rule(self, rule_id):
+        if type(rule_id) is not int or rule_id <= 0:
+            raise ValueError('다시 감시할 규칙을 선택하세요.')
+        with closing(self.db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            rule = db.execute('SELECT * FROM rules WHERE id=?', (rule_id,)).fetchone()
+            if not rule or rule['mode'] != self.mode:
+                raise ValueError('이 계정의 현재 모드에서 등록한 규칙만 다시 감시할 수 있습니다.')
+            if rule['enabled']:
+                raise ValueError('이미 감시 중인 규칙입니다.')
+            prior = db.execute('SELECT id FROM rules WHERE rearmed_from=?', (rule_id,)).fetchone()
+            if prior:
+                return prior['id']  # A retry or double-click cannot create duplicate subscriptions.
+            if db.execute('SELECT count(*) FROM rules WHERE enabled=1').fetchone()[0] >= 100:
+                raise ValueError('활성 룰은 최대 100개입니다.')
+            holding = db.execute('SELECT * FROM holdings WHERE symbol=?', (rule['symbol'],)).fetchone()
+            if not holding:
+                raise ValueError('보유 종목을 먼저 등록하세요.')
+            if rule['kind'] == 'indicators':
+                if self.demo or not callable(getattr(type(self.market), 'indicator_snapshot', None)):
+                    raise ValueError('실제 일봉 시세를 연결해 주세요.')
+                config = json.dumps(validate_config(json.loads(rule['config'])), allow_nan=False)
+                value = threshold = '0'
+            else:
+                value, threshold = rule_values(dict(kind=rule['kind'], value=rule['value']), holding)
+                config = ''
+            cached = db.execute('SELECT timestamp FROM quotes WHERE symbol=? AND mode=? AND source=?',
+                                (rule['symbol'], self.mode, self.source)).fetchone()
+            last_quote = max(rule['last_quote'], cached['timestamp'] if cached else 0)
+            return db.execute('INSERT INTO rules(symbol,kind,value,threshold,created,mode,config,rearmed_from,last_quote) '
+                              'VALUES(?,?,?,?,?,?,?,?,?) RETURNING id',
+                              (rule['symbol'], rule['kind'], str(value), str(threshold), time.time(),
+                               self.mode, config, rule_id, last_quote)).fetchone()[0]
 
     def preview_indicators(self, data):
         symbol = supported_symbol(data['symbol'])
@@ -512,6 +546,7 @@ class Handler(BaseHTTPRequestHandler):
                 result.update(self.server.market.view(row['symbol'] for row in result['holdings']))
             result['interval'] = INTERVAL
             result['push'] = self.server.push.state(user['id'], self.token())
+            result['push']['alerts'] = self.server.push.alert_states(user['id'], [row['id'] for row in result['alerts']])
             result['capture_ai'] = self.server.vision.state(user['id'])
             result['account'] = dict(expires=user['expires'],weekly_report=self.server.accounts.setting(f"weekly-report-{user['id']}"))
             self.reply(result)
@@ -601,6 +636,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(app.weekly_report())
             elif self.path == '/api/rules':
                 app.save_rule(data)
+            elif self.path == '/api/rules/rearm':
+                return self.reply(dict(id=app.rearm_rule(data.get('id'))))
             elif self.path == '/api/rule-preview':
                 if self.server.public_origin and data.get('source') != 'market':
                     raise ValueError('배포 앱은 저장된 실제 일봉으로만 미리 보기를 제공합니다.')

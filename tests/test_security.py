@@ -95,6 +95,20 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertIn('Secure', headers['Set-Cookie'])
         return headers['Set-Cookie'].split(';', 1)[0]
 
+    def test_rearm_route_is_account_scoped_and_retry_safe(self):
+        alice, bob = self.signup('alice'), self.signup('bob')
+        self.call('/api/holdings', dict(rows=[dict(symbol='005930')]), alice)
+        self.assertEqual(self.call('/api/rules', dict(symbol='005930', kind='above', value='100'), alice)[0], 200)
+        rule_id = json.loads(self.call('/api/state', cookie=alice)[2])['rules'][0]['id']
+        self.call('/api/cancel', dict(id=rule_id), alice)
+        self.assertEqual(self.call('/api/rules/rearm', dict(id=rule_id), bob)[0], 400)
+        self.assertEqual(self.call('/api/rules/rearm', dict(id=rule_id), alice, 'https://evil.example')[0], 403)
+        first = self.call('/api/rules/rearm', dict(id=rule_id), alice)
+        again = self.call('/api/rules/rearm', dict(id=rule_id), alice)
+        self.assertEqual(first[0], 200)
+        self.assertEqual(json.loads(first[2]), json.loads(again[2]))
+        self.assertEqual(len(json.loads(self.call('/api/state', cookie=alice)[2])['rules']), 2)
+
     def test_session_isolation_and_csrf(self):
         self.assertEqual(self.call('/api/state')[0], 401)
         alice = self.signup('alice')

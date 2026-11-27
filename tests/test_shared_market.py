@@ -96,6 +96,30 @@ class SharedMarketTests(unittest.TestCase):
         self.assertNotIn('private', stock['error'])
         self.assertTrue(stock['error'])
 
+    def test_view_distinguishes_waiting_open_stale_error_and_holiday(self):
+        with patch('shared_market.time.time', return_value=BASE):
+            waiting = self.market.view(['005930'])['quotes'][0]
+        self.assertEqual(waiting['status'], 'waiting')
+        self.only_samsung_due()
+        self.market.step(now=BASE)
+        with patch('shared_market.time.time', return_value=BASE+1):
+            ready = self.market.view(['005930'])['quotes'][0]
+        self.assertEqual(ready['status'], 'ready')
+        self.assertEqual(ready['market']['state'], 'open')
+        with patch('shared_market.time.time', return_value=BASE+1801):
+            self.assertEqual(self.market.view(['005930'])['quotes'][0]['status'], 'stale')
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('UPDATE market_symbols SET error=? WHERE symbol=?', ('fixture failure', '005930'))
+        with patch('shared_market.time.time', return_value=BASE+2):
+            failed = self.market.view(['005930'])['quotes'][0]
+        self.assertEqual(failed['status'], 'error')
+        self.assertFalse(failed['eligible'])
+        holiday = datetime(2026,11,26,16,tzinfo=timezone.utc).timestamp()
+        with closing(self.accounts.connect()) as db, db:
+            db.execute('UPDATE market_symbols SET price=?,timestamp=?,received_at=? WHERE symbol=?', ('100',holiday-86400,holiday-86400,'AMD'))
+        with patch('shared_market.time.time', return_value=holiday):
+            self.assertEqual(self.market.view(['AMD'])['quotes'][0]['status'], 'holiday')
+
     def test_rich_history_update_emits_daily_snapshot_and_survives_restart(self):
         from datetime import date, timedelta
         last = date(2026,11,20)
@@ -131,7 +155,7 @@ class SharedMarketTests(unittest.TestCase):
         self.assertTrue(partial['error'])
 
     def test_market_hours_weekends_and_us_daylight_saving(self):
-        friday_close = datetime(2026, 11, 20, 7, 0, tzinfo=timezone.utc).timestamp()
+        friday_close = datetime(2026, 11, 20, 7, 30, tzinfo=timezone.utc).timestamp()
         monday_open = datetime(2026, 11, 23, 0, 0, tzinfo=timezone.utc).timestamp()
         self.assertEqual(next_quote_time('005930', friday_close), monday_open)
         self.assertTrue(session_open('005930', BASE))

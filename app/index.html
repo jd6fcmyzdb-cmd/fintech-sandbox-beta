@@ -219,7 +219,7 @@ li:first-child{padding-top:4px}
 .quote-row{display:block}
 .quote-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .quote-top>strong{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.quote-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}
+.quote-meta{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}
 .quote-meta small{font-size:10px}
 .alert-row{align-items:flex-start;justify-content:flex-start}
 .alert-dot{width:9px;height:9px;background:var(--blue);border-radius:50%;margin-top:6px;flex-shrink:0}
@@ -1137,19 +1137,30 @@ function render() {
   if (test?.confirmed_at) byId('push-status').textContent = '사용자가 이 기기의 테스트 알림 수신을 확인했습니다. ' + new Date(test.confirmed_at * 1000).toLocaleString('ko-KR');
   const check = state.last_check;
   byId('monitor-status').textContent = check
-    ? '마지막 확인 ' + new Date(check.timestamp * 1000).toLocaleString('ko-KR') + ' · '
-      + check.checked + '개 종목 확인' + (check.skipped?.length ? ' · 장 종료 또는 오래된 시세로 판정 보류 ' + check.skipped.join(', ') : '')
+    ? '최근 시세 저장 ' + new Date(check.timestamp * 1000).toLocaleString('ko-KR', {timeZone:'Asia/Seoul'}) + ' (한국 시간) · '
+      + check.checked + '개 종목 · 서버가 장중 약 10분 간격으로 공유 시세를 조회합니다. 시세·장 상태는 아래에서 확인하세요.'
       + (check.failures.length
         ? ' · ' + check.failures.map(symbol => symbol + ': ' + (check.errors?.[symbol] || '조회 실패')).join(' / ') : '')
     : '서버가 저장한 시세를 표시합니다. 첫 시세를 준비 중인 종목은 잠시 기다려 주세요.';
   list('quotes', state.quotes.filter(row => row.mode === state.mode && row.source === state.provider_id), '아직 확인된 시세가 없습니다.', (item, row) => {
     item.className = 'quote-row';
     const top = textNode('div', '', 'quote-top');
-    top.append(assetIdentity(row.symbol), textNode('strong', money(row.price, row.symbol)));
+    top.append(assetIdentity(row.symbol), textNode('strong', row.price == null ? '시세 준비 중' : money(row.price, row.symbol)));
     const meta = textNode('div', '', 'quote-meta');
-    meta.append(textNode('small', '가격 기준 ' + new Date(row.timestamp * 1000).toLocaleString('ko-KR')),
-      textNode('span', row.eligible ? '판정 가능' : '판정 보류', 'badge ' + (row.eligible ? 'active' : 'neutral')));
-    item.append(top, meta, textNode('small', '서버 확인 ' + new Date((row.received_at || row.timestamp) * 1000).toLocaleString('ko-KR')));
+    const moment = stamp => new Date(stamp * 1000).toLocaleString('ko-KR', {timeZone:'Asia/Seoul'});
+    const marketLabel = {open:'정규장 중', preopen:'개장 전', closed:'장 종료', holiday:row.market?.weekend ? '주말 휴장' : '휴장일'}[row.market?.state];
+    const quoteLabel = {waiting:'첫 시세 준비 중',error:'조회 실패 · 재시도 중',stale:'시세 지연 · 판정 보류',ready:'판정 가능',closing:'마감 시세 · 판정 가능',unconfirmed:'거래 상태 확인 중'}[row.status]
+      || (row.eligible ? '판정 가능' : '판정 보류');
+    meta.append(textNode('small', row.timestamp ? '가격 기준 ' + moment(row.timestamp) : '가격 미수신'),
+      textNode('span', marketLabel || '장 상태 확인 중', 'badge neutral'),
+      textNode('span', quoteLabel, 'badge ' + (row.eligible ? 'active' : 'neutral')));
+    item.append(top, meta, textNode('small', row.received_at ? '서버 저장 ' + moment(row.received_at) + ' · 한국 시간' : '서버가 첫 시세를 준비하고 있어요.'));
+    if (row.status === 'stale') item.append(textNode('small', '오래된 가격으로 알림을 보내지 않습니다. 새 시세가 들어오면 다시 판단해요.'));
+    if (row.status === 'closing') item.append(textNode('small', '마감 후 도착한 당일 정규장 시세를 확인했습니다. 마감 1시간 이내에서만 지연된 조건을 판단해요.'));
+    if (row.market?.early_close) item.append(textNode('small', '오늘은 조기 폐장 · 마감 ' + moment(row.market.closes_at)));
+    if (row.market?.state !== 'open' && row.market?.next_open_at) item.append(textNode('small', '다음 정규장 ' + moment(row.market.next_open_at)));
+    if (row.next_quote_at) item.append(textNode('small', row.next_quote_at * 1000 > Date.now() ? '다음 조회 예정 ' + moment(row.next_quote_at) : '다음 시세 조회 대기 중'));
+    if (row.error) item.append(textNode('small', row.error));
   });
   byId('test-form').hidden = !demo;
   byId('check').hidden = demo;
@@ -1198,6 +1209,14 @@ function render() {
       cancel.textContent = '중지';
       cancel.onclick = () => run(cancel, async () => { await api('cancel', {id: row.id}); await refresh(); return '룰을 중지했습니다.'; });
       actions.append(cancel);
+    } else if (!state.rules.some(entry => entry.rearmed_from === row.id)) {
+      const rearm = document.createElement('button');
+      rearm.type = 'button'; rearm.className = 'secondary'; rearm.textContent = ['stop','profit'].includes(row.kind) ? '현재 평단으로 다시 감시' : '다시 감시';
+      rearm.title = '새 규칙으로 다시 감시합니다. 손절·익절 기준은 현재 평균 매수가로 다시 계산합니다.';
+      rearm.onclick = () => run(rearm, async () => { await api('rules/rearm', {id:row.id}); await refresh(); return '이전 기록을 보존하고, 새로 들어오는 시세부터 다시 감시합니다.'; });
+      actions.append(rearm);
+    } else {
+      actions.append(textNode('small', '다시 등록한 규칙이 있습니다.'));
     }
   });
   list('alerts', state.alerts, '조건이 충족되면 이곳에 표시됩니다.', (item, row) => {
@@ -1209,6 +1228,13 @@ function render() {
       textNode('small', (row.kind === 'indicators' ? '일봉 기준 ' + row.details.snapshot.day : (row.source === 'yahoo' ? '시세 봉 기준 ' : '가격 관측 ') + new Date(row.timestamp * 1000).toLocaleString('ko-KR')) + ' · 서버 확인 ' + new Date(row.created * 1000).toLocaleString('ko-KR') + ' · '
         + ({yahoo: 'Yahoo 지연 시세', kis: 'KIS', legacy: '이전 기록', test: '테스트'}[row.source] || '시장') + ' · ' + deliveryLabels[row.delivery]));
     item.append(textNode('span', '', 'alert-dot'), content);
+    const jobs = state.push?.alerts?.[String(row.id)] || {};
+    const progress = [];
+    if (jobs.accepted) progress.push('푸시 서버 접수 ' + jobs.accepted + '개 연결');
+    if (jobs.pending || jobs.sending) progress.push('발송 대기·재시도 ' + ((jobs.pending || 0) + (jobs.sending || 0)) + '개');
+    if (jobs.failed) progress.push('발송 실패 ' + jobs.failed + '개');
+    content.append(textNode('small', progress.length ? progress.join(' · ') : '보관된 푸시 발송 기록이 없습니다. 기기 연결 상태를 확인해 주세요.'));
+    if (jobs.accepted) content.append(textNode('small', '푸시 서버 접수는 실제 기기 수신 확인과 다릅니다.'));
   });
 }
 

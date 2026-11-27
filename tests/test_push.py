@@ -59,6 +59,19 @@ class PushTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_subscription(dict(self.subscription, keys={'p256dh': 'bad', 'auth': 'bad'}))
 
+    def test_rule_delivery_summary_is_account_scoped_and_never_exposes_endpoints(self):
+        _, other_token = self.accounts.authenticate('alice', 'only-for-tests-2026')
+        self.push.register(self.user['id'], other_token,
+                           dict(self.subscription, endpoint=self.subscription['endpoint']+'-second'))
+        self.queue()
+        with closing(self.accounts.connect()) as db, db:
+            db.execute("UPDATE push_jobs SET status='accepted' WHERE id=(SELECT min(id) FROM push_jobs)")
+        summary = self.push.alert_states(self.user['id'], [1])
+        self.assertEqual(summary, {'1': {'accepted': 1, 'pending': 1}})
+        self.assertEqual(self.push.alert_states(self.user['id']+1, [1]), {})
+        self.assertEqual(self.push.alert_states(self.user['id'], []), {})
+        self.assertNotIn('endpoint', str(summary))
+
     def test_automatic_push_key_persists_and_is_not_exposed(self):
         with patch.dict(os.environ, {'VAPID_PRIVATE_KEY': '', 'VAPID_SUBJECT': ''}):
             first = Push(self.accounts, auto_subject='https://classroom.example')

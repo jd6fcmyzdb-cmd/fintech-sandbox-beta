@@ -183,6 +183,20 @@ class Push:
         return dict(enabled=self.enabled, public_key=self.public_key, subscribed=bool(subscribed), jobs=counts,
                     last_test=last_test)
 
+    def alert_states(self, user_id, alert_ids):
+        ids = [value for value in alert_ids[:100] if type(value) is int and value > 0]
+        if not ids:
+            return {}
+        with closing(self.accounts.connect()) as db:
+            rows = db.execute('SELECT j.alert_id,j.status,count(*) AS count FROM push_jobs j '
+                              'JOIN push_subscriptions p ON p.id=j.subscription_id WHERE p.user_id=? '
+                              'AND j.alert_id IN (' + ','.join('?' for _ in ids) + ') '
+                              'GROUP BY j.alert_id,j.status', (user_id, *ids)).fetchall()
+        result = {}
+        for row in rows:
+            result.setdefault(str(row['alert_id']), {})[row['status']] = row['count']
+        return result
+
     def queue(self, user, alert_id, created, title, body, *, session_digest=None, expires=None, kind='rule'):
         if not self.enabled:
             return 0
