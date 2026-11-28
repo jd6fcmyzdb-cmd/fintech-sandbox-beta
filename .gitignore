@@ -9,3 +9,8 @@ app/data/
 *.pem
 uploads/
 tmp/
+*.age
+*.pgdump
+*.dump
+*identity*.txt
+backups/
