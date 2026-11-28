@@ -175,6 +175,20 @@ class HttpSecurityTests(unittest.TestCase):
             quote.assert_not_called()
             history.assert_not_called()
 
+    def test_validation_history_is_authenticated_and_scoped_to_own_account(self):
+        alice,bob=self.signup('alice'),self.signup('bob')
+        self.call('/api/holdings',dict(rows=[dict(symbol='005930')]),alice)
+        with patch.object(self.server.market,'history',return_value=[('2026-11-26','100')]):
+            status,_,body=self.call('/api/rule-preview',dict(symbol='005930',kind='above',value='90',source='market'),alice)
+        self.assertEqual(status,200,body)
+        row_id=json.loads(body)['validation_id']
+        self.assertEqual(self.call('/api/validations',{})[0],401)
+        self.assertEqual(self.call('/api/validations',{},alice,origin='https://evil.example')[0],403)
+        self.assertEqual(json.loads(self.call('/api/validations',{},alice)[2])['total'],1)
+        self.assertEqual(json.loads(self.call('/api/validations',{},bob)[2])['total'],0)
+        self.assertEqual(self.call('/api/validations/detail',dict(id=row_id),bob)[0],400)
+        self.assertEqual(self.call('/api/validations/detail',dict(id=row_id),alice)[0],200)
+
     def test_indicator_configuration_is_scoped_and_cache_reads_never_fetch_upstream(self):
         alice, bob = self.signup('alice'), self.signup('bob')
         self.call('/api/holdings', dict(rows=[dict(symbol='005930')]), alice)

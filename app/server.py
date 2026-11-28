@@ -129,6 +129,11 @@ class App:
                     price TEXT NOT NULL, timestamp REAL NOT NULL, created REAL NOT NULL,
                     mode TEXT NOT NULL, delivery TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS rule_validations (
+                    id INTEGER PRIMARY KEY, created REAL NOT NULL,
+                    symbol TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL,
+                    request TEXT NOT NULL, summary TEXT NOT NULL, result TEXT NOT NULL
+                );
             """)
             for table, fields in {
                 'rules': [('config', "TEXT NOT NULL DEFAULT ''"), ('rearmed_from', 'INTEGER')],
@@ -243,10 +248,54 @@ class App:
         from datetime import date, timedelta
         cutoff = (date.fromisoformat(bars[-1]['day']) - timedelta(days=90)).isoformat()
         points = [dict(row, matched=matches(config, row)) for row in calculate_series(bars) if row['day'] >= cutoff]
-        return dict(symbol=symbol, name=STOCKS[symbol], description=describe(config), config=config,
+        result = dict(symbol=symbol, name=STOCKS[symbol], description=describe(config), config=config,
                     points=points, first_alert=next((i for i, row in enumerate(points) if row['matched'] is True), None),
                     evaluated=sum(row['matched'] is not None for row in points),
                     matched_days=sum(row['matched'] is True for row in points), source='market')
+        return self.record_validation(dict(symbol=symbol,kind='indicators',config=config,source='market'), result)
+
+    def record_validation(self, request, result):
+        """Store the exact successful result; later price or holding edits cannot rewrite it."""
+        result = dict(result,provider_id=self.source)
+        points = result['points']
+        first = result['first_alert']
+        summary = dict(name=result['name'], description=result.get('description', ''),
+                       threshold=result.get('threshold'), evaluated=result['evaluated'],
+                       matched_days=result['matched_days'],
+                       first_day=(points[first].get('day') or points[first].get('date')) if first is not None else None,
+                       start=(points[0].get('day') or points[0].get('date')) if points else None,
+                       end=(points[-1].get('day') or points[-1].get('date')) if points else None,
+                       engine='daily-close-v1')
+        with closing(self.db()) as db, db:
+            row_id = db.execute('INSERT INTO rule_validations(created,symbol,kind,source,request,summary,result) '
+                                'VALUES(?,?,?,?,?,?,?) RETURNING id',
+                                (time.time(), request['symbol'], request['kind'], request['source'],
+                                 json.dumps(request,allow_nan=False),json.dumps(summary,allow_nan=False),
+                                 json.dumps(result,allow_nan=False))).fetchone()[0]
+        return dict(result, validation_id=row_id)
+
+    def validation_history(self, before=None):
+        if before is not None and (type(before) is not int or not 0 < before < 2**63):
+            raise ValueError('검증 기록의 페이지를 확인하세요.')
+        with closing(self.db()) as db:
+            total = db.execute('SELECT count(*) FROM rule_validations').fetchone()[0]
+            query = 'SELECT id,created,symbol,kind,source,request,summary FROM rule_validations'
+            rows = db.execute(query + (' WHERE id<?' if before else '') + ' ORDER BY id DESC LIMIT 21',
+                              (before,) if before else ()).fetchall()
+        items = [dict(row) for row in rows[:20]]
+        for row in items:
+            row['request'],row['summary'] = json.loads(row['request']),json.loads(row['summary'])
+        return dict(items=items,total=total,next_before=items[-1]['id'] if len(rows)>20 else None)
+
+    def validation_detail(self, row_id):
+        if type(row_id) is not int or not 0 < row_id < 2**63:
+            raise ValueError('확인할 검증 기록을 선택하세요.')
+        with closing(self.db()) as db:
+            row = db.execute('SELECT id,created,request,summary,result FROM rule_validations WHERE id=?',(row_id,)).fetchone()
+        if not row:
+            raise ValueError('이 계정의 검증 기록을 찾지 못했습니다.')
+        return dict(id=row['id'],created=row['created'],request=json.loads(row['request']),
+                    summary=json.loads(row['summary']),result=json.loads(row['result']))
 
     def evaluate_indicators(self, symbol, snapshot):
         observed, received = snapshot['as_of'], snapshot['received_at']
@@ -288,9 +337,11 @@ class App:
         points = [dict(date=day, price=price) for day, price in history]
         first_alert = next((i for i, point in enumerate(points)
                             if condition_reached(kind, Decimal(point['price']), threshold)), None)
-        return dict(symbol=symbol, name=holding['name'], kind=kind, threshold=str(threshold),
+        result = dict(symbol=symbol, name=holding['name'], kind=kind, threshold=str(threshold),
                     points=points, first_alert=first_alert, source=source,
+                    evaluated=len(points), matched_days=sum(condition_reached(kind,Decimal(point['price']),threshold) for point in points),
                     provider=getattr(self.market, 'name', '시장 시세'))
+        return self.record_validation(dict(symbol=symbol,kind=kind,value=str(data['value']),threshold=str(threshold),source=source),result)
 
     def evaluate(self, symbol, quote):
         observed = quote['timestamp']
@@ -651,6 +702,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(app.indicator_data(data['symbol']))
             elif self.path == '/api/indicator-preview':
                 return self.reply(app.preview_indicators(data))
+            elif self.path == '/api/validations':
+                return self.reply(app.validation_history(data.get('before')))
+            elif self.path == '/api/validations/detail':
+                return self.reply(app.validation_detail(data.get('id')))
             elif self.path == '/api/cancel':
                 with closing(app.db()) as db, db:
                     db.execute('UPDATE rules SET enabled=0 WHERE id=?', (int(data['id']),))

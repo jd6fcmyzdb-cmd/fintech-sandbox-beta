@@ -119,6 +119,17 @@ class PostgresTests(unittest.TestCase):
             # Fixed SQL string literals must not be interpreted as identifiers.
             self.assertEqual(db.execute("SELECT 'users' AS label").fetchone()['label'], 'users')
 
+    def test_validation_results_persist_in_own_account_tables(self):
+        first,second=self.app(1),self.app(2)
+        first.save_holdings([dict(symbol='005930',average='100')])
+        with patch.object(first.market.__class__,'history',create=True,return_value=[('2026-11-26','120')]):
+            result=first.preview_rule(dict(symbol='005930',kind='profit',value='10',source='market'))
+        restarted=self.app(1)
+        self.assertEqual(restarted.validation_history()['total'],1)
+        self.assertEqual(restarted.validation_detail(result['validation_id'])['summary']['first_day'],'2026-11-26')
+        self.assertEqual(second.validation_history()['total'],0)
+        with self.assertRaises(ValueError):second.validation_detail(result['validation_id'])
+
     def test_ai_test_account_repeats_still_respect_atomic_global_cap(self):
         from capture_ai import CaptureAI, CaptureLimit
         _, token = self.accounts.authenticate('85213', 'postgres-fixture-only', True)
