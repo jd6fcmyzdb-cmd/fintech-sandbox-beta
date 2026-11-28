@@ -1322,7 +1322,7 @@ function render() {
     const main = textNode('div', '', 'rule-main');
     main.append(assetIdentity(row.symbol));
     const target = textNode('div', '');
-    target.append(textNode('strong', row.kind === 'indicators' ? '지표 조합 · ' + (row.config.join === 'all' ? '모두 충족' : '하나라도 충족') : money(row.threshold, row.symbol)),
+    target.append(textNode('strong', row.kind === 'indicators' ? (row.config.conditions.length === 1 ? '개별 지표 알림' : '지표 조합 · ' + (row.config.join === 'all' ? '모두 충족' : '하나라도 충족')) : money(row.threshold, row.symbol)),
       textNode('small', row.kind === 'indicators' ? row.description + ' · 확정 일봉' : mode + types[row.kind]));
     main.append(target);
     const actions = textNode('div', '', 'rule-actions');

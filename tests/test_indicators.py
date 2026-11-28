@@ -67,6 +67,31 @@ class IndicatorMathTests(unittest.TestCase):
 
 
 class IndicatorAlertTests(unittest.TestCase):
+    def test_four_single_condition_rules_emit_independently_and_never_repeat(self):
+        with tempfile.TemporaryDirectory() as directory:
+            market = type('Cache', (), {'source':'yahoo', 'indicator_snapshot':lambda self, symbol: {}})()
+            app = App(Path(directory) / 'portfolio.sqlite3', market=market)
+            app.save_holdings([dict(symbol='005930')])
+            now = time.time()
+            with patch('server.time.time', return_value=now-3600):
+                for metric,op,value in [('rsi','le',70),('volume','ge',1),('drawdown','ge',1),('ma_distance','ge',1)]:
+                    app.save_rule(dict(symbol='005930',kind='indicators',config=config((metric,op,value))))
+            first = dict(price='100',rsi=60,volume=.8,drawdown=0,ma_distance=0,
+                         as_of=now-120,received_at=now,source='yahoo',day='fixture')
+            app.evaluate_indicators('005930',first)
+            self.assertEqual(len(app.state()['alerts']),1)
+            self.assertEqual(app.state()['alerts'][0]['details']['config']['conditions'][0]['metric'],'rsi')
+            self.assertEqual(sum(row['enabled'] for row in app.state()['rules']),3)
+            second = dict(first,volume=1.2,drawdown=2,ma_distance=2,as_of=now-60)
+            app.evaluate_indicators('005930',second)
+            app.evaluate_indicators('005930',second)
+            alerts = app.state()['alerts']
+            self.assertEqual(len(alerts),4)
+            self.assertEqual(len({row['rule_id'] for row in alerts}),4)
+            self.assertEqual({row['details']['config']['conditions'][0]['metric'] for row in alerts},
+                             {'rsi','volume','drawdown','ma_distance'})
+            self.assertFalse(any(row['enabled'] for row in app.state()['rules']))
+
     def test_daily_only_once_and_never_before_registration_or_with_missing_data(self):
         with tempfile.TemporaryDirectory() as directory:
             market = type('Cache', (), {'source':'yahoo', 'indicator_snapshot':lambda self, symbol: {}})()
