@@ -11,7 +11,7 @@ import os
 import requests
 
 URL = 'https://static.toss.im/assets/homepage/newtossim/eng_invest_screen.png'
-IMAGE_SHA256 = 'bf18d951316be125fe7390040e59b1d1d630783f1c0a4d690fcdc1449ae0ea55'
+IMAGE_SHA256 = '603d0017e6d9611df48eebaad8f4e97be238a31d792fd1331ea5a5f2884171fc'
 SCHEMA = {'type': 'object', 'properties': {'holdings': {'type': 'array', 'maxItems': 8,
     'items': {'type': 'object', 'properties': {
         'visible_name': {'type': 'string'}, 'name_clear': {'type': 'boolean'},
