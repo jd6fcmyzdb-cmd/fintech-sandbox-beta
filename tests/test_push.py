@@ -151,12 +151,34 @@ class PushTests(unittest.TestCase):
         self.assertEqual(len(self.jobs()), 1)
         self.assertFalse(self.push.state(self.user['id'], self.token)['subscribed'])
         self.assertTrue(self.push.state(self.user['id'], token)['subscribed'])
+
         with patch.object(self.push, 'send', return_value='expired'):
             self.push.deliver()
         self.push.register(self.user['id'], token, self.subscription, automatic=True)
         self.assertFalse(self.push.state(self.user['id'], token)['subscribed'])
         self.push.register(self.user['id'], token, self.subscription)
         self.assertTrue(self.push.state(self.user['id'], token)['subscribed'])
+
+    def test_expired_login_stops_delivery_and_relogin_sync_receives_new_events(self):
+        self.queue()
+        with closing(self.accounts.connect()) as db,db:
+            db.execute('UPDATE sessions SET expires=0 WHERE user_id=?',(self.user['id'],))
+        self.assertIsNone(self.accounts.session(self.token))
+        with patch.object(self.push,'send') as send:
+            self.push.deliver()
+            send.assert_not_called()
+        with self.assertRaises(ValueError):
+            self.push.register(self.user['id'],self.token,self.subscription,automatic=True)
+        _,token=self.accounts.authenticate('alice','only-for-tests-2026')
+        self.push.register(self.user['id'],token,self.subscription,automatic=True)
+        self.assertTrue(self.push.state(self.user['id'],token)['subscribed'])
+        self.assertEqual(self.jobs(),[])  # Expired-session jobs must not replay.
+        self.queue(alert_id=2)
+        with patch.object(self.push,'send',return_value='accepted') as send:
+            self.push.deliver()
+            self.push.deliver()
+            self.assertEqual(send.call_count,1)
+        self.assertEqual(self.jobs()[0]['status'],'accepted')
 
     def test_explicit_off_survives_late_sync_and_account_switch_requires_explicit_connect(self):
         self.queue()

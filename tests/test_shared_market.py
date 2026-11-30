@@ -166,6 +166,30 @@ class SharedMarketTests(unittest.TestCase):
         self.assertEqual(next_history_time('005930', BASE),
                          datetime(2026, 11, 23, 7, 15, tzinfo=timezone.utc).timestamp())
 
+    def test_invalid_daily_close_preserves_snapshot_then_recovers_on_retry(self):
+        bars=[dict(day=f'2026-11-{day}',price='100',high='110',volume='100') for day in (18,19,20)]
+        class RichFeed:
+            name,source='missing-close fixture','yahoo'
+            def daily_bars(self,symbol):return bars
+        self.only_samsung_due()
+        with closing(self.accounts.connect()) as db,db:
+            db.execute('UPDATE market_symbols SET next_quote=?,next_history=? WHERE symbol=?',(BASE+10000,BASE,'005930'))
+        self.market.provider=RichFeed()
+        self.assertIsNotNone(self.market.step(now=BASE))
+        initial=self.market.indicator_snapshot('005930')['snapshot']
+        bars[-1]['price']='NaN'
+        with closing(self.accounts.connect()) as db,db:
+            db.execute('UPDATE market_symbols SET next_history=? WHERE symbol=?',(BASE+10,'005930'))
+        self.assertIsNone(self.market.step(now=BASE+10))
+        failed=self.market.indicator_snapshot('005930')
+        self.assertEqual(failed['snapshot'],initial)
+        self.assertTrue(failed['error'])
+        self.assertEqual(self.market.daily_history('005930')[-1]['price'],'100')
+        bars[-1]['price']='105'
+        restarted=SharedMarket(self.accounts,RichFeed(),now=BASE+310)
+        self.assertIsNotNone(restarted.step(now=BASE+310))
+        self.assertEqual(restarted.indicator_snapshot('005930')['snapshot']['price'],'105')
+
 
 if __name__ == '__main__':
     unittest.main()
