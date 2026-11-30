@@ -195,6 +195,60 @@ class App:
             db.execute('INSERT INTO rules(symbol,kind,value,threshold,created,mode,config) VALUES(?,?,?,?,?,?,?)',
                        (symbol, kind, str(value), str(threshold), time.time(), self.mode, config))
 
+    def save_rule_batch(self, data):
+        """Validate the entire selection before inserting; retries skip active duplicates."""
+        symbols = data.get('symbols')
+        if (not isinstance(symbols, list) or not 1 <= len(symbols) <= 50
+                or any(not isinstance(s, str) for s in symbols) or len(set(symbols)) != len(symbols)):
+            raise ValueError('서로 다른 보유 종목을 1~50개 선택하세요.')
+        symbols = [supported_symbol(s) for s in symbols]
+        if len(set(symbols)) != len(symbols):
+            raise ValueError('같은 종목이 중복 선택되었습니다.')
+        kind = data.get('kind')
+        if not isinstance(kind, str) or kind not in TYPES:
+            raise ValueError('알림 조건을 선택하세요.')
+        config = ''
+        if kind == 'indicators':
+            if self.demo or not callable(getattr(type(self.market), 'indicator_snapshot', None)):
+                raise ValueError('실제 일봉 시세가 연결된 앱에서 지표 규칙을 등록할 수 있습니다.')
+            config = json.dumps(validate_config(data.get('config')), sort_keys=True, allow_nan=False)
+        if kind in ('above', 'below') and len({BY_SYMBOL[s]['currency'] for s in symbols}) > 1:
+            raise ValueError('목표가를 일괄 등록할 때는 같은 통화의 종목을 선택하세요. 국내·미국을 함께 선택하려면 지표나 손익률을 사용하세요.')
+        with closing(self.db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            prepared, missing_average = [], []
+            for symbol in symbols:
+                holding = db.execute('SELECT * FROM holdings WHERE symbol=?', (symbol,)).fetchone()
+                if not holding:
+                    raise ValueError('선택한 종목이 내 포트폴리오에 없습니다. 종목 목록을 다시 확인하세요.')
+                if kind in ('stop', 'profit') and not holding['average']:
+                    missing_average.append(holding['name'])
+                    continue
+                value, threshold = (0, 0) if kind == 'indicators' else rule_values(data, holding)
+                prepared.append((symbol,kind,str(value),str(threshold),config))
+            if missing_average:
+                raise ValueError('평균 매수가를 먼저 입력해 주세요: ' + ', '.join(missing_average) + '. 이번 선택은 모두 등록하지 않았습니다.')
+            existing = set()
+            for row in db.execute('SELECT symbol,kind,value,threshold,config FROM rules WHERE enabled=1 AND mode=?', (self.mode,)):
+                normalized = json.dumps(validate_config(json.loads(row['config'])),sort_keys=True,allow_nan=False) if row['kind']=='indicators' else ''
+                existing.add((row['symbol'],row['kind'],Decimal(row['value']),Decimal(row['threshold']),normalized))
+            pending, skipped = [], []
+            for row in prepared:
+                key = (row[0],row[1],Decimal(row[2]),Decimal(row[3]),row[4])
+                if key in existing:
+                    skipped.append(row[0])
+                else:
+                    pending.append(row)
+            if db.execute('SELECT count(*) FROM rules WHERE enabled=1').fetchone()[0] + len(pending) > 100:
+                raise ValueError('활성 룰은 계정당 최대 100개입니다. 이번 선택은 모두 등록하지 않았습니다.')
+            created = []
+            now = time.time()
+            for symbol,kind,value,threshold,config in pending:
+                row = db.execute('INSERT INTO rules(symbol,kind,value,threshold,created,mode,config) VALUES(?,?,?,?,?,?,?) RETURNING id',
+                                 (symbol,kind,value,threshold,now,self.mode,config)).fetchone()
+                created.append(dict(id=row[0],symbol=symbol))
+        return dict(created=created,skipped=skipped)
+
     def indicator_data(self, symbol):
         symbol = supported_symbol(symbol)
         with closing(self.db()) as db:
@@ -692,6 +746,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(app.weekly_report())
             elif self.path == '/api/rules':
                 app.save_rule(data)
+            elif self.path == '/api/rules/batch':
+                return self.reply(app.save_rule_batch(data))
             elif self.path == '/api/rules/rearm':
                 return self.reply(dict(id=app.rearm_rule(data.get('id'))))
             elif self.path == '/api/rule-preview':

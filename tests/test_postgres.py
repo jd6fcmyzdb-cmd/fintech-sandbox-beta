@@ -53,6 +53,20 @@ class PostgresTests(unittest.TestCase):
         return App(path, market=type('Market', (), {'source': 'yahoo'})(),
                    database=Database(path, f'fintech_user_{user_id}', self.url))
 
+    def test_batch_registration_is_atomic_and_deduplicated_across_instances(self):
+        _, token = self.accounts.authenticate('batchfixture','postgres-fixture-only',True)
+        user_id = self.accounts.session(token)['id']
+        first, second = self.app(user_id), self.app(user_id)
+        first.save_holdings([dict(symbol='005930',average='100000'),dict(symbol='AAPL',average='200'),dict(symbol='MSFT')])
+        with self.assertRaises(ValueError):
+            first.save_rule_batch(dict(symbols=['005930','MSFT'],kind='stop',value='7'))
+        self.assertEqual(first.state()['rules'],[])
+        request = dict(symbols=['005930','AAPL'],kind='stop',value='7')
+        with ThreadPoolExecutor(4) as pool:
+            results=list(pool.map(lambda i:(first if i%2 else second).save_rule_batch(request),range(4)))
+        self.assertEqual(sum(len(r['created']) for r in results),2)
+        self.assertEqual({r['symbol']:float(r['threshold']) for r in first.state()['rules']},{'005930':93000,'AAPL':186})
+
     def test_push_lease_and_endpoint_recovery_across_instances(self):
         from threading import Event
         _, token = self.accounts.authenticate('pushfixture', 'postgres-fixture-only', True)

@@ -95,6 +95,18 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertIn('Secure', headers['Set-Cookie'])
         return headers['Set-Cookie'].split(';', 1)[0]
 
+    def test_batch_route_uses_only_authenticated_holdings(self):
+        alice, bob = self.signup('batchalice'), self.signup('batchbob')
+        self.assertEqual(self.call('/api/holdings',dict(rows=[dict(symbol='005930'),dict(symbol='006400')]),alice)[0],200)
+        request=dict(symbols=['005930','006400'],kind='below',value='100000')
+        self.assertEqual(self.call('/api/rules/batch',request,bob)[0],400)
+        self.assertEqual(self.call('/api/rules/batch',request)[0],401)
+        code,_,body=self.call('/api/rules/batch',request,alice)
+        self.assertEqual(code,200,body)
+        self.assertEqual(len(json.loads(body)['created']),2)
+        self.assertEqual(len(json.loads(self.call('/api/rules/batch',request,alice)[2])['skipped']),2)
+        self.assertEqual(json.loads(self.call('/api/state',cookie=bob)[2])['rules'],[])
+
     def test_rearm_route_is_account_scoped_and_retry_safe(self):
         alice, bob = self.signup('alice'), self.signup('bob')
         self.call('/api/holdings', dict(rows=[dict(symbol='005930')]), alice)
