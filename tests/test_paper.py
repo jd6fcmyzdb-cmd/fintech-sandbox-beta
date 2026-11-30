@@ -1,0 +1,137 @@
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from decimal import Decimal
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'app'))
+from server import App
+from paper import Paper, decision, session_bounds, validate
+
+
+def request(**changes):
+    return dict(dict(symbols=['005930'],model='rsi',params=dict(buy=30,sell=70),
+        krw_budget='1000000',usd_budget='1000',fee_bps='10',slippage_bps='5'),**changes)
+
+
+class PaperTests(unittest.TestCase):
+    def setUp(self):
+        self.directory=tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.app=App(Path(self.directory.name)/'account.sqlite3')
+        self.app.save_holdings([dict(symbol='005930'),dict(symbol='AAPL')])
+        self.paper=self.app.paper
+        self.close,self.expires=session_bounds('005930','2026-11-30')
+        with patch('paper.time.time',return_value=self.close-10000):
+            self.id=self.paper.start(request(symbols=['005930','AAPL']))['id']
+
+    def snapshot(self,day='2026-11-30',rsi=20):
+        close,_=session_bounds('005930',day)
+        return dict(day=day,rsi=rsi,price='100',source='yahoo',as_of=close-1800,received_at=close+1800)
+
+    def quote(self,price,observed=None,**changes):
+        stamp=self.close+19*3600 if observed is None else observed
+        q=dict(price=str(price),timestamp=stamp,received_at=stamp+300,eligible=True,source='yahoo')
+        q.update(changes)
+        self.paper.quote('005930',q,now=stamp+300)
+
+    def test_signal_then_later_quote_fills_round_trip_with_costs_once(self):
+        snap=self.snapshot()
+        self.paper.daily('005930',snap,[],now=self.close+1800)
+        self.paper.daily('005930',snap,[],now=self.close+1900)
+        self.assertEqual(self.paper.state()['event_total'],1)
+        self.assertEqual(self.paper.state()['events'][0]['observed'],self.close)
+        self.quote(100,observed=self.close)
+        self.assertEqual(self.paper.state()['event_total'],1)  # Same signal bar cannot fill.
+        self.quote(100)
+        self.quote(100)
+        state=self.paper.state()
+        self.assertEqual([e['kind'] for e in state['events']],['fill_buy','signal_buy'])
+        p=next(p for p in state['positions'] if p['symbol']=='005930')
+        qty=Decimal('1000000')/(Decimal('100.05')*Decimal('1.001'))
+        self.assertEqual(Decimal(p['quantity']),qty)
+        self.assertLess(Decimal(p['return_pct']),0)
+        second=self.snapshot('2026-12-01',80)
+        close2,_=session_bounds('005930','2026-12-01')
+        self.paper.daily('005930',second,[],now=close2+1800)
+        self.quote(110,observed=close2+19*3600)
+        state=self.paper.state()
+        self.assertEqual(state['event_total'],4)
+        fill=state['events'][0]['details']
+        expected=qty*Decimal('109.945')*Decimal('.999')
+        self.assertEqual(Decimal(fill['cash_after']),expected)
+        self.assertEqual(Decimal(fill['realized_pnl']),expected-1000000)
+        self.assertEqual(set(state['currencies']),{'KRW','USD'})
+        self.assertEqual(state['currencies']['USD']['return_pct'],'0')
+        restored=Paper(self.app.database).state()
+        self.assertEqual(restored['events'],state['events'])
+
+    def test_incomplete_preregistration_stale_and_missing_data_never_trade(self):
+        for snap,now in [(self.snapshot(),self.close+1799),(self.snapshot('2026-11-27'),self.close+1800),
+                         (self.snapshot(),self.expires+1)]:
+            self.paper.daily('005930',snap,[],now=now)
+        self.paper.daily('005930',self.snapshot(rsi=None),[],now=self.close+1800)
+        self.assertEqual(self.paper.state()['event_total'],0)
+        self.paper.daily('005930',self.snapshot(),[],now=self.close+1800)
+        self.quote(100,eligible=False)
+        self.quote(100,received_at=self.close+19*3600-1)
+        self.assertEqual(self.paper.state()['event_total'],1)
+        self.quote(100)
+        self.assertEqual(self.paper.state()['event_total'],2)
+
+    def test_expiration_stop_history_and_single_active_concurrency(self):
+        self.paper.daily('005930',self.snapshot(),[],now=self.close+1800)
+        self.quote(100,observed=self.expires+1)
+        self.assertEqual(self.paper.state()['events'][0]['kind'],'expired')
+        self.assertEqual(self.paper.state()['positions'][0]['quantity'],'0')
+        with self.assertRaises(ValueError):self.paper.start(request())
+        self.paper.stop(self.id)
+        def start(_):
+            try:return self.paper.start(request())
+            except ValueError:return None
+        with ThreadPoolExecutor(4) as pool:results=list(pool.map(start,range(4)))
+        self.assertEqual(sum(r is not None for r in results),1)
+        old=self.paper.state(self.id)
+        self.assertIsNone(old['strategy']['active_slot'])
+        self.assertEqual(old['events'][0]['kind'],'stop')
+        self.assertEqual(len(self.paper.state()['history']),2)
+        with self.assertRaises(ValueError):self.paper.stop(self.id)
+        self.assertEqual(len(self.paper.notifications()),1)
+
+    def test_validation_atomicity_account_scope_and_pagination(self):
+        self.paper.stop(self.id)
+        for bad in [request(symbols=['005930','NVDA']),request(symbols=['AAPL','aapl']),
+                    request(params=dict(buy=80,sell=30)),request(krw_budget='NaN'),
+                    request(model='ma_cross',params=dict(fast=2.5,slow=20))]:
+            with self.assertRaises(ValueError):self.paper.start(bad)
+        self.assertEqual(len(self.paper.state()['history']),1)
+        other=App(Path(self.directory.name)/'other.sqlite3')
+        with self.assertRaises(ValueError):other.paper.state(self.id)
+        with self.assertRaises(ValueError):other.paper.stop(self.id)
+        with closing(self.app.db()) as db,db:
+            for i in range(205):self.paper.event(db,self.id,'005930','expired',self.close,dict(note='fixture'),self.close+i)
+        state=self.paper.state(self.id)
+        older=self.paper.state(self.id,state['next_before'])
+        last=self.paper.state(self.id,older['next_before'])
+        ids=[e['id'] for page in (state,older,last) for e in page['events']]
+        self.assertEqual(len(ids),206)
+        self.assertEqual(len(set(ids)),206)
+        self.assertIsNone(last['next_before'])
+
+    def test_sma_crossings_use_only_past_completed_bars(self):
+        bars=[dict(day=f'2026-11-{i+1:02d}',price=p) for i,p in enumerate([10,10,9,15])]
+        config=validate(request(model='ma_cross',params=dict(fast=2,slow=3)))
+        buy,sell,values=decision(config,dict(day='2026-11-04'),bars+[dict(day='2026-11-05',price=1)])
+        self.assertTrue(buy);self.assertFalse(sell)
+        self.assertEqual(values['fast'],12)
+        price_config=validate(request(model='price_ma',params=dict(period=3)))
+        self.assertTrue(decision(price_config,dict(day='2026-11-04'),bars)[0])
+        bars[-1]['price']=5
+        self.assertFalse(decision(price_config,dict(day='2026-11-04'),bars)[0])
+        self.assertIsNone(decision(config,dict(day='2026-11-03'),bars[:3])[0])
+
+
+if __name__=='__main__':unittest.main()

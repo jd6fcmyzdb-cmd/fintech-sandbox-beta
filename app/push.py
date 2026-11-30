@@ -219,11 +219,11 @@ class Push:
             result.setdefault(str(row['alert_id']), {})[row['status']] = row['count']
         return result
 
-    def queue(self, user, alert_id, created, title, body, *, session_digest=None, expires=None, kind='rule'):
+    def queue(self, user, alert_id, created, title, body, *, session_digest=None, expires=None, kind='rule', url='/#alerts'):
         if not self.enabled:
             return 0
         payload = json.dumps(dict(account=user['username'], title=title, body=body,
-                                  created=created, kind=kind, url='/#alerts',
+                                  created=created, kind=kind, url=url,
                                   tag=f"{kind}-{user['id']}-{alert_id}"), ensure_ascii=False)
         with closing(self.accounts.connect()) as db, db:
             cursor = db.execute("""

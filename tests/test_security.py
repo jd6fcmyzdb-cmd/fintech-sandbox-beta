@@ -107,6 +107,23 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(len(json.loads(self.call('/api/rules/batch',request,alice)[2])['skipped']),2)
         self.assertEqual(json.loads(self.call('/api/state',cookie=bob)[2])['rules'],[])
 
+    def test_paper_routes_are_account_scoped_and_one_active_only(self):
+        from test_paper import request
+        alice,bob=self.signup('paperalice'),self.signup('paperbob')
+        self.call('/api/holdings',dict(rows=[dict(symbol='005930')]),alice)
+        self.assertEqual(self.call('/api/paper/start',request())[0],401)
+        self.assertEqual(self.call('/api/paper/start',request(),bob)[0],400)
+        self.assertEqual(self.call('/api/paper/start',request(),alice,'https://evil.example')[0],403)
+        code,_,body=self.call('/api/paper/start',request(),alice)
+        self.assertEqual(code,200,body)
+        strategy_id=json.loads(body)['id']
+        self.assertEqual(self.call('/api/paper/start',request(),alice)[0],400)
+        self.assertIsNone(json.loads(self.call('/api/state',cookie=bob)[2])['paper']['strategy'])
+        self.assertEqual(self.call('/api/paper/state',dict(id=strategy_id),bob)[0],400)
+        self.assertEqual(self.call('/api/paper/stop',dict(id=strategy_id),bob)[0],400)
+        self.assertEqual(self.call('/api/paper/stop',dict(id=strategy_id),alice)[0],200)
+        self.assertEqual(self.call('/api/paper/start',request(),alice)[0],200)
+
     def test_rearm_route_is_account_scoped_and_retry_safe(self):
         alice, bob = self.signup('alice'), self.signup('bob')
         self.call('/api/holdings', dict(rows=[dict(symbol='005930')]), alice)

@@ -67,6 +67,34 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(sum(len(r['created']) for r in results),2)
         self.assertEqual({r['symbol']:float(r['threshold']) for r in first.state()['rules']},{'005930':93000,'AAPL':186})
 
+    def test_paper_strategy_serialization_fills_and_restart(self):
+        from test_paper import request
+        from paper import session_bounds
+        _,token=self.accounts.authenticate('paperfixture','postgres-fixture-only',True)
+        user_id=self.accounts.session(token)['id']
+        first,second=self.app(user_id),self.app(user_id)
+        first.save_holdings([dict(symbol='005930'),dict(symbol='AAPL')])
+        close,_=session_bounds('005930','2026-11-30')
+        def start(_):
+            try:return first.paper.start(request(symbols=['005930','AAPL']))
+            except ValueError:return None
+        with patch('paper.time.time',return_value=close-10000),ThreadPoolExecutor(4) as pool:
+            results=list(pool.map(start,range(4)))
+        self.assertEqual(sum(r is not None for r in results),1)
+        snap=dict(day='2026-11-30',rsi=20,price='100',source='yahoo',as_of=close,received_at=close+1800)
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda i:(first if i%2 else second).paper.daily('005930',snap,[],now=close+1800),range(4)))
+        stamp=close+19*3600
+        quote=dict(price='100',timestamp=stamp,received_at=stamp+300,eligible=True,source='yahoo')
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda i:(first if i%2 else second).paper.quote('005930',quote,now=stamp+300),range(4)))
+        state=self.app(user_id).paper.state()
+        self.assertEqual([e['kind'] for e in state['events']],['fill_buy','signal_buy'])
+        self.assertEqual(set(state['currencies']),{'KRW','USD'})
+        second.paper.stop(state['strategy']['id'])
+        self.assertIsNone(first.paper.state()['strategy']['active_slot'])
+        self.assertEqual(first.paper.state()['event_total'],3)
+
     def test_push_lease_and_endpoint_recovery_across_instances(self):
         from threading import Event
         _, token = self.accounts.authenticate('pushfixture', 'postgres-fixture-only', True)

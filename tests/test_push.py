@@ -59,6 +59,19 @@ class PushTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_subscription(dict(self.subscription, keys={'p256dh': 'bad', 'auth': 'bad'}))
 
+    def test_paper_events_have_separate_deduplicated_push_ids_and_destination(self):
+        import json
+        from paper import PUSH_BASE
+        created=time.time()
+        self.queue(1,created)
+        for _ in range(2):
+            self.push.queue(self.user,PUSH_BASE+1,created,'가상 매수 시그널','Fixture',kind='paper',url='/#strategy')
+        jobs=self.jobs()
+        self.assertEqual(len(jobs),2)
+        paper=next(j for j in jobs if j['alert_id']==PUSH_BASE+1)
+        self.assertEqual(json.loads(paper['payload'])['url'],'/#strategy')
+        self.assertEqual(json.loads(paper['payload'])['kind'],'paper')
+
     def test_rule_delivery_summary_is_account_scoped_and_never_exposes_endpoints(self):
         _, other_token = self.accounts.authenticate('alice', 'only-for-tests-2026')
         self.push.register(self.user['id'], other_token,

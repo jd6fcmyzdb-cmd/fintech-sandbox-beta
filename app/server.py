@@ -30,6 +30,7 @@ from push import Push
 from yahoo import YahooClient
 from catalog import CATALOG, BY_SYMBOL, STOCKS, supported_symbol
 from shared_market import SharedMarket, INTERVAL
+from paper import Paper, PUSH_BASE
 from indicators import validate_config, describe, matches, calculate_series, readings
 from reporting import alert_message, korea_time, WEEKLY_ID_BASE
 from capture_ai import CaptureAI, CaptureLimit, CONSENT_VERSION
@@ -146,6 +147,7 @@ class App:
                 for name, definition in fields:
                     if name not in columns:
                         db.execute('ALTER TABLE ' + table + ' ADD COLUMN ' + name + ' ' + definition)
+        self.paper = Paper(self.database)
 
     @property
     def mode(self):
@@ -659,6 +661,9 @@ class Handler(BaseHTTPRequestHandler):
             result['capture_ai'] = self.server.vision.state(user['id'])
             result['account'] = dict(expires=user['expires'],weekly_report=self.server.accounts.setting(f"weekly-report-{user['id']}"))
             result['monitoring'] = {worker.name: worker.state() for worker in self.server.workers}
+            result['paper'] = self.server.portfolio(user['id']).paper.state()
+            if result['paper'].get('events'):
+                result['paper']['push'] = self.server.push.alert_states(user['id'],[PUSH_BASE+e['id'] for e in result['paper']['events']])
             self.reply(result)
         else:
             self.reply({'error': '페이지가 없습니다.'}, 404)
@@ -748,6 +753,16 @@ class Handler(BaseHTTPRequestHandler):
                 app.save_rule(data)
             elif self.path == '/api/rules/batch':
                 return self.reply(app.save_rule_batch(data))
+            elif self.path == '/api/paper/start':
+                if app.demo or not isinstance(self.server.market, SharedMarket):
+                    raise ValueError('실제 시세 캐시가 연결된 앱에서 가상 운용을 시작할 수 있습니다.')
+                return self.reply(app.paper.start(data))
+            elif self.path == '/api/paper/stop':
+                app.paper.stop(data.get('id'))
+            elif self.path == '/api/paper/state':
+                result=app.paper.state(data.get('id'),data.get('before'))
+                result['push']=self.server.push.alert_states(user['id'],[PUSH_BASE+e['id'] for e in result.get('events',[])])
+                return self.reply(result)
             elif self.path == '/api/rules/rearm':
                 return self.reply(dict(id=app.rearm_rule(data.get('id'))))
             elif self.path == '/api/rule-preview':
@@ -878,6 +893,14 @@ class SandboxServer(ThreadingHTTPServer):
                 continue
             body = alert_message(alert,STOCKS[alert['symbol']],TYPES[alert['kind']])
             self.push.queue(user, alert['id'], alert['created'], '내 투자 조건 충족을 확인했어요', body)
+        for event in self.portfolio(user['id']).paper.notifications():
+            details=json.loads(event['details'])
+            side='매수' if event['kind'].endswith('buy') else '매도'
+            title='[가상 운용] '+side+(' 시그널' if event['kind'].startswith('signal') else ' 가상 체결')
+            body=STOCKS[event['symbol']]+' · 기준 시각 '+korea_time(event['observed'])
+            body+='\n'+('이후 첫 유효 시세로 가상 체결합니다.' if event['kind'].startswith('signal') else '가정 체결가 '+details['execution_price'])
+            body+='\n실제 주문은 실행하지 않았습니다.'
+            self.push.queue(user,PUSH_BASE+event['id'],event['created'],title,body,kind='paper',url='/#strategy')
 
     def queue_weekly_reports(self, now=None):
         now = time.time() if now is None else now
@@ -910,8 +933,11 @@ class SandboxServer(ThreadingHTTPServer):
             if holding:
                 if quote.get('event') == 'daily':
                     app.evaluate_indicators(symbol, quote['snapshot'])
+                    if symbol in app.paper.symbols():
+                        app.paper.daily(symbol,quote['snapshot'],self.market.daily_history(symbol))
                 else:
                     app.evaluate(symbol, quote)
+                    app.paper.quote(symbol,quote)
                 self.queue_alerts(user)
 
     def reconcile_daily(self, now=None):
@@ -943,6 +969,15 @@ class SandboxServer(ThreadingHTTPServer):
                 app.evaluate(symbol, self.market.quote(symbol))
             except ValueError:
                 continue  # First quote may not have arrived yet.
+        for symbol in app.paper.symbols():
+            if symbol not in snapshots:
+                snapshots[symbol]=self.market.indicator_snapshot(symbol)['snapshot']
+            if snapshots[symbol]:
+                app.paper.daily(symbol,snapshots[symbol],self.market.daily_history(symbol))
+            try:
+                app.paper.quote(symbol,self.market.quote(symbol))
+            except ValueError:
+                pass
         # Includes fulfilled rules: a crash can occur between alert commit and enqueue.
         self.queue_alerts(user)
 

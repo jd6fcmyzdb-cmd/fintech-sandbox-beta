@@ -23,7 +23,7 @@ self.addEventListener('push', event => {
     } finally { clearTimeout(timer); }
     if (!account || account !== payload.account) return;
     await self.registration.showNotification(payload.title, {
-      body: payload.body, tag: payload.tag, icon: '/icon.svg', data: {url: '/#alerts'}
+      body: payload.body, tag: payload.tag, icon: '/icon.svg', data: {url: payload.url === '/#strategy' ? '/#strategy' : '/#alerts'}
     });
   })());
 });
@@ -33,7 +33,8 @@ self.addEventListener('notificationclick', event => {
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
     const existing = windows.find(client => new URL(client.url).origin === self.location.origin);
-    if (existing) { await existing.navigate('/#alerts'); return existing.focus(); }
-    return self.clients.openWindow('/#alerts');
+    const target = event.notification.data?.url === '/#strategy' ? '/#strategy' : '/#alerts';
+    if (existing) { await existing.navigate(target); return existing.focus(); }
+    return self.clients.openWindow(target);
   })());
 });

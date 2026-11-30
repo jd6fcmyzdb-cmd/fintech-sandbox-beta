@@ -1,20 +1,22 @@
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
-async function push(fetch, malformed=false) {
+async function push(fetch, malformed=false, url=undefined) {
   const handlers={}, shown=[];
   const context={self:{addEventListener:(name,fn)=>handlers[name]=fn,
     registration:{showNotification:async(title,options)=>shown.push({title,...options})}},
     fetch, AbortController, setTimeout, clearTimeout};
   vm.runInNewContext(fs.readFileSync('app/sw.js','utf8'),context);
   let work;
-  handlers.push({data:{json:()=>{if(malformed)throw Error('bad json');return {account:'alice',title:'private title',body:'private holdings',tag:'fixture'};}},waitUntil:p=>work=p});
+  handlers.push({data:{json:()=>{if(malformed)throw Error('bad json');return {account:'alice',title:'private title',body:'private holdings',tag:'fixture',url};}},waitUntil:p=>work=p});
   await work;
   return shown;
 }
 (async()=>{
   const own=await push(async()=>({ok:true,json:async()=>({username:'alice'})}));
   assert.equal(own[0].body,'private holdings');
+  assert.equal((await push(async()=>({ok:true,json:async()=>({username:'alice'})}),false,'/#strategy'))[0].data.url,'/#strategy');
+  assert.equal((await push(async()=>({ok:true,json:async()=>({username:'alice'})}),false,'https://evil.example/'))[0].data.url,'/#alerts');
   const other=await push(async()=>({ok:true,json:async()=>({username:'bob'})}));
   assert.equal(other.length,0);
   const expired=await push(async()=>({ok:true,json:async()=>({username:null})}));
