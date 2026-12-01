@@ -52,7 +52,7 @@ def verify(source):
             app.save_holdings([dict(symbol=symbol)])
             with patch('paper.time.time', return_value=timeline[0][0] - 1):
                 strategy = app.paper.start(dict(symbols=[symbol], model=model, params=params,
-                    usd_budget='1000', krw_budget='1000000', fee_bps='10', slippage_bps='5'))
+                    usd_budget='1000', krw_budget='1000000'))
             for now, kind, payload in timeline:
                 if kind == 'daily':
                     close, _ = session_bounds(symbol, daily[payload]['day'])

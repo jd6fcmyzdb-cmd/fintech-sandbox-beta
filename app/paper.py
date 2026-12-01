@@ -10,43 +10,43 @@ from market_schedule import calendar
 PUSH_BASE = 1_000_000_000_000
 MAX_STRATEGIES = 6
 ACTIVE = '(enabled=1 OR active_slot=1)'
-MODELS = {'rsi':'RSI 구간 전략','ma_cross':'이동평균 교차 전략','price_ma':'가격·이동평균 교차 전략'}
+MODELS = {'rsi':'주가 온도로 사고팔기','ma_cross':'짧은 흐름과 긴 흐름 비교하기','price_ma':'가격과 평균 가격 비교하기'}
 
 
 def decimal(value, low, high):
     if isinstance(value, bool):
-        raise ValueError('가상 운용 값을 숫자로 입력하세요.')
+        raise ValueError('가상 투자금을 숫자로 입력하세요.')
     try:
         number = Decimal(str(value))
     except (InvalidOperation, ValueError, TypeError):
-        raise ValueError('가상 운용 값을 숫자로 입력하세요.') from None
+        raise ValueError('가상 투자금을 숫자로 입력하세요.') from None
     if not number.is_finite() or not low <= number <= high:
-        raise ValueError('가상 운용 값이 허용 범위를 벗어났습니다.')
+        raise ValueError('가상 투자금이 허용 범위를 벗어났습니다.')
     return number
 
 
 def validate(data):
     model = data.get('model')
     if not isinstance(model,str) or model not in MODELS:
-        raise ValueError('시그널 전략을 선택하세요.')
+        raise ValueError('신호 전략을 선택하세요.')
     params = data.get('params')
     if not isinstance(params,dict):
         raise ValueError('전략의 매수·매도 기준을 확인하세요.')
     if model == 'rsi':
         if set(params) != {'buy','sell'}:
-            raise ValueError('RSI 매수·매도 값을 확인하세요.')
+            raise ValueError('살 때와 팔 때의 주가 온도을 확인하세요.')
         clean = {key:float(decimal(params[key],0,100)) for key in ('buy','sell')}
         if clean['buy'] >= clean['sell']:
-            raise ValueError('RSI 매수 기준은 매도 기준보다 작아야 합니다.')
+            raise ValueError('살 때의 주가 온도은 팔 때의 주가 온도보다 낮아야 합니다.')
     else:
         keys = ('fast','slow') if model == 'ma_cross' else ('period',)
         if set(params) != set(keys):
-            raise ValueError('이동평균 기간을 확인하세요.')
+            raise ValueError('평균 가격을 계산할 기간을 확인하세요.')
         clean = {}
         for key in keys:
             number = decimal(params[key],2,250)
             if number != int(number):
-                raise ValueError('이동평균 기간은 정수 거래일로 입력하세요.')
+                raise ValueError('평균 가격을 계산할 기간은 장이 열린 날 수를 정수로 입력해 주세요.')
             clean[key] = int(number)
         if model == 'ma_cross' and clean['fast'] >= clean['slow']:
             raise ValueError('단기 기간은 장기 기간보다 작아야 합니다.')
@@ -56,8 +56,7 @@ def validate(data):
     return dict(name=name.strip(),model=model,params=clean,
         krw_budget=str(decimal(data.get('krw_budget','1000000'),1,1_000_000_000)),
         usd_budget=str(decimal(data.get('usd_budget','1000'),1,1_000_000)),
-        fee_bps=str(decimal(data.get('fee_bps','10'),0,100)),
-        slippage_bps=str(decimal(data.get('slippage_bps','5'),0,100)))
+        fee_bps='0', slippage_bps='0')
 
 
 def decision(config, snapshot, bars):
@@ -66,16 +65,16 @@ def decision(config, snapshot, bars):
     if model == 'rsi':
         value = snapshot.get('rsi')
         if value is None:
-            return None,None,dict(reason='RSI 자료 부족')
+            return None,None,dict(reason='주가 온도를 계산할 가격이 부족해요')
         value = float(decimal(value,0,100))
         return value <= params['buy'],value >= params['sell'],dict(rsi=value)
     rows = [bar for bar in bars if bar['day'] <= snapshot['day']]
     if not rows or rows[-1]['day'] != snapshot['day']:
-        return None,None,dict(reason='해당 거래일의 일봉 자료 부족')
+        return None,None,dict(reason='그날 장이 끝난 가격을 기다리고 있어요')
     prices = [float(decimal(b['price'],Decimal('0.00000001'),Decimal('1e12'))) for b in rows]
     required = params['slow'] if model == 'ma_cross' else params['period']
     if len(prices) < required + 1:
-        return None,None,dict(reason=f'{required+1}개 이상의 확정 일봉 필요',bars=len(prices))
+        return None,None,dict(reason=f'{required+1}일 이상의 장 마감 가격이 필요해요',bars=len(prices))
     def mean(period, previous=False):
         end = len(prices) - int(previous)
         return sum(prices[end-period:end])/period
@@ -152,7 +151,7 @@ class Paper:
         config = validate(data)
         symbols = data.get('symbols')
         if not isinstance(symbols,list) or not 1 <= len(symbols) <= 50:
-            raise ValueError('시그널 전략을 적용할 종목을 1~50개 체크하세요.')
+            raise ValueError('신호 전략을 적용할 종목을 1~50개 체크하세요.')
         symbols = [supported_symbol(s) for s in symbols]
         if len(set(symbols)) != len(symbols):
             raise ValueError('중복 없이 종목을 선택하세요.')
@@ -162,8 +161,8 @@ class Paper:
             if len(active)>=MAX_STRATEGIES:
                 raise ValueError(f'계정당 최대 {MAX_STRATEGIES}개 전략을 동시에 운용할 수 있어요.')
             def signature(value):
-                result={k:v for k,v in value.items() if k!='name'}
-                for key in ('krw_budget','usd_budget','fee_bps','slippage_bps'):
+                result={k:v for k,v in value.items() if k not in ('name','fee_bps','slippage_bps')}
+                for key in ('krw_budget','usd_budget'):
                     result[key]=str(Decimal(result[key]).normalize())
                 return result
             for row in active:
@@ -179,7 +178,7 @@ class Paper:
             for symbol in symbols:
                 budget = config['krw_budget' if BY_SYMBOL[symbol]['currency']=='KRW' else 'usd_budget']
                 db.execute('INSERT INTO paper_positions VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                    (strategy_id,symbol,budget,budget,'0','0','0',0,'','새 확정 일봉 대기',''))
+                    (strategy_id,symbol,budget,budget,'0','0','0',0,'','장이 끝난 뒤 새 가격을 기다려요',''))
         return dict(id=strategy_id)
 
     def event(self,db,strategy,symbol,kind,observed,details,now):
@@ -196,8 +195,8 @@ class Paper:
                 raise ValueError('이 계정에서 운용 중인 전략을 선택하세요.')
             now=time.time()
             db.execute('UPDATE paper_strategies SET active_slot=NULL,enabled=0,stopped=? WHERE id=?',(now,strategy_id))
-            db.execute("UPDATE paper_positions SET pending='',status='운용 중지 · 보유분은 마지막 시세로 평가' WHERE strategy_id=?",(strategy_id,))
-            self.event(db,strategy_id,'','stop',now,dict(note='미체결 신호 취소. 가상 보유분을 강제로 매도하지 않았습니다.'),now)
+            db.execute("UPDATE paper_positions SET pending='',status='시험 중지 · 보유 주식은 마지막 확인한 가격으로 계산해요' WHERE strategy_id=?",(strategy_id,))
+            self.event(db,strategy_id,'','stop',now,dict(note='아직 거래하지 않은 신호를 취소했어요. 가상 보유 주식과 기존 기록은 남겨두었어요.'),now)
 
     def symbols(self):
         with closing(self.database.connect()) as db:
@@ -223,7 +222,7 @@ class Paper:
                 held=Decimal(position['quantity'])>0
                 side='sell' if held and sell else 'buy' if not held and buy else None
                 pending=''
-                status='가상 보유 · 매도 신호 대기' if held else '현금 대기 · 매수 신호 대기'
+                status='가상으로 보유 중 · 팔 조건을 기다려요' if held else '살 조건을 기다리고 있어요'
                 if buy is None:
                     status=readings['reason']
                     db.execute('UPDATE paper_positions SET status=? WHERE strategy_id=? AND symbol=?',(status,strategy['id'],symbol))
@@ -231,10 +230,10 @@ class Paper:
                 if side:
                     details=dict(side=side,day=snapshot['day'],readings=readings,config=config,
                         snapshot=snapshot,signal_as_of=close,provider_as_of=snapshot.get('as_of'),
-                        source=snapshot.get('source','yahoo'),note='확정 일봉 이후 첫 유효 시세에서 가상 체결 예정')
+                        source=snapshot.get('source','yahoo'),note='장이 끝난 뒤 조건을 확인했어요. 다음에 확인한 가격으로 가상 매매를 기록해요.')
                     event_id=self.event(db,strategy['id'],symbol,'signal_'+side,close,details,now)
                     pending=json.dumps(dict(side=side,signal_id=event_id,observed=close,expires=expires))
-                    status='다음 유효 시세로 가상 '+('매수' if side=='buy' else '매도')+' 대기'
+                    status='다음에 확인한 가격으로 가상 '+('매수' if side=='buy' else '매도')+' 대기'
                 db.execute('UPDATE paper_positions SET last_day=?,pending=?,status=? WHERE strategy_id=? AND symbol=?',
                     (snapshot['day'],pending,status,strategy['id'],symbol))
 
@@ -255,23 +254,23 @@ class Paper:
                 pending=json.loads(p['pending']) if p['pending'] else None
                 status=p['status']
                 if pending and now>pending['expires']:
-                    self.event(db,strategy['id'],symbol,'expired',observed,dict(signal_id=pending['signal_id'],note='다음 거래 세션 내 유효 시세를 받지 못해 가상 체결하지 않았습니다.'),now)
-                    pending=None;status='시그널 만료 · 새 일봉 대기'
+                    self.event(db,strategy['id'],symbol,'expired',observed,dict(signal_id=pending['signal_id'],note='다음 거래 세션 내 유효 시세를 받지 못해 가상 매매하지 않았습니다.'),now)
+                    pending=None;status='거래할 가격을 받지 못했어요. 다음 조건을 기다려요.'
                 if pending and observed>pending['observed']:
-                    config=json.loads(strategy['config'])
-                    fee=Decimal(config['fee_bps'])/10000;slip=Decimal(config['slippage_bps'])/10000
-                    side=pending['side'];execution=price*(1+slip if side=='buy' else 1-slip)
+                    # Costs are excluded for all future virtual trades, including existing
+                    # strategies. Previously recorded fills and cost bases stay intact.
+                    side=pending['side'];execution=price
                     details=dict(side=side,signal_id=pending['signal_id'],signal_as_of=pending['observed'],
                         quote_price=str(price),execution_price=str(execution),quote_as_of=observed,received_at=received,
-                        source=quote.get('source','yahoo'),fee_bps=config['fee_bps'],slippage_bps=config['slippage_bps'])
+                        source=quote.get('source','yahoo'),fee_bps='0',slippage_bps='0',cost_model='none')
                     if side=='buy' and quantity==0 and cash>0:
-                        quantity=cash/(execution*(1+fee));cost=cash
-                        details.update(quantity=str(quantity),fee=str(quantity*execution*fee),cash_after='0')
-                        cash=Decimal(0);status='가상 보유 · 매도 신호 대기'
+                        quantity=cash/execution;cost=cash
+                        details.update(quantity=str(quantity),fee='0',cash_after='0')
+                        cash=Decimal(0);status='가상으로 보유 중 · 팔 조건을 기다려요'
                     elif side=='sell' and quantity>0:
-                        proceeds=quantity*execution*(1-fee)
-                        details.update(quantity=str(quantity),fee=str(quantity*execution*fee),realized_pnl=str(proceeds-cost),trade_return_pct=str((proceeds/cost-1)*100),cash_after=str(cash+proceeds))
-                        cash+=proceeds;quantity=cost=Decimal(0);status='현금 대기 · 매수 신호 대기'
+                        proceeds=quantity*execution
+                        details.update(quantity=str(quantity),fee='0',realized_pnl=str(proceeds-cost),trade_return_pct=str((proceeds/cost-1)*100),cash_after=str(cash+proceeds))
+                        cash+=proceeds;quantity=cost=Decimal(0);status='살 조건을 기다리고 있어요'
                     else:
                         raise ValueError('가상 포지션 상태가 일치하지 않습니다.')
                     self.event(db,strategy['id'],symbol,'fill_'+side,observed,details,now)
@@ -287,12 +286,12 @@ class Paper:
             active=[dict(r) for r in db.execute('SELECT * FROM paper_strategies WHERE '+ACTIVE+' ORDER BY id DESC')]
             all_positions=[dict(r) for r in db.execute('SELECT p.* FROM paper_positions p JOIN paper_strategies s ON s.id=p.strategy_id WHERE (s.enabled=1 OR s.active_slot=1)')]
             if strategy_id is not None and (type(strategy_id) is not int or strategy_id<1):
-                raise ValueError('가상 운용 기록을 선택하세요.')
+                raise ValueError('가상 투자 기록을 선택하세요.')
             strategy=(db.execute('SELECT * FROM paper_strategies WHERE id=?',(strategy_id,)).fetchone() if strategy_id else
                       db.execute('SELECT * FROM paper_strategies ORDER BY CASE WHEN '+ACTIVE+' THEN 0 ELSE 1 END,id DESC LIMIT 1').fetchone())
             if not strategy:
                 if strategy_id:
-                    raise ValueError('이 계정의 가상 운용 기록이 아닙니다.')
+                    raise ValueError('이 계정의 가상 투자 기록이 아닙니다.')
                 return dict(strategy=None,history=[],active=[],active_count=0,max_active=MAX_STRATEGIES)
             positions=[dict(r) for r in db.execute('SELECT * FROM paper_positions WHERE strategy_id=?',(strategy['id'],))]
             events=[dict(r) for r in db.execute('SELECT * FROM paper_events WHERE strategy_id=?'+(' AND id<?' if before else '')+' ORDER BY id DESC LIMIT 101',

@@ -38,7 +38,7 @@ class PaperTests(unittest.TestCase):
         q.update(changes)
         self.paper.quote('005930',q,now=stamp+300)
 
-    def test_signal_then_later_quote_fills_round_trip_with_costs_once(self):
+    def test_signal_then_later_quote_fills_round_trip_at_observed_price_once(self):
         snap=self.snapshot()
         self.paper.daily('005930',snap,[],now=self.close+1800)
         self.paper.daily('005930',snap,[],now=self.close+1900)
@@ -51,9 +51,11 @@ class PaperTests(unittest.TestCase):
         state=self.paper.state()
         self.assertEqual([e['kind'] for e in state['events']],['fill_buy','signal_buy'])
         p=next(p for p in state['positions'] if p['symbol']=='005930')
-        qty=Decimal('1000000')/(Decimal('100.05')*Decimal('1.001'))
+        qty=Decimal('1000000')/Decimal('100')
         self.assertEqual(Decimal(p['quantity']),qty)
-        self.assertLess(Decimal(p['return_pct']),0)
+        self.assertEqual(Decimal(p['return_pct']),0)
+        self.assertEqual(state['events'][0]['details']['fee'],'0')
+        self.assertEqual(state['events'][0]['details']['execution_price'],'100')
         second=self.snapshot('2026-12-01',80)
         close2,_=session_bounds('005930','2026-12-01')
         self.paper.daily('005930',second,[],now=close2+1800)
@@ -61,7 +63,7 @@ class PaperTests(unittest.TestCase):
         state=self.paper.state()
         self.assertEqual(state['event_total'],4)
         fill=state['events'][0]['details']
-        expected=qty*Decimal('109.945')*Decimal('.999')
+        expected=qty*Decimal('110')
         self.assertEqual(Decimal(fill['cash_after']),expected)
         self.assertEqual(Decimal(fill['realized_pnl']),expected-1000000)
         self.assertEqual(Decimal(fill['trade_return_pct']),(expected/1000000-1)*100)
@@ -69,6 +71,25 @@ class PaperTests(unittest.TestCase):
         self.assertEqual(state['currencies']['USD']['return_pct'],'0')
         restored=Paper(self.app.database).state()
         self.assertEqual(restored['events'],state['events'])
+
+    def test_old_settings_do_not_charge_future_trades_and_history_is_preserved(self):
+        import json
+        with closing(self.app.db()) as db,db:
+            config=json.loads(db.execute('SELECT config FROM paper_strategies WHERE id=?',(self.id,)).fetchone()[0])
+            config.update(fee_bps='10',slippage_bps='5')
+            db.execute('UPDATE paper_strategies SET config=? WHERE id=?',(json.dumps(config),self.id))
+            old=dict(execution_price='100.05',fee='999',fee_bps='10',slippage_bps='5',note='historical record')
+            self.paper.event(db,self.id,'AAPL','fill_buy',self.close-10000,old,self.close-10000)
+        self.paper.daily('005930',self.snapshot(),[],now=self.close+1800)
+        self.quote(100)
+        state=Paper(self.app.database).state(self.id)
+        self.assertEqual(state['events'][-1]['details'],old)
+        self.assertEqual(state['events'][0]['details']['execution_price'],'100')
+        self.assertEqual(state['events'][0]['details']['fee'],'0')
+        self.assertEqual(state['events'][0]['details']['cost_model'],'none')
+        self.assertEqual(validate(request(fee_bps='99',slippage_bps='99'))['fee_bps'],'0')
+        with self.assertRaises(ValueError):
+            self.paper.start(request(symbols=['005930','AAPL'],name='duplicate without costs'))
 
     def test_incomplete_preregistration_stale_and_missing_data_never_trade(self):
         for snap,now in [(self.snapshot(),self.close+1799),(self.snapshot('2026-11-27'),self.close+1800),

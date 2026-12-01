@@ -636,6 +636,8 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 @media(max-width:800px){.nav-list{padding:5px 10px}.nav-button[aria-current=page]{box-shadow:none}.signed-in main{padding:26px 22px 36px}}
 @media(max-width:600px){.signed-in main{padding:24px 16px 32px}.signed-in .topbar{height:58px}.nav-button{min-height:52px;padding:7px 3px;gap:3px}.page-heading h1{font-size:27px}.page-heading{margin-bottom:23px}.page-heading .eyebrow{font-size:11px}.metrics{gap:0;border-radius:14px;margin-bottom:20px}.metric{padding:14px 10px;border-radius:0}.metric-label{font-size:11px}.metric-value strong{font-size:25px}.metric .connection{font-size:17px}.journey{padding:19px 20px;margin-bottom:22px}.journey h2{font-size:19px;line-height:1.6}.journey p{font-size:13px}.journey button{margin-top:14px;min-height:44px}.panel,.indicator-panel{padding:22px 18px;border-radius:16px}.panel-heading h2,.panel h2{font-size:20px;line-height:1.6}.batch-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.batch-tools button{font-size:12px;padding:8px}.batch-stock{padding:12px 10px}.rule-mode-switch button{font-size:12px;min-height:46px;padding:9px 5px}.paper-result-heading{gap:14px}.paper-result-heading h3{font-size:20px}.paper-result-actions{width:100%}.paper-result-actions button{flex:1}.paper-summary-card{padding:20px}.paper-summary-card>strong{font-size:30px}.paper-active-list{grid-template-columns:1fr}.paper-intro{padding:15px}.paper-active-strategy{padding:16px}.paper-active-strategy:has(button[aria-pressed=true]){padding:16px}.auth-intro h1{font-size:33px}.auth-layout{gap:28px}.notification-visual{padding:18px;margin:25px 0}.validation-history{padding:12px 17px}}
 
+
+.rule-explanation{padding:15px 17px;background:#f2f6fc;border-radius:12px;font-size:14px;line-height:1.9;color:#344e70;margin:14px 0 20px;grid-column:1/-1}.indicator-subtitle{max-width:60ch}#paper-model-guide{border-left:3px solid var(--blue)}
 </style>
 </head>
 <body>
@@ -691,24 +693,24 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 <section class="panel" aria-labelledby="portfolio-title"><div class="panel-heading"><div><h2 id="portfolio-title">보유 종목</h2><p>내가 지킬 원칙은 여기서 시작해요.</p></div><span class="count-badge" id="holding-count">0 종목</span></div><ul id="holdings"></ul><div class="next-step"><span>종목을 등록했다면 다음 단계로</span><button type="button" class="secondary" data-open-view="rules">규칙 설정<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div></section>
 <section class="panel import-panel" aria-labelledby="import-title"><div class="import-intro"><div class="import-icon"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg></div><h2 id="import-title">종목 추가하기</h2><p class="panel-copy">증권 앱의 보유 종목 화면을 캡처해 주세요.<br>종목을 읽고, 확인한 뒤 저장할 수 있어요.</p></div><ol class="capture-steps" aria-label="사진 등록 순서"><li>1 · 사진 선택</li><li>2 · 인식 결과 확인·수정</li><li>3 · 종목 저장</li></ol><aside class="capture-warning" id="capture-privacy-warning" role="note"><strong>사진 선택 전, 개인정보를 가려주세요.</strong><p>계좌번호·이름·연락처·비밀번호·인증번호가 보이는 캡처는 올리지 마세요. 필요한 종목 목록만 잘라내고, 총자산·보유금액 등 공개하고 싶지 않은 금융정보는 가려주세요.</p></aside><div><form id="capture-form" class="capture-zone"><strong>캡처 한 장으로 간편하게</strong><label>포트폴리오 캡처<input id="capture" aria-describedby="capture-privacy-warning" type="file" accept="image/png,image/jpeg" required></label><small>PNG 또는 JPG · 최대 8MB</small><button id="capture-submit" disabled>캡처에서 종목 읽기</button><p id="capture-progress" class="capture-progress"></p><figure id="capture-preview" hidden><img id="capture-preview-image" alt="선택한 포트폴리오 원본 사진"><figcaption>선택한 원본 사진<br>기기 안에서만 표시해요.</figcaption></figure></form><div class="privacy-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>사진과 수량·금액은 기기 안에서 읽습니다. AI에는 아래에서 확인한 종목명 후보 텍스트만 전송합니다. 계좌번호·이름·잔액이 포함되지 않았는지 확인해 주세요.</span></div></div><details class="ai-capture"><summary id="ai-capture-title">종목명이 잘못 읽혔나요? <span>AI 보정 · 선택 사항</span></summary><p>AI가 잘못 읽힌 종목명 후보를 보정하고 지원 종목과 대조해요. 계정당 하루 1회 · 한국 시간 자정 초기화.</p><p id="ai-quota" role="status"></p><div id="ai-fragments" aria-label="AI에 전송할 종목명 후보"></div><label class="ai-consent"><input id="ai-consent" type="checkbox">위 목록이 개인정보 없는 종목명 후보임을 확인했고, 선택한 텍스트만 Google Gemini로 전송하는 데 동의합니다.</label><p>원본 사진·전체 OCR·수량·금액은 전송하지 않습니다. 무료 Gemini는 입력·출력을 서비스 개선에 사용할 수 있습니다. AI는 종목명만 보정하며 수량·평균 매수가는 추측하지 않습니다. 분석 요청 이후에는 실패해도 오늘의 1회로 계산합니다.</p><button id="ai-analyze" type="button" class="secondary" disabled>AI로 종목명 보정</button><p id="ai-progress" role="status" aria-live="polite"></p><div id="ai-review" hidden><h4>사진과 비교해 등록할 종목을 선택하세요</h4><ul id="ai-candidates"></ul><p id="ai-excluded"></p><label><input id="ai-review-confirm" type="checkbox">선택한 종목명을 사진과 비교해 확인했습니다.</label><button id="ai-import" type="button" disabled>확인한 후보 가져오기</button><small>아래 등록 후보에 가져온 후 ‘확인한 종목 저장’을 눌러야 포트폴리오에 저장됩니다.</small></div></details><details id="recognized" hidden><summary>인식한 텍스트 확인</summary><textarea id="raw-text" readonly aria-label="인식한 텍스트"></textarea></details><form id="holdings-form"><p id="draft-note" class="draft-note" hidden>종목명·평균 매수가·수량을 사진과 비교해 주세요. 빈칸은 직접 입력하거나 비워둘 수 있어요. 확인 후 아래 저장 버튼을 눌러 주세요.</p><div id="drafts"></div><button id="save-drafts" hidden>확인한 종목 저장</button></form><div class="manual-option"><span>직접 입력해도 괜찮아요.</span><button id="add-draft" type="button" class="secondary" disabled>종목 직접 선택</button></div></section>
 </div></div>
-<div class="view" data-page="rules" hidden><details id="validation-history" class="panel validation-history"><summary>과거 검증 기록 <span id="validation-count">내가 확인한 조건과 결과</span></summary><p>완료된 검증을 계정별로 보관합니다. 알림 규칙 등록·실제 조건 충족 기록과는 별개입니다. 저장 기능 추가 이전의 검증은 포함되지 않습니다.</p><div class="actions"><button id="validation-refresh" type="button" class="secondary">기록 새로고침</button></div><p id="validation-status" role="status"></p><ul id="validation-items"></ul><button id="validation-more" type="button" class="secondary" hidden>이전 기록 더 보기</button><section id="validation-detail" hidden aria-label="저장된 검증 결과"><h3 id="validation-detail-title"></h3><p id="validation-detail-summary"></p><canvas id="validation-chart" role="img" aria-label="검증 당시 종가와 최초 조건 충족 지점"></canvas><small>저장 당시의 일봉 결과입니다. 장중 실제 알림 시점·매매 수익률을 의미하지 않습니다.</small></section></details><section id="rules-empty-guide" class="journey" hidden><div><span class="section-kicker">첫 번째 단계</span><h2>알림을 받을 종목부터 담아 주세요.</h2><p>관심 종목을 등록하면 가격·지표 조건을 설정할 수 있어요.</p></div><button type="button" data-open-view="portfolio">종목 등록하러 가기 →</button></section><section class="panel batch-selection" id="batch-selection" aria-labelledby="batch-title"><div class="panel-heading"><div><span class="section-kicker">1 · 적용할 종목</span><h2 id="batch-title">같은 규칙을 받을 종목을 선택하세요.</h2><p>각 종목이 자기 조건에 도달하면 각각 알려드려요.</p></div><strong id="batch-count" class="count-badge" aria-live="polite">0개 선택</strong></div><div class="batch-tools"><button type="button" class="secondary" data-select-stocks="all">전체 선택</button><button type="button" class="secondary" data-select-stocks="KR">국내만 선택</button><button type="button" class="secondary" data-select-stocks="US">미국만 선택</button><button type="button" class="secondary" data-select-stocks="none">선택 해제</button></div><fieldset id="batch-stocks"><legend class="sr-only">같은 알림 조건을 적용할 내 종목</legend><div id="batch-stock-options" class="batch-stock-options"></div></fieldset><p id="batch-summary" class="batch-summary" aria-live="polite">등록할 종목을 하나 이상 선택해 주세요.</p></section><details class="panel rule-templates" id="rule-template-panel"><summary><strong>빠르게 시작하는 룰 템플릿 3가지</strong><span>과매도·과열·손실 기준 · 펼쳐서 선택</span></summary><span class="section-kicker">2 · 예시로 시작하기 · 선택 사항</span><h2 id="template-title">널리 쓰이는 기준을 알림으로 만나보세요.</h2><p>설정을 불러와 수정하거나, 선택한 종목에 그대로 등록할 수 있어요. 자동 매매는 하지 않습니다.</p><div class="rule-template-grid" id="rule-template-grid"></div><small>RSI 30·70은 널리 쓰이는 과매도·과매수 관찰 기준입니다. 손실률 7%는 수정 가능한 예시값이며, 아래 알림이 반등·하락이나 수익을 보장하지는 않습니다. <a href="https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/rsi" target="_blank" rel="noopener noreferrer">RSI 기준 알아보기</a></small></details><p class="rule-editor-label">내 조건 확인·수정</p><div class="rule-mode-switch" aria-label="규칙 설정 방식"><button type="button" id="mode-indicators" aria-pressed="true">지표 알림</button><button type="button" id="mode-price" aria-pressed="false">가격 알림</button><button type="button" id="mode-paper" aria-pressed="false">매수·매도 전략</button></div><section class="panel paper-panel" id="paper-panel" hidden aria-labelledby="paper-title"><div class="panel-heading"><div><span class="section-kicker">시그널을 가상 운용으로 확인</span><h2 id="paper-title">내 매수·매도 규칙, 기록하며 지켜보세요.</h2><p><span id="paper-limit-text">계정당 최대 6개 전략 · 전략별로 가상 자금과 기록을 분리해요.</span></p></div><span class="count-badge">실제 주문 없음</span></div><div class="paper-method paper-intro"><p><strong>내가 정한 기준으로, 가상 투자를 기록해요.</strong></p><p>등록 후 확정된 일봉으로 매수·매도 신호를 확인하고, 그 이후 첫 유효 시세로 가상 체결합니다.</p><p>과거 거래를 소급 생성하지 않으며 실제 주문은 하지 않아요.</p></div><section id="paper-active-overview" hidden aria-label="운용 중인 가상 전략"><h3 id="paper-active-count"></h3><p class="paper-learning-note">각 전략은 별도 가상 자금으로 운용해요. 같은 종목의 여러 신호를 독립적인 검증 횟수로 해석하지 마세요.</p><div id="paper-active-list" class="paper-active-list"></div></section><button type="button" id="paper-new" class="secondary" hidden aria-controls="paper-form paper-presets" aria-expanded="false">새 전략 추가</button><p class="paper-step-title" id="paper-base-label">1. 기본 전략을 선택하세요</p>
+<div class="view" data-page="rules" hidden><details id="validation-history" class="panel validation-history"><summary>과거 가격으로 시험한 기록 <span id="validation-count">내가 확인한 조건과 결과</span></summary><p>완료한 시험 결과를 계정별로 보관합니다. 알림 규칙 등록·실제 조건 충족 기록과는 별개입니다. 저장 기능 추가 이전의 검증은 포함되지 않습니다.</p><div class="actions"><button id="validation-refresh" type="button" class="secondary">기록 새로고침</button></div><p id="validation-status" role="status"></p><ul id="validation-items"></ul><button id="validation-more" type="button" class="secondary" hidden>이전 기록 더 보기</button><section id="validation-detail" hidden aria-label="저장된 검증 결과"><h3 id="validation-detail-title"></h3><p id="validation-detail-summary"></p><canvas id="validation-chart" role="img" aria-label="검증 당시 장 마감 가격과 최초 조건 충족 지점"></canvas><small>저장 당시의 하루 가격으로 시험한 결과예요. 장중 실제 알림 시점·매매 수익률을 의미하지 않습니다.</small></section></details><section id="rules-empty-guide" class="journey" hidden><div><span class="section-kicker">첫 번째 단계</span><h2>알림을 받을 종목부터 담아 주세요.</h2><p>관심 종목을 등록하면 가격·지표 조건을 설정할 수 있어요.</p></div><button type="button" data-open-view="portfolio">종목 등록하러 가기 →</button></section><section class="panel batch-selection" id="batch-selection" aria-labelledby="batch-title"><div class="panel-heading"><div><span class="section-kicker">1 · 적용할 종목</span><h2 id="batch-title">같은 규칙을 받을 종목을 선택하세요.</h2><p>각 종목이 자기 조건에 도달하면 각각 알려드려요.</p></div><strong id="batch-count" class="count-badge" aria-live="polite">0개 선택</strong></div><div class="batch-tools"><button type="button" class="secondary" data-select-stocks="all">전체 선택</button><button type="button" class="secondary" data-select-stocks="KR">국내만 선택</button><button type="button" class="secondary" data-select-stocks="US">미국만 선택</button><button type="button" class="secondary" data-select-stocks="none">선택 해제</button></div><fieldset id="batch-stocks"><legend class="sr-only">같은 알림 조건을 적용할 내 종목</legend><div id="batch-stock-options" class="batch-stock-options"></div></fieldset><p id="batch-summary" class="batch-summary" aria-live="polite">등록할 종목을 하나 이상 선택해 주세요.</p></section><details class="panel rule-templates" id="rule-template-panel"><summary><strong>바로 써볼 수 있는 알림 예시 3가지</strong><span>많이 떨어졌을 때·많이 올랐을 때·손실이 커질 때</span></summary><span class="section-kicker">2 · 예시로 시작하기 · 선택 사항</span><h2 id="template-title">널리 쓰이는 기준을 알림으로 만나보세요.</h2><p>설정을 불러와 수정하거나, 선택한 종목에 그대로 등록할 수 있어요. 자동 매매는 하지 않습니다.</p><div class="rule-template-grid" id="rule-template-grid"></div><small>주가 온도 30점·70점은 최근 하락·상승 강도를 살펴볼 때 쓰는 예시예요. 손실률 7%는 수정 가능한 예시값이며, 아래 알림이 반등·하락이나 수익을 보장하지는 않습니다. <a href="https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/rsi" target="_blank" rel="noopener noreferrer">RSI 기준 알아보기</a></small></details><p class="rule-editor-label">내 조건 확인·수정</p><div class="rule-mode-switch" aria-label="규칙 설정 방식"><button type="button" id="mode-indicators" aria-pressed="true">주가 상태 알림</button><button type="button" id="mode-price" aria-pressed="false">가격 알림</button><button type="button" id="mode-paper" aria-pressed="false">가상 투자 해보기</button></div><section class="panel paper-panel" id="paper-panel" hidden aria-labelledby="paper-title"><div class="panel-heading"><div><span class="section-kicker">내 규칙으로 사고팔면 어떻게 될까요?</span><h2 id="paper-title">내 매수·매도 규칙, 기록하며 지켜보세요.</h2><p><span id="paper-limit-text">계정당 최대 6개 전략 · 전략별로 가상 자금과 기록을 분리해요.</span></p></div><span class="count-badge">실제 주문 없음</span></div><div class="paper-method paper-intro"><p><strong>내가 정한 기준으로, 가상 투자를 기록해요.</strong></p><p>시작 후 장이 끝난 가격으로 규칙을 확인해요. 조건에 맞으면 그다음 확인한 가격으로 가상 매매를 기록해요.</p><p>시작하기 전의 거래는 만들지 않아요. 실제 주문도 하지 않아요.</p></div><section id="paper-active-overview" hidden aria-label="운용 중인 가상 전략"><h3 id="paper-active-count"></h3><p class="paper-learning-note">규칙마다 가상 투자금을 따로 배정해요. 같은 종목을 여러 규칙으로 시험하면 결과가 비슷할 수 있어요.</p><div id="paper-active-list" class="paper-active-list"></div></section><button type="button" id="paper-new" class="secondary" hidden aria-controls="paper-form paper-presets" aria-expanded="false">새 투자 규칙 추가</button><p class="paper-step-title" id="paper-base-label">1. 기본 전략을 선택하세요</p>
 <div id="paper-presets" class="paper-presets" aria-labelledby="paper-base-label">
-<button type="button" class="secondary" data-paper-preset="rsi" aria-pressed="true"><strong>RSI 구간 전략</strong><span>최근 하락·상승 강도로 판단해요.</span><small>기본값: 30 이하 매수 · 70 이상 매도</small></button>
-<button type="button" class="secondary" data-paper-preset="ma_cross" aria-pressed="false"><strong>이동평균 교차 전략</strong><span>짧은 흐름과 긴 흐름을 비교해요.</span><small>기본값: 50일선 · 200일선</small></button>
-<button type="button" class="secondary" data-paper-preset="price_ma" aria-pressed="false"><strong>가격·평균선 교차 전략</strong><span>주가가 평균선을 넘는 순간을 봐요.</span><small>기본값: 종가 · 20일 평균선</small></button>
+<button type="button" class="secondary" data-paper-preset="rsi" aria-pressed="true"><strong>주가 온도로 사고팔기</strong><span>최근 하락·상승 강도로 판단해요.</span><small>기본값: 30 이하 매수 · 70 이상 매도</small></button>
+<button type="button" class="secondary" data-paper-preset="ma_cross" aria-pressed="false"><strong>짧은 흐름과 긴 흐름 비교하기</strong><span>짧은 흐름과 긴 흐름을 비교해요.</span><small>기본값: 최근 50일 평균 · 200일 평균</small></button>
+<button type="button" class="secondary" data-paper-preset="price_ma" aria-pressed="false"><strong>가격과 평균 가격 비교하기</strong><span>주가가 평균선을 넘는 순간을 봐요.</span><small>기본값: 장 마감 가격 · 최근 20일 평균 가격</small></button>
 </div>
-<form id="paper-form"><label class="paper-name-field">전략 이름 (선택)<input id="paper-name" type="text" maxlength="40" placeholder="예: 단기 평균선 검증"></label>
-<label hidden aria-hidden="true">전략 모델<select id="paper-model" tabindex="-1"><option value="rsi">RSI 구간 전략</option><option value="ma_cross">이동평균 교차 전략 (SMA)</option><option value="price_ma">가격·이동평균 교차 전략 (SMA)</option></select></label>
-<div class="paper-slider-heading"><h3>2. 슬라이더로 내 기준을 정하세요</h3><span id="paper-base-status" class="count-badge">RSI 구간 전략 · 기본값</span></div>
+<form id="paper-form"><aside id="paper-model-guide" class="rule-explanation" role="note"></aside><label class="paper-name-field">규칙 이름 (선택)<input id="paper-name" type="text" maxlength="40" placeholder="예: 나의 첫 투자 규칙"></label>
+<label hidden aria-hidden="true">투자 방법<select id="paper-model" tabindex="-1"><option value="rsi">주가 온도로 사고팔기</option><option value="ma_cross">짧은 흐름과 긴 흐름 비교하기</option><option value="price_ma">가격과 평균 가격 비교하기</option></select></label>
+<div class="paper-slider-heading"><h3>2. 슬라이더로 내 기준을 정하세요</h3><span id="paper-base-status" class="count-badge">주가 온도로 사고팔기 · 기본값</span></div>
 <div class="paper-slider-grid">
-<div id="paper-a-card" class="paper-slider-card"><div class="paper-slider-title"><label id="paper-a-label" for="paper-a">매수 RSI 기준</label><output id="paper-a-value" for="paper-a">30점 이하</output></div><p id="paper-a-help">RSI가 이 값 이하일 때 가상 매수해요.</p><input id="paper-a" type="range" min="0" max="69" step="1" value="30" aria-describedby="paper-a-help paper-a-ends"><div id="paper-a-ends" class="paper-slider-ends"><span></span><span></span></div></div>
-<div id="paper-b-card" class="paper-slider-card"><div class="paper-slider-title"><label id="paper-b-label" for="paper-b">매도 RSI 기준</label><output id="paper-b-value" for="paper-b">70점 이상</output></div><p id="paper-b-help">RSI가 이 값 이상일 때 가상 매도해요.</p><input id="paper-b" type="range" min="31" max="100" step="1" value="70" aria-describedby="paper-b-help paper-b-ends"><div id="paper-b-ends" class="paper-slider-ends"><span></span><span></span></div></div>
+<div id="paper-a-card" class="paper-slider-card"><div class="paper-slider-title"><label id="paper-a-label" for="paper-a">살 때의 주가 온도</label><output id="paper-a-value" for="paper-a">30점 이하</output></div><p id="paper-a-help">주가 온도가 이 값 이하일 때 가상 매수해요.</p><input id="paper-a" type="range" min="0" max="69" step="1" value="30" aria-describedby="paper-a-help paper-a-ends"><div id="paper-a-ends" class="paper-slider-ends"><span></span><span></span></div></div>
+<div id="paper-b-card" class="paper-slider-card"><div class="paper-slider-title"><label id="paper-b-label" for="paper-b">팔 때의 주가 온도</label><output id="paper-b-value" for="paper-b">70점 이상</output></div><p id="paper-b-help">주가 온도가 이 값 이상일 때 가상 매도해요.</p><input id="paper-b" type="range" min="31" max="100" step="1" value="70" aria-describedby="paper-b-help paper-b-ends"><div id="paper-b-ends" class="paper-slider-ends"><span></span><span></span></div></div>
 </div>
-<div class="paper-condition-summary" aria-live="polite"><strong>이렇게 가상 운용해요</strong><p id="paper-config-sentence"></p><small id="paper-selected-note"></small></div>
-<details class="paper-assumptions"><summary>가상 운용 금액·비용 설정</summary><div class="paper-fields"><label>국내 종목당 시작금 (원)<input id="paper-krw" type="number" min="1" max="1000000000" value="1000000" required></label><label>미국 종목당 시작금 (달러)<input id="paper-usd" type="number" min="1" max="1000000" value="1000" required></label><label>편도 수수료 (%)<input id="paper-fee" type="number" min="0" max="1" step="0.01" value="0.10" required></label><label>불리한 체결 차이 (%)<input id="paper-slip" type="number" min="0" max="1" step="0.01" value="0.05" required></label></div><p>종목마다 별도 가상 현금을 배정해 전액 매수·전량 매도합니다. 소수점 수량을 사용하며, 원화와 달러 수익률은 각각 계산해요.</p><p>세금·환율·배당·실제 호가와 유동성은 반영하지 않습니다.</p></details>
+<div class="paper-condition-summary" aria-live="polite"><strong>이렇게 가상 투자해요</strong><p id="paper-config-sentence"></p><small id="paper-selected-note"></small></div>
+<details class="paper-assumptions"><summary>가상 투자금 바꾸기</summary><div class="paper-fields"><label>국내 주식 한 종목에 얼마를 넣어볼까요? (원)<input id="paper-krw" type="number" min="1" max="1000000000" value="1000000" required></label><label>미국 주식 한 종목에 얼마를 넣어볼까요? (달러)<input id="paper-usd" type="number" min="1" max="1000000" value="1000" required></label></div><p>각 종목에 이 금액을 따로 배정해요. 예를 들어 국내 3종목에 100만 원씩 설정하면 총 300만 원으로 시험해요.</p><p>매수 조건이 되면 배정한 금액으로 사고, 매도 조건이 되면 모두 팔았다고 가정해요. 실제 돈은 사용하지 않아요.</p></details>
 <p class="paper-learning-note">학습용 전략 예시이며 수익을 보장하지 않아요. <a href="https://www.fidelity.com/learning-center/trading-investing/technical-analysis/what-is-technical-analysis" target="_blank" rel="noopener noreferrer">지표·이동평균 알아보기</a></p>
-<button id="paper-start">체크한 종목으로 가상 운용 시작</button><p id="paper-start-note" role="status"></p></form><section id="paper-results" aria-live="polite"></section><details class="paper-history"><summary>이전 가상 운용 기록</summary><div id="paper-history-list"></div></details></section><div class="rules-layout indicator-mode" id="rules-layout"><section class="panel indicator-panel" id="indicator-rule-panel" aria-labelledby="indicator-title"><div class="panel-heading"><div><h2 id="indicator-title">알림 조건 만들기</h2><p>필요한 조건만 켜세요. 아래 문장으로 설정을 확인할 수 있어요.</p></div><span class="count-badge">확정 일봉</span></div><form id="indicator-form"><div class="indicator-top-fields"><label hidden aria-hidden="true">자동 선택 종목<select id="indicator-symbol" tabindex="-1"></select></label><div class="condition-choice"><strong>체크한 조건은 기본적으로 모두 확인해요.</strong><label><input type="checkbox" id="indicator-join">하나만 맞아도 알림 받기</label><small>조건을 2개 이상 켜면 선택할 수 있어요. 체크하지 않으면 한 종목이 선택한 조건을 모두 충족할 때 알려요. 종목끼리 동시에 충족할 필요는 없어요.</small></div></div><p class="batch-preview-note">체크한 첫 종목 <strong data-auto-preview-name></strong>의 지표·과거 차트를 자동으로 보여드려요. 알림은 체크한 모든 종목에 각각 등록됩니다.</p><div class="sentence-box"><span>이렇게 알려드릴게요</span><p id="indicator-sentence" aria-live="polite"></p><small>장 마감 후 확정 일봉으로 하루 한 번 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요.</small></div><div class="indicator-cards"><div class="indicator-card" id="indicator-card-rsi"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-rsi" checked><span><strong>종목 온도계</strong><small>RSI · 14거래일</small></span></label><button type="button" class="indicator-help" aria-label="종목 온도계 활용 상황" aria-expanded="false" aria-controls="indicator-help-rsi">?</button></div><p class="indicator-subtitle">최근 주가의 상승·하락 강도를 살펴봐요.</p><p class="indicator-situation" id="indicator-help-rsi" hidden>최근 하락·상승이 강했던 종목을 살펴보고 싶을 때 활용해요.</p><label class="rsi-direction">알림 방향<select id="indicator-rsi-op"><option value="le">이하일 때</option><option value="ge">이상일 때</option></select></label><div class="range-wrap" id="indicator-wrap-rsi" style="--track:linear-gradient(90deg,#86b3ff 0%,#86b3ff 30%,#dce2ec 30%,#dce2ec 70%,#f59b93 70%,#f59b93 100%)"><output class="range-output" id="indicator-output-rsi" for="indicator-range-rsi"></output><input id="indicator-range-rsi" aria-describedby="indicator-ends-rsi indicator-direction-rsi" type="range" min="0" max="100" step="1" value="30" aria-label="종목 온도계 기준"></div><div class="range-legend" id="indicator-ends-rsi"><span><strong>0 · 차가움</strong><small>최근 하락이 강한 구간</small></span><span>50 · 균형</span><span><strong>100 · 뜨거움</strong><small>최근 상승이 강한 구간</small></span></div><p class="range-rule-hint" id="indicator-direction-rsi"></p><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="rsi" data-value="30">30도</button><button type="button" data-indicator-tick="rsi" data-value="70">70도</button></div><p class="indicator-current" id="indicator-current-rsi">최근 확정값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-volume"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-volume"><span><strong>거래 관심도</strong><small>거래량 · 이전 20거래일 평균 대비</small></span></label><button type="button" class="indicator-help" aria-label="거래 관심도 활용 상황" aria-expanded="false" aria-controls="indicator-help-volume">?</button></div><p class="indicator-subtitle">평소보다 거래가 얼마나 활발해졌는지 봐요.</p><p class="indicator-situation" id="indicator-help-volume" hidden>거래가 평소보다 크게 늘어난 종목을 살펴보고 싶을 때 켜보세요.</p><div class="range-wrap" id="indicator-wrap-volume"><output class="range-output" id="indicator-output-volume" for="indicator-range-volume"></output><input id="indicator-range-volume" aria-describedby="indicator-ends-volume" type="range" min="1" max="5" step="0.1" value="3" aria-label="거래 관심도 기준"></div><div class="range-legend" id="indicator-ends-volume"><span><strong>1배 · 평소 수준</strong><small>평소 거래량부터 알림</small></span><span>3배</span><span><strong>5배 · 거래 급증</strong><small>평소의 5배 이상일 때만</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="volume" data-value="2">2배</button><button type="button" data-indicator-tick="volume" data-value="3">3배</button></div><p class="indicator-current" id="indicator-current-volume">최근 확정값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-drawdown"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-drawdown"><span><strong>최고가 대비 하락폭</strong><small>52주 최고가 대비 하락률</small></span></label><button type="button" class="indicator-help" aria-label="최고가 대비 하락폭 활용 상황" aria-expanded="false" aria-controls="indicator-help-drawdown">?</button></div><p class="indicator-subtitle">최근 최고가와 현재 종가의 거리를 확인해요.</p><p class="indicator-situation" id="indicator-help-drawdown" hidden>최고가에서 일정 비율 내려온 종목을 다시 살펴보고 싶을 때 활용해요.</p><div class="range-wrap" id="indicator-wrap-drawdown"><output class="range-output" id="indicator-output-drawdown" for="indicator-range-drawdown"></output><input id="indicator-range-drawdown" aria-describedby="indicator-ends-drawdown" type="range" min="0" max="60" step="1" value="20" aria-label="최고가 대비 하락폭 기준"></div><div class="range-legend" id="indicator-ends-drawdown"><span><strong>0% · 최고가 부근</strong><small>최고가 부근부터 알림</small></span><span>30% 아래</span><span><strong>60% 아래</strong><small>최고가보다 60% 이상 낮을 때</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="drawdown" data-value="10">10%</button><button type="button" data-indicator-tick="drawdown" data-value="20">20%</button></div><p class="indicator-current" id="indicator-current-drawdown">최근 확정값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-ma_distance"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-ma_distance"><span><strong>최근 평균가 대비 위치</strong><small>20거래일 이동평균가 대비</small></span></label><button type="button" class="indicator-help" aria-label="최근 평균가 대비 위치 활용 상황" aria-expanded="false" aria-controls="indicator-help-ma_distance">?</button></div><p class="indicator-subtitle">최근 평균 가격보다 얼마나 아래에 있는지 봐요.</p><p class="indicator-situation" id="indicator-help-ma_distance" hidden>최근 평균 가격보다 내려온 시점에 종목을 다시 살펴보고 싶을 때 켜보세요.</p><div class="range-wrap" id="indicator-wrap-ma_distance"><output class="range-output" id="indicator-output-ma_distance" for="indicator-range-ma_distance"></output><input id="indicator-range-ma_distance" aria-describedby="indicator-ends-ma_distance" type="range" min="0" max="30" step="1" value="10" aria-label="최근 평균가 대비 위치 기준"></div><div class="range-legend" id="indicator-ends-ma_distance"><span><strong>0% · 평균가</strong><small>최근 평균가 이하부터 알림</small></span><span>15% 아래</span><span><strong>30% 아래</strong><small>평균가보다 30% 이상 낮을 때</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="ma_distance" data-value="5">5%</button><button type="button" data-indicator-tick="ma_distance" data-value="10">10%</button></div><p class="indicator-current" id="indicator-current-ma_distance">최근 확정값을 준비하고 있어요.</p></div></div><p id="indicator-data-status" class="indicator-data-status" role="status"></p><div class="indicator-actions"><button id="save-indicators">선택 종목에 지표 알림 등록</button><button id="preview-indicators" type="button" class="secondary">과거 차트로 확인</button></div><p id="indicator-result" class="indicator-result" role="status"></p><div id="indicator-preview" hidden><p id="indicator-preview-summary"></p><canvas id="indicator-chart" role="img" aria-label="확정 일봉 종가와 조건이 처음 충족된 위치"></canvas><p id="indicator-preview-note"></p></div></form></section><section class="panel" id="price-rule-panel" hidden aria-labelledby="rules-title"><div class="panel-heading"><div><h2 id="rules-title">새 알림 규칙</h2><p>언제 알려드릴까요?</p></div><span class="count-badge">나의 기준</span></div><p class="batch-preview-note">같은 비율은 종목별 평균 매수가로 계산해요. 같은 목표 가격은 같은 통화의 종목에만 적용할 수 있어요. 과거 차트는 체크한 첫 종목 <strong data-auto-preview-name></strong>을 자동으로 확인합니다.</p><form id="rule-form"><label hidden aria-hidden="true">자동 선택 종목<select id="symbol" tabindex="-1"></select></label><label>알림 조건<select id="kind"><option value="above">목표가 이상</option><option value="below">목표가 이하</option><option value="stop">평균 매수가 대비 손절률</option><option value="profit">평균 매수가 대비 익절률</option></select></label><label id="value-label">조건 값<input id="value" type="number" step="any" min="0.00000001" placeholder="알림을 받을 기준을 입력하세요" required></label><div class="form-actions"><button id="save-rule">선택 종목에 가격 알림 등록</button><button id="preview-rule" type="button" class="secondary">과거 차트로 확인</button></div><label class="preview-source-label">미리 보기 시세<select id="preview-source"><option value="market">실제 과거 시세</option><option value="sample">시연용 예제 시세</option></select></label></form><div id="rule-preview" hidden><p id="preview-status" role="status"></p><div id="preview-result" hidden><canvas id="rule-chart" role="img" aria-label="일별 종가, 알림 기준가 및 첫 조건 충족 위치"></canvas><p id="preview-alert"></p><small>매 거래일 종가를 비교한 시뮬레이션입니다. 장중에는 다른 시점에 충족될 수 있어요.</small></div></div><p class="rule-note">등록 이후 들어온 시세로 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요. 손절·익절 기준은 등록 당시의 평균 매수가로 계산합니다.</p></section>
-<section class="panel rule-list-panel"><div class="panel-heading"><div><h2>등록한 규칙</h2><p>감시 상태와 충족 여부를 확인하세요.</p></div></div><ul id="rules"></ul><p class="rule-cadence"><strong>선택한 설정 방식의 확인 주기</strong><span id="how-frequency">장 마감 후 확정 일봉으로 확인해요.</span></p></section></div></div>
+<button id="paper-start">체크한 종목으로 가상 투자 시작</button><p id="paper-start-note" role="status"></p></form><section id="paper-results" aria-live="polite"></section><details class="paper-history"><summary>이전 가상 투자 기록</summary><div id="paper-history-list"></div></details></section><div class="rules-layout indicator-mode" id="rules-layout"><section class="panel indicator-panel" id="indicator-rule-panel" aria-labelledby="indicator-title"><div class="panel-heading"><div><h2 id="indicator-title">알림 조건 만들기</h2><p>필요한 조건만 켜세요. 아래 문장으로 설정을 확인할 수 있어요.</p></div><span class="count-badge">장 마감 후 하루 가격</span></div><form id="indicator-form"><div class="indicator-top-fields"><label hidden aria-hidden="true">자동 선택 종목<select id="indicator-symbol" tabindex="-1"></select></label><div class="condition-choice"><strong>체크한 조건은 기본적으로 모두 확인해요.</strong><label><input type="checkbox" id="indicator-join">하나만 맞아도 알림 받기</label><small>조건을 2개 이상 켜면 선택할 수 있어요. 체크하지 않으면 한 종목이 선택한 조건을 모두 충족할 때 알려요. 종목끼리 동시에 충족할 필요는 없어요.</small></div></div><p class="batch-preview-note">체크한 첫 종목 <strong data-auto-preview-name></strong>의 지표·과거 차트를 자동으로 보여드려요. 알림은 체크한 모든 종목에 각각 등록됩니다.</p><div class="sentence-box"><span>이렇게 알려드릴게요</span><p id="indicator-sentence" aria-live="polite"></p><small>장이 끝난 뒤 하루 가격으로 하루 한 번 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요.</small></div><div class="indicator-cards"><div class="indicator-card" id="indicator-card-rsi"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-rsi" checked><span><strong>주가 온도계</strong><small>최근 장이 열린 14일의 오르내림을 0~100점으로 표시해요.</small></span></label><button type="button" class="indicator-help" aria-label="주가 온도계 활용 상황" aria-expanded="false" aria-controls="indicator-help-rsi">?</button></div><p class="indicator-subtitle">낮을수록 최근 하락이, 높을수록 최근 상승이 강했다는 뜻이에요. 30점은 30% 하락했다는 뜻이 아니에요.</p><p class="indicator-situation" id="indicator-help-rsi" hidden>최근 하락·상승이 강했던 종목을 살펴보고 싶을 때 활용해요.</p><label class="rsi-direction">알림 방향<select id="indicator-rsi-op"><option value="le">이하일 때</option><option value="ge">이상일 때</option></select></label><div class="range-wrap" id="indicator-wrap-rsi" style="--track:linear-gradient(90deg,#86b3ff 0%,#86b3ff 30%,#dce2ec 30%,#dce2ec 70%,#f59b93 70%,#f59b93 100%)"><output class="range-output" id="indicator-output-rsi" for="indicator-range-rsi"></output><input id="indicator-range-rsi" aria-describedby="indicator-ends-rsi indicator-direction-rsi" type="range" min="0" max="100" step="1" value="30" aria-label="주가 온도계 기준"></div><div class="range-legend" id="indicator-ends-rsi"><span><strong>0 · 차가움</strong><small>최근 하락이 강한 구간</small></span><span>50 · 균형</span><span><strong>100 · 뜨거움</strong><small>최근 상승이 강한 구간</small></span></div><p class="range-rule-hint" id="indicator-direction-rsi"></p><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="rsi" data-value="30">30점</button><button type="button" data-indicator-tick="rsi" data-value="70">70점</button></div><p class="indicator-current" id="indicator-current-rsi">최근 장 마감 후 값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-volume"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-volume"><span><strong>거래 관심도</strong><small>거래된 주식 수를 평소 20일 평균과 비교해요.</small></span></label><button type="button" class="indicator-help" aria-label="거래 관심도 활용 상황" aria-expanded="false" aria-controls="indicator-help-volume">?</button></div><p class="indicator-subtitle">2배는 평소 100주 거래되던 종목이 200주 이상 거래됐다는 뜻이에요.</p><p class="indicator-situation" id="indicator-help-volume" hidden>거래가 평소보다 크게 늘어난 종목을 살펴보고 싶을 때 켜보세요.</p><div class="range-wrap" id="indicator-wrap-volume"><output class="range-output" id="indicator-output-volume" for="indicator-range-volume"></output><input id="indicator-range-volume" aria-describedby="indicator-ends-volume" type="range" min="1" max="5" step="0.1" value="3" aria-label="거래 관심도 기준"></div><div class="range-legend" id="indicator-ends-volume"><span><strong>1배 · 평소 수준</strong><small>평소 거래량부터 알림</small></span><span>3배</span><span><strong>5배 · 거래 급증</strong><small>평소의 5배 이상일 때만</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="volume" data-value="2">2배</button><button type="button" data-indicator-tick="volume" data-value="3">3배</button></div><p class="indicator-current" id="indicator-current-volume">최근 장 마감 후 값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-drawdown"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-drawdown"><span><strong>최고가 대비 하락폭</strong><small>최근 1년 동안 가장 높았던 가격과 비교해요.</small></span></label><button type="button" class="indicator-help" aria-label="최고가 대비 하락폭 활용 상황" aria-expanded="false" aria-controls="indicator-help-drawdown">?</button></div><p class="indicator-subtitle">최고 10만 원이던 주식이 8만 원이면, 최고가보다 20% 내려온 상태예요.</p><p class="indicator-situation" id="indicator-help-drawdown" hidden>최고가에서 일정 비율 내려온 종목을 다시 살펴보고 싶을 때 활용해요.</p><div class="range-wrap" id="indicator-wrap-drawdown"><output class="range-output" id="indicator-output-drawdown" for="indicator-range-drawdown"></output><input id="indicator-range-drawdown" aria-describedby="indicator-ends-drawdown" type="range" min="0" max="60" step="1" value="20" aria-label="최고가 대비 하락폭 기준"></div><div class="range-legend" id="indicator-ends-drawdown"><span><strong>0% · 최고가 부근</strong><small>최고가 부근부터 알림</small></span><span>30% 아래</span><span><strong>60% 아래</strong><small>최고가보다 60% 이상 낮을 때</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="drawdown" data-value="10">10%</button><button type="button" data-indicator-tick="drawdown" data-value="20">20%</button></div><p class="indicator-current" id="indicator-current-drawdown">최근 장 마감 후 값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-ma_distance"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-ma_distance"><span><strong>최근 평균가 대비 위치</strong><small>최근 장이 열린 20일의 평균 가격과 비교해요.</small></span></label><button type="button" class="indicator-help" aria-label="최근 평균가 대비 위치 활용 상황" aria-expanded="false" aria-controls="indicator-help-ma_distance">?</button></div><p class="indicator-subtitle">최근 평균이 10만 원인데 지금 9만 원이면, 평균보다 10% 낮은 상태예요.</p><p class="indicator-situation" id="indicator-help-ma_distance" hidden>최근 평균 가격보다 내려온 시점에 종목을 다시 살펴보고 싶을 때 켜보세요.</p><div class="range-wrap" id="indicator-wrap-ma_distance"><output class="range-output" id="indicator-output-ma_distance" for="indicator-range-ma_distance"></output><input id="indicator-range-ma_distance" aria-describedby="indicator-ends-ma_distance" type="range" min="0" max="30" step="1" value="10" aria-label="최근 평균가 대비 위치 기준"></div><div class="range-legend" id="indicator-ends-ma_distance"><span><strong>0% · 평균가</strong><small>최근 평균가 이하부터 알림</small></span><span>15% 아래</span><span><strong>30% 아래</strong><small>평균가보다 30% 이상 낮을 때</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="ma_distance" data-value="5">5%</button><button type="button" data-indicator-tick="ma_distance" data-value="10">10%</button></div><p class="indicator-current" id="indicator-current-ma_distance">최근 장 마감 후 값을 준비하고 있어요.</p></div></div><p id="indicator-data-status" class="indicator-data-status" role="status"></p><div class="indicator-actions"><button id="save-indicators">선택 종목에 주가 상태 알림 등록</button><button id="preview-indicators" type="button" class="secondary">과거 차트로 확인</button></div><p id="indicator-result" class="indicator-result" role="status"></p><div id="indicator-preview" hidden><p id="indicator-preview-summary"></p><canvas id="indicator-chart" role="img" aria-label="장 마감 가격과 조건이 처음 충족된 위치"></canvas><p id="indicator-preview-note"></p></div></form></section><section class="panel" id="price-rule-panel" hidden aria-labelledby="rules-title"><div class="panel-heading"><div><h2 id="rules-title">새 알림 규칙</h2><p>언제 알려드릴까요?</p></div><span class="count-badge">나의 기준</span></div><p class="batch-preview-note">같은 비율은 종목별 평균 매수가로 계산해요. 같은 목표 가격은 같은 통화의 종목에만 적용할 수 있어요. 과거 차트는 체크한 첫 종목 <strong data-auto-preview-name></strong>을 자동으로 확인합니다.</p><form id="rule-form"><label hidden aria-hidden="true">자동 선택 종목<select id="symbol" tabindex="-1"></select></label><label>알림 조건<select id="kind"><option value="above">목표가 이상</option><option value="below">목표가 이하</option><option value="stop">산 가격보다 떨어졌을 때</option><option value="profit">산 가격보다 올랐을 때</option></select></label><p id="price-rule-help" class="rule-explanation" role="note"></p><label id="value-label">조건 값<input id="value" type="number" step="any" min="0.00000001" placeholder="알림을 받을 기준을 입력하세요" required></label><div class="form-actions"><button id="save-rule">선택 종목에 가격 알림 등록</button><button id="preview-rule" type="button" class="secondary">과거 차트로 확인</button></div><label class="preview-source-label">미리 보기 시세<select id="preview-source"><option value="market">실제 과거 시세</option><option value="sample">시연용 예제 시세</option></select></label></form><div id="rule-preview" hidden><p id="preview-status" role="status"></p><div id="preview-result" hidden><canvas id="rule-chart" role="img" aria-label="일별 장 마감 가격, 알림 기준가 및 첫 조건 충족 위치"></canvas><p id="preview-alert"></p><small>장이 열린 날의 마감 가격으로 시험한 결과예요. 장중에는 다른 시점에 충족될 수 있어요.</small></div></div><p class="rule-note">등록 이후 들어온 시세로 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요. 오르거나 내린 비율은 등록 당시의 평균 매수가로 계산합니다.</p></section>
+<section class="panel rule-list-panel"><div class="panel-heading"><div><h2>등록한 규칙</h2><p>감시 상태와 충족 여부를 확인하세요.</p></div></div><ul id="rules"></ul><p class="rule-cadence"><strong>선택한 설정 방식의 확인 주기</strong><span id="how-frequency">장이 끝난 뒤 하루 가격으로 확인해요.</span></p></section></div></div>
 <div class="view" data-page="alerts" hidden><section class="panel settings-panel" aria-labelledby="alerts-title"><div><h2 id="alerts-title">휴대폰으로 알림 받기</h2><p id="delivery"></p><p id="push-status" role="status" aria-live="polite"></p><form id="test-form" hidden><label>테스트 종목<select id="test-symbol" required></select></label><label>테스트 가격<input id="test-price" type="number" step="any" min="0.00000001" required></label><button id="test-submit">조건 확인</button></form></div><div class="actions"><button id="enable" type="button" disabled>휴대폰 푸시 알림 켜기</button><button id="push-test" type="button" class="secondary" hidden>알림 수신 확인</button><button id="confirm-push-test" type="button" class="secondary" hidden>이 기기에서 받았어요</button><button id="push-off" type="button" class="secondary" hidden>이 기기 알림 끄기</button></div></section><div class="alerts-layout"><section class="panel"><div class="panel-heading"><div><h2>내 알림 기록</h2><p>어떤 조건이 충족됐는지, 언제 확인했는지 확인하세요.</p></div></div><ul id="alerts"></ul><button id="alerts-more" type="button" class="secondary" aria-controls="alerts" aria-expanded="false" hidden>더보기</button></section><section class="panel"><div class="panel-heading"><h2>내 종목 시세</h2><button id="check" type="button" class="secondary" hidden>저장된 시세 새로고침</button></div><p id="monitor-status" role="status"></p><ul id="quotes"></ul></section></div><details id="account-settings" class="panel account-settings"><summary>로그인 유지 · 주간 리포트</summary><div class="account-settings-body"><p id="session-expires"></p><p>로그인 만료 하루 전, 최근 7일의 규칙·조건 충족 기록을 푸시로 보내드려요. 알림 수신만으로 로그인 기간이 늘어나지는 않습니다.</p><div class="actions"><button id="renew-session" type="button">로그인 7일 유지</button><button id="preview-report" type="button" class="secondary">최근 7일 리포트 보기</button></div><p id="weekly-report" role="status"></p></div></details></div>
 <div class="view" data-page="market" hidden><section class="panel"><div id="catalog-panel"><h2>지원 종목 50개</h2><p id="catalog-status" role="status"></p><div class="market-toolbar"><div class="market-filters"><input id="catalog-search" type="search" placeholder="기업명 또는 종목 코드 검색" aria-label="지원 종목 검색"><select id="catalog-market" aria-label="시장 선택"><option value="">전체 시장</option><option value="KR">국내 25개</option><option value="US">미국 25개</option></select></div><button id="catalog-refresh" type="button" class="secondary">저장된 시세 새로고침</button></div><div class="catalog-scroll"><table><thead><tr><th>시장</th><th>종목</th><th>저장된 가격</th><th>가격 기준 시각</th><th>조회 상태</th></tr></thead><tbody id="catalog-rows"></tbody></table></div><small>시장은 달라도, 원칙은 하나. 국내 25개·미국 25개 기업 중에서 선택하세요.<br>장 종료·지연 시세는 알림 판정을 보류해요. 새로고침은 서버에 저장된 가격만 읽습니다.</small></div></section></div>
 <footer class="workspace-footer"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><div>투자 판단은 내가, 조건 확인은 Fintech Sandbox가. 자동으로 주문하지 않습니다.<p id="mode"></p></div></footer>
@@ -718,7 +720,7 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 <script src="/push_recovery.js"></script>
 <script>
 const byId = id => document.getElementById(id);
-const types = {above: '목표가 이상', below: '목표가 이하', stop: '손절', profit: '익절', indicators: '지표 조합'};
+const types = {above: '목표가 이상', below: '목표가 이하', stop: '산 가격보다 내려감', profit: '산 가격보다 올라감', indicators: '여러 주가 상태'};
 const deliveryLabels = {app: '앱 기록', pending: '이메일 대기', sending: '이메일 전송 중', sent: '이메일 발송', failed: '이메일 발송 실패'};
 let state;
 let latestAlert = null;
@@ -932,13 +934,13 @@ function indicatorPhrase(row) {
   const value = row.value;
   if (row.metric === 'rsi') return ['종목 온도가 ' + value + '도 ' + (row.op === 'le' ? '이하' : '이상'), '이고', '이거나', '이면'];
   if (row.metric === 'volume') return ['거래량이 이전 20거래일 평균의 ' + value + '배 이상', '이고', '이거나', '이면'];
-  if (row.metric === 'drawdown') return ['종가가 52주 최고가보다 ' + value + '% 이상 낮', '고', '거나', '으면'];
-  return ['종가가 20거래일 평균가보다 ' + value + '% 이상 낮', '고', '거나', '으면'];
+  if (row.metric === 'drawdown') return ['장이 끝난 가격이 52주 최고가보다 ' + value + '% 이상 낮', '고', '거나', '으면'];
+  return ['장이 끝난 가격이 20거래일 평균가보다 ' + value + '% 이상 낮', '고', '거나', '으면'];
 }
 
 function indicatorValue(key, value, threshold = false) {
   const number = Number(value).toLocaleString('ko-KR', {maximumFractionDigits: threshold ? 1 : 2});
-  if (key === 'rsi') return number + '도 · ' + (value <= 30 ? '차가운 구간' : value >= 70 ? '뜨거운 구간' : '평온한 구간');
+  if (key === 'rsi') return number + '점 · ' + (value <= 30 ? '차가운 구간' : value >= 70 ? '뜨거운 구간' : '평온한 구간');
   if (key === 'volume') return number + '배' + (threshold ? ' 이상' : '');
   if (value < 0) return Math.abs(Number(value)).toFixed(2) + '% 위';
   return number + '% 아래' + (threshold ? '일 때' : '');
@@ -952,7 +954,7 @@ function updateIndicators(clear = true) {
   const symbol = byId('indicator-symbol').value;
   const name = selectedRuleSymbols.size ? '선택한 ' + selectedRuleSymbols.size + '개 종목 각각' : '선택할 종목 각각';
   const clauses = config.conditions.map(indicatorPhrase);
-  byId('indicator-sentence').textContent = clauses.length ? name + '의 확정 일봉에서 '
+  byId('indicator-sentence').textContent = clauses.length ? name + '의 장 마감 후 하루 가격에서 '
     + clauses.map((clause, i) => clause[0] + clause[i === clauses.length - 1 ? 3 : config.join === 'all' ? 1 : 2]).join(', ')
     + ' 알려드릴게요.' : '사용할 조건을 하나 이상 켜주세요.';
   for (const key of indicatorKeys) {
@@ -966,8 +968,8 @@ function updateIndicators(clear = true) {
     byId('indicator-wrap-' + key).style.setProperty('--range-position', (Number(range.value) - Number(range.min)) / (Number(range.max) - Number(range.min)) * 100 + '%');
     const value = indicatorState?.snapshot?.[key];
     byId('indicator-current-' + key).textContent = value === undefined || value === null
-      ? (indicatorState?.snapshot ? '최근 확정값 · 자료 부족으로 판정 보류' : '최근 확정값 · 데이터 준비 중')
-      : '최근 확정값 · ' + indicatorValue(key, value);
+      ? (indicatorState?.snapshot ? '최근 장 마감 후 값 · 자료 부족으로 판정 보류' : '최근 장 마감 후 값 · 데이터 준비 중')
+      : '최근 장 마감 후 값 · ' + indicatorValue(key, value);
   }
   byId('indicator-direction-rsi').textContent = byId('indicator-rsi-op').value === 'le'
     ? '이하 알림 · 왼쪽일수록 하락 강도가 큰 구간만, 오른쪽일수록 더 넓은 구간에서 알려요.'
@@ -985,7 +987,7 @@ function updateIndicators(clear = true) {
 async function loadIndicatorState(force = false) {
   const symbol = byId('indicator-symbol').value;
   if (!symbol || !state || state.mode === 'test') {
-    byId('indicator-data-status').textContent = state?.mode === 'test' ? '테스트 모드에서는 지표 알림을 등록하지 않습니다. 실제 일봉 시세가 필요해요.' : '먼저 포트폴리오에 종목을 추가해 주세요.';
+    byId('indicator-data-status').textContent = state?.mode === 'test' ? '테스트 모드에서는 주가 상태 알림을 등록하지 않습니다. 실제 일봉 시세가 필요해요.' : '먼저 포트폴리오에 종목을 추가해 주세요.';
     return;
   }
   if (!force && indicatorLoaded === symbol && Date.now() - indicatorFetched < 60000) return;
@@ -998,8 +1000,8 @@ async function loadIndicatorState(force = false) {
     if (sequence !== indicatorFetchSequence || byId('indicator-symbol').value !== symbol) return;
     indicatorState = result;
     byId('indicator-data-status').textContent = result.snapshot
-      ? result.snapshot.day + ' 확정 일봉 기준 · 지표는 장 마감 후 갱신해요. 선택한 지표가 준비되지 않으면 판정을 보류합니다.' + (result.error ? ' · ' + result.error : '')
-      : '첫 지표 데이터를 준비하고 있어요. 규칙을 미리 등록할 수 있으며, 등록 후 완료된 거래일부터 판단합니다.';
+      ? result.snapshot.day + ' 장 마감 후 하루 가격 기준 · 지표는 장 마감 후 갱신해요. 선택한 지표가 준비되지 않으면 판정을 보류합니다.' + (result.error ? ' · ' + result.error : '')
+      : '첫 지표 데이터를 준비하고 있어요. 규칙을 미리 등록할 수 있으며, 등록 후 장이 끝난 날부터 판단합니다.';
     updateIndicators(false);
   } catch (error) {
     if (sequence === indicatorFetchSequence) byId('indicator-data-status').textContent = error.message;
@@ -1018,7 +1020,7 @@ function setRuleMode(mode) {
   byId('rules-layout').classList.toggle('indicator-mode', indicators);
   byId('mode-indicators').setAttribute('aria-pressed', String(indicators));
   byId('mode-price').setAttribute('aria-pressed', String(!indicators && !paperMode));
-  byId('how-frequency').textContent = paperMode ? '확정 일봉으로 시그널을 정하고 이후 첫 유효 시세로 가상 체결해요.' : indicators ? '장 마감 후 확정 일봉으로 확인해요.' : '장중 약 10분 간격으로 확인해요.';
+  byId('how-frequency').textContent = paperMode ? '장 마감 후 하루 가격으로 신호을 정하고 이후 첫 확인한 시세로 가상 매매해요.' : indicators ? '장이 끝난 뒤 하루 가격으로 확인해요.' : '장중 약 10분 간격으로 확인해요.';
   requestAnimationFrame(() => { drawPreview(); drawIndicatorPreview(); });
 }
 byId('mode-indicators').onclick = () => setRuleMode('indicators');
@@ -1148,10 +1150,10 @@ function attachAverageEstimate(row, values) {
   const box = document.createElement('details'); box.className = 'average-estimator';
   const estimateSummary = textNode('summary', '평가금액으로 평균 매수가 추정 · 선택');
   box.append(estimateSummary);
-  const intro = textNode('p', '사진에서 읽힌 값은 틀릴 수 있어요. 평가금액·평가손익·수량을 수정한 뒤 계산값을 가져오세요. 수수료·환율 때문에 실제 평단과 다를 수 있습니다.');
+  const intro = textNode('p', '사진에서 읽힌 값은 틀릴 수 있어요. 평가금액·아직 팔지 않은 주식의 수익·손실·수량을 수정한 뒤 계산값을 가져오세요. 수수료·환율 때문에 실제 평균 매수가과 다를 수 있습니다.');
   const controls = textNode('div', '', 'estimate-fields');
   const fields = {};
-  for (const [key, title] of [['valuation','평가금액'],['profit','평가손익 금액 (손실은 −)'],['rate','수익률 (%) · 선택'],['currency','사진의 금액 통화'],['exchangeRate','환산 환율 (1달러당 원) · 통화가 다를 때']]) {
+  for (const [key, title] of [['valuation','평가금액'],['profit','아직 팔지 않은 주식의 수익·손실 금액 (손실은 −)'],['rate','수익률 (%) · 선택'],['currency','사진의 금액 통화'],['exchangeRate','환산 환율 (1달러당 원) · 통화가 다를 때']]) {
     const label = textNode('label', title);
     const input = document.createElement(key === 'currency' ? 'select' : 'input');
     input.dataset.estimate = key;
@@ -1248,9 +1250,10 @@ function updateRuleField() {
   const kind = byId('kind').value;
   const percent = kind === 'stop' || kind === 'profit';
   byId('value-label').firstChild.textContent = percent
-    ? (kind === 'stop' ? '손절률 (%)' : '익절률 (%)')
+    ? (kind === 'stop' ? '산 가격보다 몇 % 떨어지면 알릴까요?' : '산 가격보다 몇 % 오르면 알릴까요?')
     : '목표가 (' + (/^\d/.test(byId('symbol').value) ? '원' : '달러') + ')';
   byId('value').placeholder = percent ? '예: 5' : '알림을 받을 가격을 입력하세요';
+  byId('price-rule-help').textContent={above:'정한 가격 이상이 되면 알려드려요. 예: 10만 원으로 정하면 가격이 10만 원 이상일 때 알림을 받아요.',below:'정한 가격 이하가 되면 알려드려요. 예: 8만 원으로 정하면 가격이 8만 원 이하일 때 알림을 받아요.',stop:'내가 산 평균 가격에서 얼마나 내려갔는지 봐요. 예: 10만 원에 샀고 5%로 정했다면, 9만 5천 원 이하일 때 알려드려요.',profit:'내가 산 평균 가격에서 얼마나 올랐는지 봐요. 예: 10만 원에 샀고 10%로 정했다면, 11만 원 이상일 때 알려드려요.'}[kind];
   if (kind === 'stop') byId('value').max = '99.99999999';
   else byId('value').removeAttribute('max');
 }
@@ -1353,7 +1356,7 @@ byId('preview-rule').onclick = async () => {
     const target = '기준 ' + money(result.threshold, result.symbol);
     byId('preview-alert').textContent = point
       ? point.date + ' 알림 예시 · ' + result.name + ' ' + types[result.kind]
-        + ' 조건 충족 · 종가 ' + money(point.price, result.symbol) + ' · ' + target
+        + ' 조건 충족 · 장 마감 가격 ' + money(point.price, result.symbol) + ' · ' + target
       : '이 기간에 조건을 충족한 거래일이 없습니다. · ' + target;
     byId('preview-result').hidden = false;
     drawPreview();
@@ -1495,8 +1498,8 @@ function render() {
     const main = textNode('div', '', 'rule-main');
     main.append(assetIdentity(row.symbol));
     const target = textNode('div', '');
-    target.append(textNode('strong', row.kind === 'indicators' ? (row.config.conditions.length === 1 ? '개별 지표 알림' : '지표 조합 · ' + (row.config.join === 'all' ? '모두 충족' : '하나라도 충족')) : money(row.threshold, row.symbol)),
-      textNode('small', row.kind === 'indicators' ? row.description + ' · 확정 일봉' : mode + types[row.kind]));
+    target.append(textNode('strong', row.kind === 'indicators' ? (row.config.conditions.length === 1 ? '개별 주가 상태 알림' : '여러 주가 상태 · ' + (row.config.join === 'all' ? '모두 충족' : '하나라도 충족')) : money(row.threshold, row.symbol)),
+      textNode('small', row.kind === 'indicators' ? row.description + ' · 장 마감 후 하루 가격' : mode + types[row.kind]));
     main.append(target);
     const actions = textNode('div', '', 'rule-actions');
     actions.append(textNode('span', phase, 'badge ' + (alert ? 'blue' : row.enabled ? 'active' : 'neutral')));
@@ -1510,8 +1513,8 @@ function render() {
       actions.append(cancel);
     } else if (!state.rules.some(entry => entry.rearmed_from === row.id)) {
       const rearm = document.createElement('button');
-      rearm.type = 'button'; rearm.className = 'secondary'; rearm.textContent = ['stop','profit'].includes(row.kind) ? '현재 평단으로 다시 감시' : '다시 감시';
-      rearm.title = '새 규칙으로 다시 감시합니다. 손절·익절 기준은 현재 평균 매수가로 다시 계산합니다.';
+      rearm.type = 'button'; rearm.className = 'secondary'; rearm.textContent = ['stop','profit'].includes(row.kind) ? '현재 평균 매수가으로 다시 감시' : '다시 감시';
+      rearm.title = '새 규칙으로 다시 감시합니다. 오르거나 내린 비율은 현재 평균 매수가로 다시 계산합니다.';
       rearm.onclick = () => run(rearm, async () => { await api('rules/rearm', {id:row.id}); await refresh(); return '이전 기록을 보존하고, 새로 들어오는 시세부터 다시 감시합니다.'; });
       actions.append(rearm);
     } else {
@@ -1841,8 +1844,8 @@ form('holdings-form', async () => {
   return rows.length + '개 종목을 저장했습니다.';
 });
 const rulePresets = [
-  {id:'rsi-cold',title:'과매도 구간 관찰',condition:'RSI 30 이하',description:'최근 하락 강도가 컸던 종목을 다시 살펴보는 예시예요.',cadence:'확정 일봉 · 장 마감 후 확인',kind:'indicators',config:{join:'all',conditions:[{metric:'rsi',op:'le',value:30}]}},
-  {id:'rsi-hot',title:'과열 구간 점검',condition:'RSI 70 이상',description:'최근 상승 강도가 컸던 종목을 점검하는 예시예요.',cadence:'확정 일봉 · 장 마감 후 확인',kind:'indicators',config:{join:'all',conditions:[{metric:'rsi',op:'ge',value:70}]}},
+  {id:'rsi-cold',title:'최근 많이 내려간 종목 살펴보기',condition:'주가 온도 30점 이하',description:'최근 하락 강도가 컸던 종목을 다시 살펴보는 예시예요.',cadence:'하루 한 번 · 장이 끝난 뒤 확인',kind:'indicators',config:{join:'all',conditions:[{metric:'rsi',op:'le',value:30}]}},
+  {id:'rsi-hot',title:'최근 많이 오른 종목 살펴보기',condition:'주가 온도 70점 이상',description:'최근 상승 강도가 컸던 종목을 점검하는 예시예요.',cadence:'하루 한 번 · 장이 끝난 뒤 확인',kind:'indicators',config:{join:'all',conditions:[{metric:'rsi',op:'ge',value:70}]}},
   {id:'loss-limit',title:'손실 기준 미리 정하기',condition:'평균 매수가보다 7% 하락',description:'내가 정한 손실 기준을 놓치지 않도록 알려요. 7%는 수정 가능한 예시값이에요.',cadence:'장중 지연 시세 · 평균 매수가 필요',kind:'stop',value:'7'}
 ];
 function renderRuleStocks() {
@@ -1880,7 +1883,7 @@ function updateRuleSelection() {
   byId('batch-summary').textContent = !symbols.length ? '등록할 종목을 하나 이상 선택해 주세요.' : symbols.length + '개 종목에 같은 조건을 각각 적용해요: ' + symbols.map(s => catalog.find(c=>c.symbol===s)?.name || s).join(', ');
   byId('save-rule').textContent = symbols.length ? '선택한 ' + symbols.length + '개 종목에 가격 알림 등록' : '종목을 선택한 뒤 가격 알림 등록';
   byId('save-rule').disabled = !symbols.length;
-  byId('save-indicators').textContent = symbols.length ? '선택한 ' + symbols.length + '개 종목에 지표 알림 등록' : '종목을 선택한 뒤 지표 알림 등록';
+  byId('save-indicators').textContent = symbols.length ? '선택한 ' + symbols.length + '개 종목에 주가 상태 알림 등록' : '종목을 선택한 뒤 주가 상태 알림 등록';
   document.querySelectorAll('[data-preset-register]').forEach(button => { button.disabled = !symbols.length; });
   updateIndicators(false);
   updatePaperSelection();
@@ -1895,7 +1898,7 @@ async function saveSelectedRules(request) {
   const payload = {...request,symbols:[...selectedRuleSymbols]}; delete payload.symbol;
   const result = await api('rules/batch',payload);
   await refresh();
-  return result.created.length + '개 종목에 알림을 등록했어요.' + (result.skipped.length ? ' 같은 조건으로 감시 중인 ' + result.skipped.length + '개 종목은 중복 등록하지 않았어요.' : '') + (request.kind === 'indicators' ? ' 등록 이후 확정된 일봉부터 확인해요.' : ' 등록 이후 도착한 유효 시세로 확인해요.');
+  return result.created.length + '개 종목에 알림을 등록했어요.' + (result.skipped.length ? ' 같은 조건으로 감시 중인 ' + result.skipped.length + '개 종목은 중복 등록하지 않았어요.' : '') + (request.kind === 'indicators' ? ' 등록 이후 장이 끝난 뒤의 하루 가격부터 확인해요.' : ' 시작 후 새로 확인한 가격로 확인해요.');
 }
 function loadRulePreset(preset) {
   if (preset.kind === 'indicators') {
@@ -1917,10 +1920,10 @@ for (const preset of rulePresets) {
 }
 
 let paperDetail=null, paperEventRows=[], paperMore=null, paperPaged=false, paperAdding=false, paperViewSequence=0;
-const paperNames={rsi:'RSI 구간 전략',ma_cross:'이동평균 교차 전략',price_ma:'가격·이동평균 교차 전략'};
+const paperNames={rsi:'주가 온도로 사고팔기',ma_cross:'짧은 흐름과 긴 흐름 비교하기',price_ma:'가격과 평균 가격 비교하기'};
 function paperInput() {
   const model=byId('paper-model').value, a=Number(byId('paper-a').value), b=Number(byId('paper-b').value);
-  return {name:byId('paper-name').value,symbols:[...selectedRuleSymbols],model,params:model==='rsi'?{buy:a,sell:b}:model==='ma_cross'?{fast:a,slow:b}:{period:a},krw_budget:byId('paper-krw').value,usd_budget:byId('paper-usd').value,fee_bps:String(Number(byId('paper-fee').value)*100),slippage_bps:String(Number(byId('paper-slip').value)*100)};
+  return {name:byId('paper-name').value,symbols:[...selectedRuleSymbols],model,params:model==='rsi'?{buy:a,sell:b}:model==='ma_cross'?{fast:a,slow:b}:{period:a},krw_budget:byId('paper-krw').value,usd_budget:byId('paper-usd').value};
 }
 const paperDefaults={rsi:[30,70],ma_cross:[50,200],price_ma:[20,200]};
 function updatePaperModel(reset=true) {
@@ -1929,29 +1932,30 @@ function updatePaperModel(reset=true) {
   for(const input of [a,b]){input.min=model==='rsi'?'0':'2';input.max=model==='rsi'?'100':'250';}
   if(reset){a.value=paperDefaults[model][0];b.value=paperDefaults[model][1];}
   byId('paper-b-card').hidden=model==='price_ma';
-  byId('paper-a-label').textContent=model==='rsi'?'매수 RSI 기준':model==='ma_cross'?'짧은 평균선 기간':'가격과 비교할 평균선 기간';
-  byId('paper-b-label').textContent=model==='rsi'?'매도 RSI 기준':'긴 평균선 기간';
-  byId('paper-a-help').textContent=model==='rsi'?'RSI가 이 값 이하로 내려가면 가상 매수해요.':model==='ma_cross'?'짧은 평균선이 긴 평균선을 위로 넘으면 매수해요.':'종가가 이 기간의 평균선을 위로 넘으면 매수, 아래로 내려가면 매도해요.';
-  byId('paper-b-help').textContent=model==='rsi'?'가상 보유 중 RSI가 이 값 이상으로 오르면 매도해요.':'짧은 평균선이 긴 평균선 아래로 내려가면 매도해요.';
+  byId('paper-a-label').textContent=model==='rsi'?'살 때의 주가 온도':model==='ma_cross'?'최근 흐름을 볼 기간':'평균을 낼 기간';
+  byId('paper-b-label').textContent=model==='rsi'?'팔 때의 주가 온도':'전체 흐름을 볼 기간';
+  byId('paper-a-help').textContent=model==='rsi'?'주가 온도가 이 값 이하로 내려가면 가상 매수해요.':model==='ma_cross'?'짧은 평균선이 긴 평균선을 위로 넘으면 매수해요.':'장이 끝난 가격이 이 기간의 평균선을 위로 넘으면 매수, 아래로 내려가면 매도해요.';
+  byId('paper-b-help').textContent=model==='rsi'?'가상 보유 중 주가 온도가 이 값 이상으로 오르면 매도해요.':'짧은 평균선이 긴 평균선 아래로 내려가면 매도해요.';
+  byId('paper-model-guide').textContent=model==='rsi'?'주가 온도는 최근 오르내림의 강도를 0~100점으로 나타낸 값이에요. 낮으면 최근 하락이, 높으면 상승이 강했어요. 가격이 싸거나 비싸다는 뜻은 아니에요.':model==='ma_cross'?'평균 가격은 최근 며칠의 장 마감 가격을 더해 날짜 수로 나눈 값이에요. 예: 3일 가격이 90·100·110이면 평균은 100이에요. 짧은 평균이 긴 평균을 넘어서는 순간을 살펴봐요. 날짜는 장이 열린 날만 세어요.':'최근 며칠의 평균 가격과 장 마감 가격을 비교해요. 예: 20일 평균이 10만 원이라면, 마감 가격이 그 선을 아래에서 위로 넘을 때 가상으로 사고 반대로 넘을 때 팔아요. 날짜는 장이 열린 날만 세어요.';
   updatePaperSelection();
 }
 function updatePaperSelection(){
   const count=state?.paper?.active_count ?? Number(Boolean(state?.paper?.strategy?.active_slot)),limit=state?.paper?.max_active || 6,active=count>0,model=byId('paper-model').value,a=byId('paper-a'),b=byId('paper-b');
   const hideEditor=active && !paperAdding;
   byId('paper-form').hidden=hideEditor;byId('paper-presets').hidden=hideEditor;byId('paper-base-label').hidden=hideEditor;
-  byId('paper-limit-text').textContent='동시 운용 '+count+' / '+limit+'개 · 전략별 가상 자금과 기록을 분리해요.';
-  byId('paper-new').hidden=!active;byId('paper-new').disabled=count>=limit && !paperAdding;byId('paper-new').textContent=paperAdding?'전략 추가 접기':count>=limit?'최대 '+limit+'개 전략 운용 중':'새 전략 추가';byId('paper-new').setAttribute('aria-expanded',String(paperAdding));
+  byId('paper-limit-text').textContent='시험 중 '+count+' / '+limit+'개 · 규칙마다 투자금과 기록을 따로 보관해요.';
+  byId('paper-new').hidden=!active;byId('paper-new').disabled=count>=limit && !paperAdding;byId('paper-new').textContent=paperAdding?'규칙 추가 접기':count>=limit?'최대 '+limit+'개 규칙 시험 중':'새 투자 규칙 추가';byId('paper-new').setAttribute('aria-expanded',String(paperAdding));
   if(model!=='price_ma'){
     a.max=String(Number(b.value)-1);b.min=String(Number(a.value)+1);
   }
   byId('paper-start').disabled=count>=limit || !selectedRuleSymbols.size || !state || state.mode==='test';
-  byId('paper-start-note').textContent=count>=limit?'동시 운용 한도에 도달했어요. 전략 하나를 중지하면 새 전략을 추가할 수 있습니다.':'등록 이후 완료된 거래일부터 판단해요. 첫 가상 체결 전 수익률은 0%입니다.';
+  byId('paper-start-note').textContent=count>=limit?'동시에 시험할 수 있는 개수에 도달했어요. 규칙 하나를 멈추면 새 규칙을 추가할 수 있어요.':'시작한 뒤 장이 끝난 가격부터 확인해요. 첫 가상 매매 전 수익률은 0%입니다.';
   const x=paperInput(),av=Number(a.value),bv=Number(b.value);
   const customized=av!==paperDefaults[model][0] || (model!=='price_ma' && bv!==paperDefaults[model][1]);
   byId('paper-base-status').textContent=paperNames[model]+' · '+(customized?'내 기준으로 수정':'기본값');
   document.querySelectorAll('[data-paper-preset]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.paperPreset===model)));
   for(const [key,input,value] of [['a',a,av],['b',b,bv]]){
-    const unit=model==='rsi'?'점':'거래일';
+    const unit=model==='rsi'?'점':'일';
     byId('paper-'+key+'-value').textContent=value+unit+(model==='rsi'?(key==='a'?' 이하':' 이상'):'');
     input.setAttribute('aria-valuetext',byId('paper-'+key+'-value').textContent);
     const ends=byId('paper-'+key+'-ends').children;
@@ -1960,21 +1964,24 @@ function updatePaperSelection(){
     const fill=(value-Number(input.min))/(Number(input.max)-Number(input.min))*100;
     input.style.setProperty('--paper-fill',(Number.isFinite(fill)?fill:0)+'%');
   }
-  const description=model==='rsi'?'RSI가 '+x.params.buy+'점 이하이면 매수하고, 보유 중 '+x.params.sell+'점 이상이면 매도해요.':model==='ma_cross'?x.params.fast+'일 평균선이 '+x.params.slow+'일 평균선을 위로 넘으면 매수하고, 아래로 내려가면 매도해요.':'종가가 '+x.params.period+'일 평균선을 위로 넘으면 매수하고, 아래로 내려가면 매도해요.';
+  const description=model==='rsi'?'주가 온도가 '+x.params.buy+'점 이하이면 매수하고, 보유 중 '+x.params.sell+'점 이상이면 매도해요.':model==='ma_cross'?x.params.fast+'일 평균선이 '+x.params.slow+'일 평균선을 위로 넘으면 매수하고, 아래로 내려가면 매도해요.':'장이 끝난 가격이 '+x.params.period+'일 평균선을 위로 넘으면 매수하고, 아래로 내려가면 매도해요.';
   byId('paper-config-sentence').textContent=description;
   byId('paper-selected-note').textContent=selectedRuleSymbols.size?'체크한 '+selectedRuleSymbols.size+'개 종목에 같은 기준을 각각 적용합니다.':'위에서 적용할 종목을 체크해 주세요.';
 }
 byId('paper-model').onchange=()=>updatePaperModel();
-for(const id of ['paper-a','paper-b','paper-krw','paper-usd','paper-fee','paper-slip'])byId(id).addEventListener('input',updatePaperSelection);
+for(const id of ['paper-a','paper-b','paper-krw','paper-usd'])byId(id).addEventListener('input',updatePaperSelection);
 document.querySelectorAll('[data-paper-preset]').forEach(button=>{button.onclick=()=>{byId('paper-model').value=button.dataset.paperPreset;updatePaperModel();status('');};});
-form('paper-form',async()=>{if(!selectedRuleSymbols.size)throw new Error('위에서 가상 운용할 종목을 체크해 주세요.');await api('paper/start',paperInput());paperViewSequence++;paperAdding=false;byId('paper-name').value='';paperDetail=null;paperEventRows=[];await refresh();return '가상 운용을 시작했어요. 이후의 실제 시세와 새 시그널을 기다립니다. 실제 주문은 하지 않습니다.';});
+form('paper-form',async()=>{if(!selectedRuleSymbols.size)throw new Error('위에서 가상 투자할 종목을 체크해 주세요.');await api('paper/start',paperInput());paperViewSequence++;paperAdding=false;byId('paper-name').value='';paperDetail=null;paperEventRows=[];await refresh();return '가상 투자를 시작했어요. 이후의 실제 시세와 새 매수·매도 조건을 기다립니다. 실제 주문은 하지 않습니다.';});
 byId('paper-new').onclick=()=>{paperAdding=!paperAdding;updatePaperSelection();};
 async function loadPaperDetail(id){
   const generation=accountGeneration,view=++paperViewSequence;
   const detail=await api('paper/state',{id});
   if(generation!==accountGeneration || view!==paperViewSequence)return '';
   paperDetail=detail;paperDeepLink=null;paperDetailFailed=false;paperEventRows=[];paperPaged=false;history.replaceState(null,'','#strategy/'+id);renderPaper();
-  return '전략별 기록을 불러왔어요.';
+  return '선택한 규칙의 기록을 불러왔어요.';
+}
+function plainPaperStatus(value){
+  return String(value || '').replaceAll('새 확정 일봉 대기','장이 끝난 뒤 새 가격을 기다려요').replaceAll('현금 대기 · 매수 신호 대기','살 조건을 기다리고 있어요').replaceAll('가상 보유 · 매도 신호 대기','가상으로 보유 중 · 팔 조건을 기다려요').replaceAll('다음 유효 시세로 가상 매수 대기','다음에 확인한 가격으로 가상 매수를 기록할 예정이에요').replaceAll('다음 유효 시세로 가상 매도 대기','다음에 확인한 가격으로 가상 매도를 기록할 예정이에요').replaceAll('시그널 만료 · 새 일봉 대기','새 가격을 받지 못했어요. 다음 조건을 기다려요').replaceAll('운용 중지 · 보유분은 마지막 시세로 평가','시험 중지 · 보유 주식은 마지막 확인한 가격으로 계산해요');
 }
 const paperLabel=strategy=>strategy.config.name || (paperNames[strategy.config.model]+' #'+strategy.id);
 const paperPercent=value=>(Number(value)>=0?'+':'')+Number(value).toFixed(2)+'%';
@@ -1986,11 +1993,11 @@ function renderPaper(){
   updatePaperSelection();
   const active=state?.paper?.active || [];
   byId('paper-active-overview').hidden=!active.length;
-  byId('paper-active-count').textContent='운용 중인 전략 '+active.length+' / '+(state?.paper?.max_active || 6)+'개';
+  byId('paper-active-count').textContent='시험 중인 규칙 '+active.length+' / '+(state?.paper?.max_active || 6)+'개';
   byId('paper-active-list').replaceChildren(...active.map(strategy=>{
     const card=document.createElement('article');card.className='paper-active-strategy';
     const c=strategy.config,p=c.params;
-    const criteria=c.model==='rsi'?'RSI '+p.buy+' / '+p.sell:c.model==='ma_cross'?'SMA '+p.fast+' / '+p.slow:'가격 · '+p.period+'일 SMA';
+    const criteria=c.model==='rsi'?'온도 '+p.buy+' / '+p.sell:c.model==='ma_cross'?'평균 가격 '+p.fast+'일 / '+p.slow+'일':'가격 · '+p.period+'일 평균 가격';
     card.append(textNode('strong',paperLabel(strategy)),textNode('small',criteria+' · '+strategy.symbols.length+'개 종목'));
     for(const [currency,group] of Object.entries(strategy.currencies || {}))card.append(textNode('span',currency+' '+paperPercent(group.return_pct),'paper-active-return'));
     const button=textNode('button',data.strategy?.id===strategy.id?'현재 보는 전략':'이 전략 기록 보기','secondary');button.type='button';button.setAttribute('aria-pressed',String(data.strategy?.id===strategy.id));
@@ -2002,53 +2009,53 @@ function renderPaper(){
   root.replaceChildren();
   if(paperDetailFailed)root.append(textNode('p','선택한 전략의 기록을 갱신하지 못했어요. 잠시 후 다시 확인합니다.','paper-method'));
   byId('paper-history-list').replaceChildren(...(state?.paper?.history || []).map(h=>{
-    const button=textNode('button',paperLabel(h)+' · '+moment(h.created)+(h.active_slot?' · 운용 중':' · 중지'),'secondary');button.type='button';
+    const button=textNode('button',paperLabel(h)+' · '+moment(h.created)+(h.active_slot?' · 시험 중':' · 중지'),'secondary');button.type='button';
     button.onclick=()=>run(button,()=>loadPaperDetail(h.id));return button;
   }));
-  if(!data.strategy){root.append(textNode('p','아직 운용 기록이 없습니다. 종목과 모델을 정한 뒤 가상 운용을 시작해 보세요.','paper-method'));return;}
+  if(!data.strategy){root.append(textNode('p','아직 시험 기록이 없습니다. 종목과 모델을 정한 뒤 가상 투자를 시작해 보세요.','paper-method'));return;}
   const heading=document.createElement('div');heading.className='paper-result-heading';
-  heading.append(textNode('h3',paperLabel(data.strategy)+' · '+(data.strategy.active_slot?'가상 운용 중':'운용 중지')));
+  heading.append(textNode('h3',paperLabel(data.strategy)+' · '+(data.strategy.active_slot?'가상 투자 중':'시험 중지')));
   const headingActions=document.createElement('div');headingActions.className='paper-result-actions';
-  if(data.strategy.active_slot){const stop=textNode('button','현재 가상 운용 중지','secondary');stop.type='button';stop.onclick=()=>run(stop,async()=>{await api('paper/stop',{id:data.strategy.id});paperViewSequence++;paperDetail=null;paperEventRows=[];await refresh();return '가상 운용을 중지했어요. 미체결 신호는 취소하고, 거래 기록과 보유분은 남겼습니다.';});headingActions.append(stop);}
-  if(paperDetail){const latest=textNode('button','최근 운용 보기','secondary');latest.type='button';latest.onclick=()=>{paperViewSequence++;paperDeepLink=null;paperDetailFailed=false;history.replaceState(null,'','#strategy');paperDetail=null;paperEventRows=[];renderPaper();};headingActions.append(latest);}
-  const c=data.strategy.config,p=c.params;const criteria=c.model==='rsi'?'RSI '+p.buy+' 이하 매수 / '+p.sell+' 이상 매도':c.model==='ma_cross'?p.fast+'일 SMA가 '+p.slow+'일 SMA를 상향 교차하면 매수 / 하향 교차하면 매도':'종가가 '+p.period+'일 SMA를 상향 교차하면 매수 / 하향 교차하면 매도';
+  if(data.strategy.active_slot){const stop=textNode('button','현재 가상 투자 중지','secondary');stop.type='button';stop.onclick=()=>run(stop,async()=>{await api('paper/stop',{id:data.strategy.id});paperViewSequence++;paperDetail=null;paperEventRows=[];await refresh();return '가상 투자를 중지했어요. 아직 거래하지 않은 신호는 취소하고, 거래 기록과 보유분은 남겼습니다.';});headingActions.append(stop);}
+  if(paperDetail){const latest=textNode('button','최근 시험 보기','secondary');latest.type='button';latest.onclick=()=>{paperViewSequence++;paperDeepLink=null;paperDetailFailed=false;history.replaceState(null,'','#strategy');paperDetail=null;paperEventRows=[];renderPaper();};headingActions.append(latest);}
+  const c=data.strategy.config,p=c.params;const criteria=c.model==='rsi'?'주가 온도 '+p.buy+' 이하일 때 사고 / '+p.sell+' 이상일 때 팔아요':c.model==='ma_cross'?p.fast+'일 평균 가격이 '+p.slow+'일 평균 가격보다 높아지면 사고 / 낮아지면 팔아요':'장이 끝난 가격이 '+p.period+'일 평균 가격보다 높아지면 사고 / 낮아지면 팔아요';
   heading.append(headingActions);
   root.append(heading,textNode('p','등록한 기준 · '+criteria,'paper-criteria'));
-  root.append(textNode('p','시작 '+moment(data.strategy.created),'paper-method'),textNode('p','편도 수수료 '+Number(data.strategy.config.fee_bps)/100+'% · 불리한 체결 차이 '+Number(data.strategy.config.slippage_bps)/100+'%','paper-method'),textNode('small','수익률에는 가상 보유분의 평가손익이 포함됩니다.'));
+  root.append(textNode('p','시작 '+moment(data.strategy.created),'paper-method'),textNode('small','아직 팔지 않은 주식도 최근 확인한 가격으로 계산해요. 새 가상 매매에는 거래 비용을 넣지 않아요.'));
   const groups=document.createElement('div');groups.className='paper-summary-grid';
   for(const [currency,group] of Object.entries(data.currencies || {})){
     const symbol=currency==='KRW'?'005930':'AAPL',card=document.createElement('div');card.className='paper-summary-card';
-    card.append(textNode('span',currency==='KRW'?'원화 가상 운용':'달러 가상 운용'),textNode('strong',paperPercent(group.return_pct)),textNode('small','가상 시작금 '+money(group.initial,symbol)),textNode('small','평가금 '+money(group.equity,symbol)+' · 손익 '+money(group.pnl,symbol)));
+    card.append(textNode('span',currency==='KRW'?'국내 주식 가상 투자':'미국 주식 가상 투자'),textNode('strong',paperPercent(group.return_pct)),textNode('small','처음 넣은 가상 금액 '+money(group.initial,symbol)),textNode('small','현재 가상 자산 '+money(group.equity,symbol)+' · 수익·손실 '+money(group.pnl,symbol)));
     groups.append(card);
   }
-  root.append(groups,textNode('h3','종목별 가상 포지션'));
+  root.append(groups,textNode('h3','종목별 가상 보유 주식'));
   for(const p of data.positions || []){
     const item=document.createElement('article');item.className='paper-position';
-    item.append(textNode('strong',p.name+' · '+paperPercent(p.return_pct)),textNode('p',p.status),textNode('p','가상 현금 '+money(p.cash,p.symbol)+' · 가상 수량 '+Number(p.quantity).toLocaleString('ko-KR',{maximumFractionDigits:8})+'주 · 평가금 '+money(p.equity,p.symbol)),textNode('small',p.last_quote?'마지막 평가 시세 기준 '+moment(p.last_quote):'등록 이후 도착한 유효 시세를 기다립니다.'));
+    item.append(textNode('strong',p.name+' · '+paperPercent(p.return_pct)),textNode('p',plainPaperStatus(p.status)),textNode('p','가상 현금 '+money(p.cash,p.symbol)+' · 가상 보유 수량 '+Number(p.quantity).toLocaleString('ko-KR',{maximumFractionDigits:8})+'주 · 현재 가상 자산 '+money(p.equity,p.symbol)),textNode('small',p.last_quote?'마지막 평가 시세 기준 '+moment(p.last_quote):'시작 후 새로 확인한 가격을 기다려요.'));
     root.append(item);
   }
-  root.append(textNode('h3','시그널·가상 체결 상황 기록'));
+  root.append(textNode('h3','언제 사고팔았는지 보기'));
   if(!paperEventRows.length || paperEventRows[0]?.strategy_id!==data.strategy.id){paperPaged=false;paperEventRows=data.events || [];}
   else if(!paperPaged)paperEventRows=data.events || [];
   else paperEventRows=[...new Map([...(data.events||[]),...paperEventRows].map(e=>[e.id,e])).values()].sort((a,b)=>b.id-a.id);
   if(!paperPaged)paperMore=data.next_before;
-  if(!paperEventRows.length)root.append(textNode('p','아직 시그널이 없습니다. 새 확정 일봉이 기준에 도달하면 여기에 기록합니다. 등록 전 거래는 소급 생성하지 않아요.','paper-empty'));
-  const kinds={signal_buy:'매수 시그널',signal_sell:'매도 시그널',fill_buy:'가상 매수 체결',fill_sell:'가상 매도 체결',expired:'미체결 시그널 만료',stop:'가상 운용 중지'};
+  if(!paperEventRows.length)root.append(textNode('p','아직 신호가 없습니다. 새로 확인한 장 마감 가격이 기준에 도달하면 여기에 기록합니다. 등록 전 거래는 나중에 만들어 넣지 않아요.','paper-empty'));
+  const kinds={signal_buy:'매수 신호',signal_sell:'매도 신호',fill_buy:'가상으로 샀어요',fill_sell:'가상으로 팔았어요',expired:'아직 거래하지 않은 신호 만료',stop:'가상 투자 중지'};
   for(const e of paperEventRows){
     const row=document.createElement('article');row.className='paper-event';const d=e.details;
     row.append(textNode('strong',(e.symbol?(catalog.find(c=>c.symbol===e.symbol)?.name || e.symbol)+' · ':'')+kinds[e.kind]),textNode('small','시세·신호 기준 '+moment(e.observed)),textNode('small','서버 기록 '+moment(e.created)));
-    if(d.execution_price)row.append(textNode('p','가정 체결가 '+money(d.execution_price,e.symbol)+' · '+Number(d.quantity).toLocaleString('ko-KR',{maximumFractionDigits:8})+'주 · 수수료 '+money(d.fee,e.symbol)));
-    if(d.trade_return_pct!==undefined)row.append(textNode('p','이번 매매 실현 수익률 '+paperPercent(d.trade_return_pct)+' · 가상 실현손익 '+money(d.realized_pnl,e.symbol)));
+    if(d.execution_price)row.append(textNode('p','가상 매매 가격 '+money(d.execution_price,e.symbol)+' · '+Number(d.quantity).toLocaleString('ko-KR',{maximumFractionDigits:8})+'주'));
+    if(d.trade_return_pct!==undefined)row.append(textNode('p','이번 매매 팔아서 확정된 수익률 '+paperPercent(d.trade_return_pct)+' · 가상 확정 수익·손실 '+money(d.realized_pnl,e.symbol)));
     const push=data.push?.[String(1000000000000+e.id)];if(push)row.append(textNode('small','푸시 접수 '+(push.accepted||0)+' · 대기 '+(push.pending||0)+' · 실패 '+(push.failed||0)+' (실제 기기 수신과는 다를 수 있어요)'));
     const details=document.createElement('details');details.dataset.paperEvent=String(e.id);details.open=expanded.has(String(e.id));details.append(textNode('summary','당시 상황 보기'));
-    if(d.readings)for(const [key,value] of Object.entries(d.readings))details.append(textNode('p',({rsi:'RSI',fast:'단기 평균가',slow:'장기 평균가',previous_fast:'이전 단기 평균가',previous_slow:'이전 장기 평균가',close:'종가',previous_close:'이전 종가',average:'이동평균가',previous_average:'이전 이동평균가'}[key]||key)+' · '+(typeof value==='number'?Number(value).toFixed(4):value)));
-    if(d.snapshot)details.append(textNode('p','확정 일봉 날짜 '+d.snapshot.day+' · 제공사 '+(d.source || 'yahoo')));
-    if(d.signal_as_of)details.append(textNode('p','시그널 일봉 기준 '+moment(d.signal_as_of)));
-    if(d.quote_as_of)details.append(textNode('p','가상 체결에 사용한 시세 '+moment(d.quote_as_of)+' · 서버 수신 '+moment(d.received_at)));
+    if(d.readings)for(const [key,value] of Object.entries(d.readings))details.append(textNode('p',({rsi:'주가 온도 (RSI)',fast:'최근 며칠의 평균 가격',slow:'더 긴 기간의 평균 가격',previous_fast:'이전 최근 며칠의 평균 가격',previous_slow:'이전 더 긴 기간의 평균 가격',close:'장 마감 가격',previous_close:'이전 장 마감 가격',average:'평균 가격',previous_average:'이전 평균 가격'}[key]||key)+' · '+(typeof value==='number'?Number(value).toFixed(4):value)));
+    if(d.snapshot)details.append(textNode('p','장 마감 후 하루 가격 날짜 '+d.snapshot.day+' · 제공사 '+(d.source || 'yahoo')));
+    if(d.signal_as_of)details.append(textNode('p','조건을 확인한 날짜·시각 '+moment(d.signal_as_of)));
+    if(d.quote_as_of)details.append(textNode('p','가상 매매에 사용한 시세 '+moment(d.quote_as_of)+' · 서버 수신 '+moment(d.received_at)));
     if(d.note)details.append(textNode('p',d.note));
     row.append(details);root.append(row);
   }
-  root.append(textNode('small','표시 '+paperEventRows.length+'건 / 전체 '+data.event_total+'건 · 모든 상황 기록은 계정에 누적합니다.'));
+  root.append(textNode('small','표시 '+paperEventRows.length+'건 / 전체 '+data.event_total+'건 · 이 기록은 계정에 계속 보관해요.'));
   if(paperMore){const more=textNode('button','이전 상황 기록 더 보기','secondary');more.type='button';more.onclick=()=>run(more,async()=>{const generation=accountGeneration,view=paperViewSequence;const older=await api('paper/state',{id:data.strategy.id,before:paperMore});if(generation!==accountGeneration || view!==paperViewSequence)return '';paperEventRows.push(...older.events);paperPaged=true;paperMore=older.next_before;data.push={...data.push,...older.push};renderPaper();return '이전 상황 기록을 불러왔어요.';});root.append(more);}
 }
 updatePaperModel();
@@ -2076,7 +2083,7 @@ byId('preview-indicators').onclick = event => run(event.currentTarget, async () 
     + '일 중 조건 충족 ' + result.matched_days + '일. 규칙은 첫 충족에 한 번 알리고 종료하며, 조건 충족일 수는 매매 횟수나 수익률이 아닙니다.';
   drawIndicatorPreview();
   if (byId('validation-history').open) void loadValidations(true).catch(()=>{});
-  return '지표 조건을 확인하고 과거 검증 기록에 저장했어요. 알림을 받으려면 별도로 등록해 주세요.';
+  return '지표 조건을 확인하고 과거 가격으로 시험한 기록에 저장했어요. 알림을 받으려면 별도로 등록해 주세요.';
 });
 form('test-form', async () => {
   await api('test-quote', {symbol: byId('test-symbol').value, price: byId('test-price').value});

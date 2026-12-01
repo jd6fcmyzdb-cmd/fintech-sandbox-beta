@@ -44,7 +44,7 @@ OCR_ASSETS.update({OCR_BASE + name: 'application/wasm' for name in
 OCR_ASSETS.update({OCR_BASE + 'lang/' + language + '.traineddata.gz': 'application/gzip'
                   for language in ('kor', 'eng')})
 ALIASES = {alias: row['symbol'] for row in CATALOG for alias in [row['name'], *row['aliases']]}
-TYPES = {'above': '목표가 이상', 'below': '목표가 이하', 'stop': '손절', 'profit': '익절', 'indicators': '지표 조합'}
+TYPES = {'above': '목표가 이상', 'below': '목표가 이하', 'stop': '산 가격보다 내려감', 'profit': '산 가격보다 올라감', 'indicators': '주가 상태'}
 
 
 def candidates(text):
@@ -750,7 +750,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(app.save_rule_batch(data))
             elif self.path == '/api/paper/start':
                 if app.demo or not isinstance(self.server.market, SharedMarket):
-                    raise ValueError('실제 시세 캐시가 연결된 앱에서 가상 운용을 시작할 수 있습니다.')
+                    raise ValueError('실제 시세 캐시가 연결된 앱에서 가상 투자를 시작할 수 있습니다.')
                 return self.reply(app.paper.start(data))
             elif self.path == '/api/paper/stop':
                 app.paper.stop(data.get('id'))
@@ -890,11 +890,11 @@ class SandboxServer(ThreadingHTTPServer):
         for event in self.portfolio(user['id']).paper.notifications():
             details=json.loads(event['details'])
             side='매수' if event['kind'].endswith('buy') else '매도'
-            title='[가상 운용] '+side+(' 시그널' if event['kind'].startswith('signal') else ' 가상 체결')
+            title='[가상 투자] '+side+(' 신호' if event['kind'].startswith('signal') else ' 가상 매매')
             config=json.loads(event['strategy_config'])
-            strategy_name=config.get('name') or '전략 #'+str(event['strategy_id'])
+            strategy_name=config.get('name') or '투자 규칙 #'+str(event['strategy_id'])
             body=strategy_name+' · '+STOCKS[event['symbol']]+' · 기준 시각 '+korea_time(event['observed'])
-            body+='\n'+('이후 첫 유효 시세로 가상 체결합니다.' if event['kind'].startswith('signal') else '가정 체결가 '+details['execution_price'])
+            body+='\n'+('다음에 확인한 가격으로 가상 매매를 기록해요.' if event['kind'].startswith('signal') else '가상 매매 가격 '+details['execution_price'])
             body+='\n실제 주문은 실행하지 않았습니다.'
             self.push.queue(user,PUSH_BASE+event['id'],event['created'],title,body,kind='paper',url='/#strategy/'+str(event['strategy_id']))
 
