@@ -19,6 +19,18 @@ The baseline disk snapshot has **not** been restored over production. The
 isolated recovery verification below applies to the separate encrypted logical
 archive format, not to this provider's disk snapshot format.
 
+On setup day, a fresh provider-native logical dump was also restored into an
+isolated local PostgreSQL 17 database. Its CREATE DATABASE/reconnect wrapper was
+removed so the dump could only target the test database, and the provider's
+`pg_stat_kcache` monitoring extension was excluded. All **49 application tables
+and 25,122 rows** were then encrypted with the existing operator recipient,
+re-exported into an independent drill archive, and restored into a second empty
+local database. Canonical row hashes and application schemas matched. The durable
+operator copy is outside the repository at
+`E:/fintech-private-backups/fintech-production-20261201.age`; the private recovery
+identity remains separate. The temporary unencrypted download was removed after
+archive checksum verification. No restored workers or push jobs were executed.
+
 ## Encrypted logical exports and isolated recovery
 
 This is an operator command, not a web endpoint. It does not change production
