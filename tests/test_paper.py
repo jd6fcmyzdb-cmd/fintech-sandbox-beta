@@ -64,6 +64,7 @@ class PaperTests(unittest.TestCase):
         expected=qty*Decimal('109.945')*Decimal('.999')
         self.assertEqual(Decimal(fill['cash_after']),expected)
         self.assertEqual(Decimal(fill['realized_pnl']),expected-1000000)
+        self.assertEqual(Decimal(fill['trade_return_pct']),(expected/1000000-1)*100)
         self.assertEqual(set(state['currencies']),{'KRW','USD'})
         self.assertEqual(state['currencies']['USD']['return_pct'],'0')
         restored=Paper(self.app.database).state()
@@ -82,12 +83,12 @@ class PaperTests(unittest.TestCase):
         self.quote(100)
         self.assertEqual(self.paper.state()['event_total'],2)
 
-    def test_expiration_stop_history_and_single_active_concurrency(self):
+    def test_expiration_stop_history_and_duplicate_registration_concurrency(self):
         self.paper.daily('005930',self.snapshot(),[],now=self.close+1800)
         self.quote(100,observed=self.expires+1)
         self.assertEqual(self.paper.state()['events'][0]['kind'],'expired')
         self.assertEqual(self.paper.state()['positions'][0]['quantity'],'0')
-        with self.assertRaises(ValueError):self.paper.start(request())
+        with self.assertRaises(ValueError):self.paper.start(request(symbols=['005930','AAPL']))
         self.paper.stop(self.id)
         def start(_):
             try:return self.paper.start(request())
@@ -99,7 +100,7 @@ class PaperTests(unittest.TestCase):
         self.assertEqual(old['events'][0]['kind'],'stop')
         self.assertEqual(len(self.paper.state()['history']),2)
         with self.assertRaises(ValueError):self.paper.stop(self.id)
-        self.assertEqual(len(self.paper.notifications()),1)
+        self.assertEqual(len(self.paper.notifications(now=self.close+1800)),1)
 
     def test_validation_atomicity_account_scope_and_pagination(self):
         self.paper.stop(self.id)
@@ -120,6 +121,66 @@ class PaperTests(unittest.TestCase):
         self.assertEqual(len(ids),206)
         self.assertEqual(len(set(ids)),206)
         self.assertIsNone(last['next_before'])
+
+    def test_multiple_strategies_have_separate_positions_signals_and_stops(self):
+        with patch('paper.time.time',return_value=self.close-9000):
+            second=self.paper.start(request(name='다른 매도 기준',params=dict(buy=40,sell=80)))['id']
+        self.assertEqual(self.paper.state()['active_count'],2)
+        self.assertEqual(set(self.paper.symbols()),{'005930','AAPL'})
+        self.paper.daily('005930',self.snapshot(),[],now=self.close+1800)
+        self.quote(100)
+        self.assertEqual(self.paper.state(self.id)['event_total'],2)
+        self.assertEqual(self.paper.state(second)['event_total'],2)
+        self.assertEqual(self.paper.state(self.id)['positions'][0]['quantity'],self.paper.state(second)['positions'][0]['quantity'])
+        close2,_=session_bounds('005930','2026-12-01')
+        self.paper.daily('005930',self.snapshot('2026-12-01',75),[],now=close2+1800)
+        self.quote(110,observed=close2+19*3600)
+        first=self.paper.state(self.id);other=self.paper.state(second)
+        self.assertEqual(first['positions'][0]['quantity'],'0')
+        self.assertGreater(Decimal(other['positions'][0]['quantity']),0)
+        self.assertEqual(first['event_total'],4)
+        self.assertEqual(other['event_total'],2)
+        self.paper.stop(self.id)
+        self.assertEqual(self.paper.state()['active_count'],1)
+        self.assertEqual(self.paper.state()['strategy']['id'],second)
+        self.assertEqual(self.paper.state(second)['positions'],other['positions'])
+
+    def test_active_limit_is_atomic_and_name_cannot_bypass_duplicates(self):
+        with self.assertRaises(ValueError):
+            self.paper.start(request(symbols=['AAPL','005930'],name='이름만 다름',fee_bps='10.00'))
+        def start(i):
+            try:return self.paper.start(request(params=dict(buy=i,sell=70)))
+            except ValueError:return None
+        with ThreadPoolExecutor(8) as pool:result=list(pool.map(start,range(1,14)))
+        self.assertEqual(sum(r is not None for r in result),5)
+        self.assertEqual(self.paper.state()['active_count'],6)
+        self.paper.stop(self.id)
+        self.paper.start(request(params=dict(buy=29,sell=70)))
+        self.assertEqual(self.paper.state()['active_count'],6)
+
+    def test_legacy_active_slot_migrates_without_losing_positions_or_history(self):
+        self.paper.daily('005930',self.snapshot(),[],now=self.close+1800)
+        self.quote(100)
+        before=self.paper.state()
+        with closing(self.app.db()) as db,db:
+            db.execute('UPDATE paper_strategies SET active_slot=1,enabled=0 WHERE id=?',(self.id,))
+            db.execute('ALTER TABLE paper_strategies DROP COLUMN enabled')
+        upgraded=Paper(self.app.database)
+        after=upgraded.state()
+        self.assertEqual(after['active_count'],1)
+        self.assertEqual(after['positions'],before['positions'])
+        self.assertEqual(after['events'],before['events'])
+        upgraded.start(request(params=dict(buy=20,sell=80)))
+        self.assertEqual(upgraded.state()['active_count'],2)
+        upgraded.stop(self.id)
+        self.assertIsNone(upgraded.state(self.id)['strategy']['active_slot'])
+
+    def test_recent_outbox_is_not_truncated_at_one_hundred_events(self):
+        now=self.close+1800
+        with closing(self.app.db()) as db,db:
+            for i in range(301):self.paper.event(db,self.id,'005930','signal_buy',self.close,{},now)
+            self.paper.event(db,self.id,'005930','signal_buy',self.close,{},now-901)
+        self.assertEqual(len(self.paper.notifications(now=now)),301)
 
     def test_sma_crossings_use_only_past_completed_bars(self):
         bars=[dict(day=f'2026-11-{i+1:02d}',price=p) for i,p in enumerate([10,10,9,15])]

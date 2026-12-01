@@ -95,6 +95,29 @@ class PostgresTests(unittest.TestCase):
         self.assertIsNone(first.paper.state()['strategy']['active_slot'])
         self.assertEqual(first.paper.state()['event_total'],3)
 
+    def test_multiple_paper_strategies_migrate_legacy_and_enforce_limit_concurrently(self):
+        from test_paper import request
+        _,token=self.accounts.authenticate('multi_fixture','postgres-fixture-only',True)
+        user_id=self.accounts.session(token)['id']
+        first=self.app(user_id)
+        first.save_holdings([dict(symbol='005930')])
+        legacy=first.paper.start(request())['id']
+        with closing(first.db()) as db,db:
+            db.execute('UPDATE paper_strategies SET active_slot=1,enabled=0 WHERE id=?',(legacy,))
+            db.execute('ALTER TABLE paper_strategies DROP COLUMN enabled')
+        second=self.app(user_id)
+        self.assertEqual(second.paper.state()['active_count'],1)
+        self.assertEqual(second.paper.state()['strategy']['id'],legacy)
+        def start(i):
+            try:return (first if i%2 else second).paper.start(request(params=dict(buy=i,sell=70)))
+            except ValueError:return None
+        with ThreadPoolExecutor(8) as pool:result=list(pool.map(start,range(1,13)))
+        self.assertEqual(sum(r is not None for r in result),5)
+        self.assertEqual(first.paper.state()['active_count'],6)
+        second.paper.stop(legacy)
+        self.assertEqual(first.paper.state()['active_count'],5)
+        self.assertEqual(first.paper.state(legacy)['positions'][0]['cash'],'1000000')
+
     def test_push_lease_and_endpoint_recovery_across_instances(self):
         from threading import Event
         _, token = self.accounts.authenticate('pushfixture', 'postgres-fixture-only', True)

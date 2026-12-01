@@ -897,7 +897,9 @@ class SandboxServer(ThreadingHTTPServer):
             details=json.loads(event['details'])
             side='매수' if event['kind'].endswith('buy') else '매도'
             title='[가상 운용] '+side+(' 시그널' if event['kind'].startswith('signal') else ' 가상 체결')
-            body=STOCKS[event['symbol']]+' · 기준 시각 '+korea_time(event['observed'])
+            config=json.loads(event['strategy_config'])
+            strategy_name=config.get('name') or '전략 #'+str(event['strategy_id'])
+            body=strategy_name+' · '+STOCKS[event['symbol']]+' · 기준 시각 '+korea_time(event['observed'])
             body+='\n'+('이후 첫 유효 시세로 가상 체결합니다.' if event['kind'].startswith('signal') else '가정 체결가 '+details['execution_price'])
             body+='\n실제 주문은 실행하지 않았습니다.'
             self.push.queue(user,PUSH_BASE+event['id'],event['created'],title,body,kind='paper',url='/#strategy')

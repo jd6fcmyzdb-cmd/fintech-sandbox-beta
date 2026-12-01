@@ -8,6 +8,8 @@ from catalog import BY_SYMBOL, supported_symbol
 from market_schedule import calendar
 
 PUSH_BASE = 1_000_000_000_000
+MAX_STRATEGIES = 6
+ACTIVE = '(enabled=1 OR active_slot=1)'
 MODELS = {'rsi':'RSI 구간 전략','ma_cross':'이동평균 교차 전략','price_ma':'가격·이동평균 교차 전략'}
 
 
@@ -48,7 +50,10 @@ def validate(data):
             clean[key] = int(number)
         if model == 'ma_cross' and clean['fast'] >= clean['slow']:
             raise ValueError('단기 기간은 장기 기간보다 작아야 합니다.')
-    return dict(model=model,params=clean,
+    name=data.get('name','')
+    if not isinstance(name,str) or len(name.strip())>40 or any(ord(c)<32 for c in name):
+        raise ValueError('전략 이름은 줄바꿈 없이 40자 이내로 입력하세요.')
+    return dict(name=name.strip(),model=model,params=clean,
         krw_budget=str(decimal(data.get('krw_budget','1000000'),1,1_000_000_000)),
         usd_budget=str(decimal(data.get('usd_budget','1000'),1,1_000_000)),
         fee_bps=str(decimal(data.get('fee_bps','10'),0,100)),
@@ -96,6 +101,25 @@ def session_bounds(symbol,day):
     return close,expires
 
 
+def pack_strategy(row):
+    row['active_slot']=1 if row.get('enabled') or row.get('active_slot') else None
+    row['config']=json.loads(row['config'])
+    return row
+
+
+def value_positions(positions):
+    groups={}
+    for p in positions:
+        initial,cash,qty,price=map(Decimal,(p['initial'],p['cash'],p['quantity'],p['last_price']))
+        equity=cash+qty*price
+        p.update(currency=BY_SYMBOL[p['symbol']]['currency'],name=BY_SYMBOL[p['symbol']]['name'],equity=str(equity),pnl=str(equity-initial),return_pct=str((equity/initial-1)*100),pending=json.loads(p['pending']) if p['pending'] else None)
+        group=groups.setdefault(p['currency'],dict(initial=Decimal(0),equity=Decimal(0)))
+        group['initial']+=initial;group['equity']+=equity
+    for group in groups.values():
+        group.update(pnl=group['equity']-group['initial'],return_pct=(group['equity']/group['initial']-1)*100)
+    return positions,{key:{field:str(value) for field,value in group.items()} for key,group in groups.items()}
+
+
 class Paper:
     def __init__(self,database):
         self.database = database
@@ -103,7 +127,7 @@ class Paper:
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS paper_strategies (
                     id INTEGER PRIMARY KEY, active_slot INTEGER UNIQUE CHECK(active_slot=1),
-                    created REAL NOT NULL, stopped REAL, config TEXT NOT NULL
+                    created REAL NOT NULL, stopped REAL, config TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE TABLE IF NOT EXISTS paper_positions (
                     strategy_id INTEGER NOT NULL REFERENCES paper_strategies(id), symbol TEXT NOT NULL,
@@ -117,7 +141,12 @@ class Paper:
                     details TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS paper_events_strategy ON paper_events(strategy_id,id);
+                CREATE INDEX IF NOT EXISTS paper_events_created ON paper_events(created);
             ''')
+            # Legacy active_slot=1 rows remain readable by an overlapping old deployment.
+            db.execute('BEGIN IMMEDIATE')
+            if 'enabled' not in db.columns('paper_strategies'):
+                db.execute('ALTER TABLE paper_strategies ADD COLUMN enabled INTEGER NOT NULL DEFAULT 0')
 
     def start(self,data):
         config = validate(data)
@@ -129,13 +158,23 @@ class Paper:
             raise ValueError('중복 없이 종목을 선택하세요.')
         with closing(self.database.connect()) as db,db:
             db.execute('BEGIN IMMEDIATE')
-            if db.execute('SELECT 1 FROM paper_strategies WHERE active_slot=1').fetchone():
-                raise ValueError('계정당 한 개의 시그널 전략만 운용할 수 있어요. 현재 전략을 먼저 중지하세요.')
+            active=db.execute('SELECT id,config FROM paper_strategies WHERE '+ACTIVE).fetchall()
+            if len(active)>=MAX_STRATEGIES:
+                raise ValueError(f'계정당 최대 {MAX_STRATEGIES}개 전략을 동시에 운용할 수 있어요.')
+            def signature(value):
+                result={k:v for k,v in value.items() if k!='name'}
+                for key in ('krw_budget','usd_budget','fee_bps','slippage_bps'):
+                    result[key]=str(Decimal(result[key]).normalize())
+                return result
+            for row in active:
+                existing={r[0] for r in db.execute('SELECT symbol FROM paper_positions WHERE strategy_id=?',(row['id'],))}
+                if existing==set(symbols) and signature(json.loads(row['config']))==signature(config):
+                    raise ValueError('같은 종목과 기준의 전략을 이미 운용 중입니다. 다른 기준으로 설정하세요.')
             for symbol in symbols:
                 if not db.execute('SELECT 1 FROM holdings WHERE symbol=?',(symbol,)).fetchone():
                     raise ValueError('내 포트폴리오에 등록한 종목만 선택하세요.')
             now = time.time()
-            strategy_id = db.execute('INSERT INTO paper_strategies(active_slot,created,config) VALUES(1,?,?) RETURNING id',
+            strategy_id = db.execute('INSERT INTO paper_strategies(active_slot,created,config,enabled) VALUES(NULL,?,?,1) RETURNING id',
                 (now,json.dumps(config,allow_nan=False))).fetchone()[0]
             for symbol in symbols:
                 budget = config['krw_budget' if BY_SYMBOL[symbol]['currency']=='KRW' else 'usd_budget']
@@ -152,17 +191,17 @@ class Paper:
             raise ValueError('중지할 전략을 확인하세요.')
         with closing(self.database.connect()) as db,db:
             db.execute('BEGIN IMMEDIATE')
-            row=db.execute('SELECT id FROM paper_strategies WHERE id=? AND active_slot=1',(strategy_id,)).fetchone()
+            row=db.execute('SELECT id FROM paper_strategies WHERE id=? AND '+ACTIVE,(strategy_id,)).fetchone()
             if not row:
                 raise ValueError('이 계정에서 운용 중인 전략을 선택하세요.')
             now=time.time()
-            db.execute('UPDATE paper_strategies SET active_slot=NULL,stopped=? WHERE id=?',(now,strategy_id))
+            db.execute('UPDATE paper_strategies SET active_slot=NULL,enabled=0,stopped=? WHERE id=?',(now,strategy_id))
             db.execute("UPDATE paper_positions SET pending='',status='운용 중지 · 보유분은 마지막 시세로 평가' WHERE strategy_id=?",(strategy_id,))
             self.event(db,strategy_id,'','stop',now,dict(note='미체결 신호 취소. 가상 보유분을 강제로 매도하지 않았습니다.'),now)
 
     def symbols(self):
         with closing(self.database.connect()) as db:
-            return [r[0] for r in db.execute('SELECT p.symbol FROM paper_positions p JOIN paper_strategies s ON s.id=p.strategy_id WHERE s.active_slot=1')]
+            return [r[0] for r in db.execute('SELECT DISTINCT p.symbol FROM paper_positions p JOIN paper_strategies s ON s.id=p.strategy_id WHERE (s.enabled=1 OR s.active_slot=1)')]
 
     def daily(self,symbol,snapshot,bars,now=None):
         now=time.time() if now is None else now
@@ -173,31 +212,31 @@ class Paper:
             return
         with closing(self.database.connect()) as db,db:
             db.execute('BEGIN IMMEDIATE')
-            strategy=db.execute('SELECT * FROM paper_strategies WHERE active_slot=1').fetchone()
-            if not strategy or close <= strategy['created']:
-                return
-            position=db.execute('SELECT * FROM paper_positions WHERE strategy_id=? AND symbol=?',(strategy['id'],symbol)).fetchone()
-            if not position or position['last_day'] >= snapshot['day'] or position['pending']:
-                return
-            config=json.loads(strategy['config'])
-            buy,sell,readings=decision(config,snapshot,bars)
-            held=Decimal(position['quantity'])>0
-            side='sell' if held and sell else 'buy' if not held and buy else None
-            pending=''
-            status='가상 보유 · 매도 신호 대기' if held else '현금 대기 · 매수 신호 대기'
-            if buy is None:
-                status=readings['reason']
-                db.execute('UPDATE paper_positions SET status=? WHERE strategy_id=? AND symbol=?',(status,strategy['id'],symbol))
-                return
-            if side:
-                details=dict(side=side,day=snapshot['day'],readings=readings,config=config,
-                    snapshot=snapshot,signal_as_of=close,provider_as_of=snapshot.get('as_of'),
-                    source=snapshot.get('source','yahoo'),note='확정 일봉 이후 첫 유효 시세에서 가상 체결 예정')
-                event_id=self.event(db,strategy['id'],symbol,'signal_'+side,close,details,now)
-                pending=json.dumps(dict(side=side,signal_id=event_id,observed=close,expires=expires))
-                status='다음 유효 시세로 가상 '+('매수' if side=='buy' else '매도')+' 대기'
-            db.execute('UPDATE paper_positions SET last_day=?,pending=?,status=? WHERE strategy_id=? AND symbol=?',
-                (snapshot['day'],pending,status,strategy['id'],symbol))
+            for strategy in db.execute('SELECT * FROM paper_strategies WHERE '+ACTIVE).fetchall():
+                if close <= strategy['created']:
+                    continue
+                position=db.execute('SELECT * FROM paper_positions WHERE strategy_id=? AND symbol=?',(strategy['id'],symbol)).fetchone()
+                if not position or position['last_day'] >= snapshot['day'] or position['pending']:
+                    continue
+                config=json.loads(strategy['config'])
+                buy,sell,readings=decision(config,snapshot,bars)
+                held=Decimal(position['quantity'])>0
+                side='sell' if held and sell else 'buy' if not held and buy else None
+                pending=''
+                status='가상 보유 · 매도 신호 대기' if held else '현금 대기 · 매수 신호 대기'
+                if buy is None:
+                    status=readings['reason']
+                    db.execute('UPDATE paper_positions SET status=? WHERE strategy_id=? AND symbol=?',(status,strategy['id'],symbol))
+                    continue
+                if side:
+                    details=dict(side=side,day=snapshot['day'],readings=readings,config=config,
+                        snapshot=snapshot,signal_as_of=close,provider_as_of=snapshot.get('as_of'),
+                        source=snapshot.get('source','yahoo'),note='확정 일봉 이후 첫 유효 시세에서 가상 체결 예정')
+                    event_id=self.event(db,strategy['id'],symbol,'signal_'+side,close,details,now)
+                    pending=json.dumps(dict(side=side,signal_id=event_id,observed=close,expires=expires))
+                    status='다음 유효 시세로 가상 '+('매수' if side=='buy' else '매도')+' 대기'
+                db.execute('UPDATE paper_positions SET last_day=?,pending=?,status=? WHERE strategy_id=? AND symbol=?',
+                    (snapshot['day'],pending,status,strategy['id'],symbol))
 
     def quote(self,symbol,quote,now=None):
         now=time.time() if now is None else now
@@ -208,75 +247,72 @@ class Paper:
         price=decimal(quote['price'],Decimal('0.00000001'),Decimal('1e12'))
         with closing(self.database.connect()) as db,db:
             db.execute('BEGIN IMMEDIATE')
-            strategy=db.execute('SELECT * FROM paper_strategies WHERE active_slot=1').fetchone()
-            if not strategy:
-                return
-            p=db.execute('SELECT * FROM paper_positions WHERE strategy_id=? AND symbol=?',(strategy['id'],symbol)).fetchone()
-            if not p or observed <= p['last_quote']:
-                return
-            cash,quantity,cost=map(Decimal,(p['cash'],p['quantity'],p['cost']))
-            pending=json.loads(p['pending']) if p['pending'] else None
-            status=p['status']
-            if pending and now>pending['expires']:
-                self.event(db,strategy['id'],symbol,'expired',observed,dict(signal_id=pending['signal_id'],note='다음 거래 세션 내 유효 시세를 받지 못해 가상 체결하지 않았습니다.'),now)
-                pending=None;status='시그널 만료 · 새 일봉 대기'
-            if pending and observed>pending['observed']:
-                config=json.loads(strategy['config'])
-                fee=Decimal(config['fee_bps'])/10000;slip=Decimal(config['slippage_bps'])/10000
-                side=pending['side'];execution=price*(1+slip if side=='buy' else 1-slip)
-                details=dict(side=side,signal_id=pending['signal_id'],signal_as_of=pending['observed'],
-                    quote_price=str(price),execution_price=str(execution),quote_as_of=observed,received_at=received,
-                    source=quote.get('source','yahoo'),fee_bps=config['fee_bps'],slippage_bps=config['slippage_bps'])
-                if side=='buy' and quantity==0 and cash>0:
-                    quantity=cash/(execution*(1+fee));cost=cash
-                    details.update(quantity=str(quantity),fee=str(quantity*execution*fee),cash_after='0')
-                    cash=Decimal(0);status='가상 보유 · 매도 신호 대기'
-                elif side=='sell' and quantity>0:
-                    proceeds=quantity*execution*(1-fee)
-                    details.update(quantity=str(quantity),fee=str(quantity*execution*fee),realized_pnl=str(proceeds-cost),trade_return_pct=str((proceeds/cost-1)*100),cash_after=str(cash+proceeds))
-                    cash+=proceeds;quantity=cost=Decimal(0);status='현금 대기 · 매수 신호 대기'
-                else:
-                    raise ValueError('가상 포지션 상태가 일치하지 않습니다.')
-                self.event(db,strategy['id'],symbol,'fill_'+side,observed,details,now)
-                pending=None
-            db.execute('UPDATE paper_positions SET cash=?,quantity=?,cost=?,last_price=?,last_quote=?,pending=?,status=? WHERE strategy_id=? AND symbol=?',
-                (str(cash),str(quantity),str(cost),str(price),observed,json.dumps(pending) if pending else '',status,strategy['id'],symbol))
+            for strategy in db.execute('SELECT * FROM paper_strategies WHERE '+ACTIVE).fetchall():
+                p=db.execute('SELECT * FROM paper_positions WHERE strategy_id=? AND symbol=?',(strategy['id'],symbol)).fetchone()
+                if not p or observed <= p['last_quote']:
+                    continue
+                cash,quantity,cost=map(Decimal,(p['cash'],p['quantity'],p['cost']))
+                pending=json.loads(p['pending']) if p['pending'] else None
+                status=p['status']
+                if pending and now>pending['expires']:
+                    self.event(db,strategy['id'],symbol,'expired',observed,dict(signal_id=pending['signal_id'],note='다음 거래 세션 내 유효 시세를 받지 못해 가상 체결하지 않았습니다.'),now)
+                    pending=None;status='시그널 만료 · 새 일봉 대기'
+                if pending and observed>pending['observed']:
+                    config=json.loads(strategy['config'])
+                    fee=Decimal(config['fee_bps'])/10000;slip=Decimal(config['slippage_bps'])/10000
+                    side=pending['side'];execution=price*(1+slip if side=='buy' else 1-slip)
+                    details=dict(side=side,signal_id=pending['signal_id'],signal_as_of=pending['observed'],
+                        quote_price=str(price),execution_price=str(execution),quote_as_of=observed,received_at=received,
+                        source=quote.get('source','yahoo'),fee_bps=config['fee_bps'],slippage_bps=config['slippage_bps'])
+                    if side=='buy' and quantity==0 and cash>0:
+                        quantity=cash/(execution*(1+fee));cost=cash
+                        details.update(quantity=str(quantity),fee=str(quantity*execution*fee),cash_after='0')
+                        cash=Decimal(0);status='가상 보유 · 매도 신호 대기'
+                    elif side=='sell' and quantity>0:
+                        proceeds=quantity*execution*(1-fee)
+                        details.update(quantity=str(quantity),fee=str(quantity*execution*fee),realized_pnl=str(proceeds-cost),trade_return_pct=str((proceeds/cost-1)*100),cash_after=str(cash+proceeds))
+                        cash+=proceeds;quantity=cost=Decimal(0);status='현금 대기 · 매수 신호 대기'
+                    else:
+                        raise ValueError('가상 포지션 상태가 일치하지 않습니다.')
+                    self.event(db,strategy['id'],symbol,'fill_'+side,observed,details,now)
+                    pending=None
+                db.execute('UPDATE paper_positions SET cash=?,quantity=?,cost=?,last_price=?,last_quote=?,pending=?,status=? WHERE strategy_id=? AND symbol=?',
+                    (str(cash),str(quantity),str(cost),str(price),observed,json.dumps(pending) if pending else '',status,strategy['id'],symbol))
 
     def state(self,strategy_id=None,before=None):
         if before is not None and (type(before) is not int or before<1 or before>=2**63):
             raise ValueError('상황 기록의 페이지를 확인하세요.')
         with closing(self.database.connect()) as db:
-            history=[dict(r) for r in db.execute('SELECT id,created,stopped,active_slot,config FROM paper_strategies ORDER BY id DESC LIMIT 20')]
+            history=[dict(r) for r in db.execute('SELECT id,created,stopped,active_slot,enabled,config FROM paper_strategies ORDER BY id DESC LIMIT 20')]
+            active=[dict(r) for r in db.execute('SELECT * FROM paper_strategies WHERE '+ACTIVE+' ORDER BY id DESC')]
+            all_positions=[dict(r) for r in db.execute('SELECT p.* FROM paper_positions p JOIN paper_strategies s ON s.id=p.strategy_id WHERE (s.enabled=1 OR s.active_slot=1)')]
             if strategy_id is not None and (type(strategy_id) is not int or strategy_id<1):
                 raise ValueError('가상 운용 기록을 선택하세요.')
             strategy=(db.execute('SELECT * FROM paper_strategies WHERE id=?',(strategy_id,)).fetchone() if strategy_id else
-                      db.execute('SELECT * FROM paper_strategies ORDER BY id DESC LIMIT 1').fetchone())
+                      db.execute('SELECT * FROM paper_strategies ORDER BY CASE WHEN '+ACTIVE+' THEN 0 ELSE 1 END,id DESC LIMIT 1').fetchone())
             if not strategy:
                 if strategy_id:
                     raise ValueError('이 계정의 가상 운용 기록이 아닙니다.')
-                return dict(strategy=None,history=[])
+                return dict(strategy=None,history=[],active=[],active_count=0,max_active=MAX_STRATEGIES)
             positions=[dict(r) for r in db.execute('SELECT * FROM paper_positions WHERE strategy_id=?',(strategy['id'],))]
             events=[dict(r) for r in db.execute('SELECT * FROM paper_events WHERE strategy_id=?'+(' AND id<?' if before else '')+' ORDER BY id DESC LIMIT 101',
                 (strategy['id'],before) if before else (strategy['id'],))]
             total=db.execute('SELECT count(*) FROM paper_events WHERE strategy_id=?',(strategy['id'],)).fetchone()[0]
-        groups={}
-        for p in positions:
-            initial,cash,qty,price=map(Decimal,(p['initial'],p['cash'],p['quantity'],p['last_price']))
-            equity=cash+qty*price
-            p.update(currency=BY_SYMBOL[p['symbol']]['currency'],name=BY_SYMBOL[p['symbol']]['name'],equity=str(equity),pnl=str(equity-initial),return_pct=str((equity/initial-1)*100),pending=json.loads(p['pending']) if p['pending'] else None)
-            group=groups.setdefault(p['currency'],dict(initial=Decimal(0),equity=Decimal(0)))
-            group['initial']+=initial;group['equity']+=equity
-        for group in groups.values():
-            group.update(pnl=group['equity']-group['initial'],return_pct=(group['equity']/group['initial']-1)*100)
+        positions,groups=value_positions(positions)
+        for item in active:
+            _,item['currencies']=value_positions([p for p in all_positions if p['strategy_id']==item['id']])
+            item['symbols']=[p['symbol'] for p in all_positions if p['strategy_id']==item['id']]
+            pack_strategy(item)
         more=len(events)>100
         events=events[:100]
         for r in events:
             r['details']=json.loads(r['details'])
-        strategy=dict(strategy);strategy['config']=json.loads(strategy['config'])
-        for h in history:h['config']=json.loads(h['config'])
+        strategy=pack_strategy(dict(strategy))
+        for h in history:pack_strategy(h)
         return dict(strategy=strategy,positions=positions,events=events,event_total=total,next_before=events[-1]['id'] if more else None,
-            currencies={k:{field:str(value) for field,value in g.items()} for k,g in groups.items()},history=history)
+            currencies=groups,history=history,active=active,active_count=len(active),max_active=MAX_STRATEGIES)
 
-    def notifications(self):
+    def notifications(self,now=None):
+        now=time.time() if now is None else now
         with closing(self.database.connect()) as db:
-            return [dict(r) for r in db.execute("SELECT * FROM paper_events WHERE kind IN ('signal_buy','signal_sell','fill_buy','fill_sell') ORDER BY id DESC LIMIT 100")]
+            return [dict(r) for r in db.execute("SELECT e.*,s.config AS strategy_config FROM paper_events e JOIN paper_strategies s ON s.id=e.strategy_id WHERE e.kind IN ('signal_buy','signal_sell','fill_buy','fill_sell') AND e.created>=? AND e.created<=? ORDER BY e.id",(now-900,now))]
