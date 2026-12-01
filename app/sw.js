@@ -1,3 +1,4 @@
+const notificationTarget=url=>url==='/#strategy' || (typeof url==='string' && /^\/#strategy\/[1-9]\d{0,14}$/.test(url)) ? url : '/#alerts';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
@@ -23,7 +24,7 @@ self.addEventListener('push', event => {
     } finally { clearTimeout(timer); }
     if (!account || account !== payload.account) return;
     await self.registration.showNotification(payload.title, {
-      body: payload.body, tag: payload.tag, icon: '/icon.svg', data: {url: payload.url === '/#strategy' ? '/#strategy' : '/#alerts'}
+      body: payload.body, tag: payload.tag, icon: '/icon.svg', data: {url: notificationTarget(payload.url)}
     });
   })());
 });
@@ -33,7 +34,7 @@ self.addEventListener('notificationclick', event => {
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
     const existing = windows.find(client => new URL(client.url).origin === self.location.origin);
-    const target = event.notification.data?.url === '/#strategy' ? '/#strategy' : '/#alerts';
+    const target = notificationTarget(event.notification.data?.url);
     if (existing) { await existing.navigate(target); return existing.focus(); }
     return self.clients.openWindow(target);
   })());

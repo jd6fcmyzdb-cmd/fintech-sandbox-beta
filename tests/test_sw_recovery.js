@@ -12,10 +12,26 @@ async function push(fetch, malformed=false, url=undefined) {
   await work;
   return shown;
 }
+async function click(url, existing=true) {
+  const handlers={}, destinations=[];
+  const window={url:'https://fixture.example/#alerts',navigate:async target=>destinations.push(target),focus:async()=>{}};
+  const context={URL,self:{location:{origin:'https://fixture.example'},addEventListener:(name,fn)=>handlers[name]=fn,
+    clients:{matchAll:async()=>existing?[window]:[],openWindow:async target=>destinations.push(target)}}};
+  vm.runInNewContext(fs.readFileSync('app/sw.js','utf8'),context);
+  let work;
+  handlers.notificationclick({notification:{data:{url},close:()=>{}},waitUntil:p=>work=p});
+  await work;
+  return destinations[0];
+}
 (async()=>{
   const own=await push(async()=>({ok:true,json:async()=>({username:'alice'})}));
   assert.equal(own[0].body,'private holdings');
   assert.equal((await push(async()=>({ok:true,json:async()=>({username:'alice'})}),false,'/#strategy'))[0].data.url,'/#strategy');
+  assert.equal((await push(async()=>({ok:true,json:async()=>({username:'alice'})}),false,'/#strategy/42'))[0].data.url,'/#strategy/42');
+  assert.equal(await click('/#strategy/42'),'/#strategy/42');
+  assert.equal(await click('/#strategy/42',false),'/#strategy/42');
+  for(const invalid of ['https://evil.example/','/#strategy/0','/#strategy/01','/#strategy/../alerts','/#strategy/9999999999999999'])
+    assert.equal(await click(invalid),'/#alerts');
   assert.equal((await push(async()=>({ok:true,json:async()=>({username:'alice'})}),false,'https://evil.example/'))[0].data.url,'/#alerts');
   const other=await push(async()=>({ok:true,json:async()=>({username:'bob'})}));
   assert.equal(other.length,0);

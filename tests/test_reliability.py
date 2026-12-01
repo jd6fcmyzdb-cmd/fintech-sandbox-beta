@@ -121,6 +121,7 @@ class ReconcileTests(unittest.TestCase):
         jobs=self.jobs()
         self.assertEqual(len(jobs),4)
         self.assertTrue(all(job['status']=='accepted' and job['alert_id']>PUSH_BASE for job in jobs))
+        self.assertTrue(all(json.loads(job['payload'])['url']=='/#strategy/'+str(state['strategy']['id']) for job in jobs))
 
     def test_committed_alert_and_quote_recover_after_interruption_without_upstream_or_duplicate(self):
         server = SandboxServer(0, self.directory.name)

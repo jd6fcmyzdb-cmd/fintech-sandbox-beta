@@ -674,6 +674,9 @@ let state;
 let latestAlert = null;
 let alertHistoryExpanded = false;
 let refreshSequence = 0;
+let refreshInFlight = null;
+let paperDeepLink = null;
+let paperDetailFailed = false;
 let currentUser = null;
 let reportPreview = null;
 let validationItems = [];
@@ -702,7 +705,9 @@ const views = {
 };
 
 function setView(view, focus = false) {
-  const paperShortcut=view==='strategy';
+  const strategyLink=/^strategy\/([1-9]\d{0,14})$/.exec(view);
+  const paperShortcut=view==='strategy' || Boolean(strategyLink);
+  paperDeepLink=strategyLink ? Number(strategyLink[1]) : null;
   if(paperShortcut)view='rules';
   if (!views[view]) view = 'portfolio';
   document.querySelectorAll('[data-page]').forEach(node => { node.hidden = node.dataset.page !== view; });
@@ -711,8 +716,9 @@ function setView(view, focus = false) {
     else button.removeAttribute('aria-current');
   });
   [byId('page-title').textContent, byId('page-description').textContent] = views[view];
-  history.replaceState(null, '', '#' + (paperShortcut?'strategy':view));
+  history.replaceState(null, '', '#' + (paperShortcut?'strategy'+(strategyLink?'/'+strategyLink[1]:''):view));
   if(paperShortcut)setRuleMode('paper');
+  if(strategyLink && state)void loadPaperDetail(Number(strategyLink[1])).catch(error=>status(error.message,true));
   if (focus) {
     byId('page-title').focus({preventScroll: true});
     window.scrollTo({top: 0, behavior: 'instant'});
@@ -754,7 +760,7 @@ function showAccount(username) {
     byId('validation-items').replaceChildren(); byId('validation-detail').hidden=true;
     byId('validation-count').textContent='내가 확인한 조건과 결과'; byId('validation-status').textContent='';
     byId('validation-history').open=false;
-    refreshSequence++;
+    refreshSequence++;refreshInFlight=null;paperDeepLink=null;paperDetailFailed=false;
     latestAlert = null;
     alertHistoryExpanded = false;
     byId('alerts-more').hidden = true;
@@ -953,7 +959,7 @@ async function loadIndicatorState(force = false) {
 
 function setRuleMode(mode) {
   const indicators = mode === 'indicators', paperMode = mode === 'paper';
-  if(currentUser && ['#rules','#strategy'].includes(location.hash))history.replaceState(null,'',paperMode?'#strategy':'#rules');
+  if(currentUser && (location.hash==='#rules' || /^#strategy(?:\/[1-9]\d{0,14})?$/.test(location.hash)))history.replaceState(null,'',paperMode?(location.hash.startsWith('#strategy')?location.hash:'#strategy'):'#rules');
   byId('paper-panel').hidden = !paperMode;
   byId('rule-template-panel').hidden=paperMode;
   byId('rules-layout').hidden = paperMode;
@@ -1553,14 +1559,28 @@ byId('validation-more').onclick=event=>run(event.currentTarget,async()=>{await l
 window.addEventListener('resize',drawValidationHistory);
 
 async function refresh() {
+  if(refreshInFlight)return refreshInFlight;
+  const work=refreshState();
+  refreshInFlight=work;
+  try{return await work;}finally{if(refreshInFlight===work)refreshInFlight=null;}
+}
+
+async function refreshState() {
   const sequence = ++refreshSequence;
   const result = await api('state');
   if (sequence !== refreshSequence) return;
-  const detailId=paperDetail?.strategy?.id;
-  if(detailId && (paperDetail.strategy.active_slot || result.paper?.active?.some(s=>s.id===detailId))){
-    const detail=await api('paper/state',{id:detailId});
-    if(sequence!==refreshSequence)return;
-    if(paperDetail?.strategy?.id===detailId)paperDetail=detail;
+  const detailId=paperDeepLink ?? paperDetail?.strategy?.id,view=paperViewSequence;
+  if(detailId && (paperDeepLink || paperDetail?.strategy?.active_slot || result.paper?.active?.some(s=>s.id===detailId))){
+    try{
+      const detail=await api('paper/state',{id:detailId});
+      if(sequence!==refreshSequence)return;
+      if(view===paperViewSequence && (paperDeepLink===detailId || paperDetail?.strategy?.id===detailId)){
+        paperDetail=detail;paperDeepLink=null;paperDetailFailed=false;
+      }
+    }catch(error){
+      if(sequence!==refreshSequence)return;
+      if(view===paperViewSequence)paperDetailFailed=true;
+    }
   }
   state = result;
   if (byId('status').dataset.connectionFailure === 'true') status('서버에 다시 연결되었습니다.');
@@ -1577,6 +1597,7 @@ async function refresh() {
   }
   latestAlert = newest;
   void syncExistingPush();
+  return result;
 }
 
 async function syncExistingPush() {
@@ -1903,7 +1924,7 @@ async function loadPaperDetail(id){
   const generation=accountGeneration,view=++paperViewSequence;
   const detail=await api('paper/state',{id});
   if(generation!==accountGeneration || view!==paperViewSequence)return '';
-  paperDetail=detail;paperEventRows=[];paperPaged=false;renderPaper();
+  paperDetail=detail;paperDeepLink=null;paperDetailFailed=false;paperEventRows=[];paperPaged=false;history.replaceState(null,'','#strategy/'+id);renderPaper();
   return '전략별 기록을 불러왔어요.';
 }
 const paperLabel=strategy=>strategy.config.name || (paperNames[strategy.config.model]+' #'+strategy.id);
@@ -1930,6 +1951,7 @@ function renderPaper(){
   const root=byId('paper-results');
   const expanded=new Set([...root.querySelectorAll('details[open]')].map(e=>e.dataset.paperEvent));
   root.replaceChildren();
+  if(paperDetailFailed)root.append(textNode('p','선택한 전략의 기록을 갱신하지 못했어요. 잠시 후 다시 확인합니다.','paper-method'));
   byId('paper-history-list').replaceChildren(...(state?.paper?.history || []).map(h=>{
     const button=textNode('button',paperLabel(h)+' · '+moment(h.created)+(h.active_slot?' · 운용 중':' · 중지'),'secondary');button.type='button';
     button.onclick=()=>run(button,()=>loadPaperDetail(h.id));return button;
@@ -1938,7 +1960,7 @@ function renderPaper(){
   const heading=document.createElement('div');heading.className='paper-result-heading';
   heading.append(textNode('h3',paperLabel(data.strategy)+' · '+(data.strategy.active_slot?'가상 운용 중':'운용 중지')));
   if(data.strategy.active_slot){const stop=textNode('button','현재 가상 운용 중지','secondary');stop.type='button';stop.onclick=()=>run(stop,async()=>{await api('paper/stop',{id:data.strategy.id});paperViewSequence++;paperDetail=null;paperEventRows=[];await refresh();return '가상 운용을 중지했어요. 미체결 신호는 취소하고, 거래 기록과 보유분은 남겼습니다.';});heading.append(stop);}
-  if(paperDetail){const latest=textNode('button','최근 운용 보기','secondary');latest.type='button';latest.onclick=()=>{paperViewSequence++;paperDetail=null;paperEventRows=[];renderPaper();};heading.append(latest);}
+  if(paperDetail){const latest=textNode('button','최근 운용 보기','secondary');latest.type='button';latest.onclick=()=>{paperViewSequence++;paperDeepLink=null;paperDetailFailed=false;history.replaceState(null,'','#strategy');paperDetail=null;paperEventRows=[];renderPaper();};heading.append(latest);}
   const c=data.strategy.config,p=c.params;const criteria=c.model==='rsi'?'RSI '+p.buy+' 이하 매수 / '+p.sell+' 이상 매도':c.model==='ma_cross'?p.fast+'일 SMA가 '+p.slow+'일 SMA를 상향 교차하면 매수 / 하향 교차하면 매도':'종가가 '+p.period+'일 SMA를 상향 교차하면 매수 / 하향 교차하면 매도';
   root.append(textNode('p','등록한 기준 · '+criteria,'paper-method'));
   root.append(heading,textNode('p','시작 '+moment(data.strategy.created),'paper-method'),textNode('p','편도 수수료 '+Number(data.strategy.config.fee_bps)/100+'% · 불리한 체결 차이 '+Number(data.strategy.config.slippage_bps)/100+'%','paper-method'),textNode('small','수익률에는 가상 보유분의 평가손익이 포함됩니다.'));
@@ -2103,9 +2125,11 @@ byId('account-form').addEventListener('submit', event => {
       byId('account-form').reset();
       showAccount(username);
       lastPushSync = 0; pushLocalIssue = '';
+      const generation=accountGeneration;
       await loadCatalog();
-      await refresh();
-      if (action === 'signup' || !state.holdings.length) setView('portfolio', true);
+      const loaded=await refresh();
+      if(generation!==accountGeneration || !loaded)return;
+      if (action === 'signup' || !loaded.holdings.length) setView('portfolio', true);
       status(action === 'signup' ? '가입이 완료되었습니다.' : '로그인했습니다.');
     })
     .catch(error => status(error.message, true))

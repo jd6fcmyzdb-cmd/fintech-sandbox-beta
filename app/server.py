@@ -902,7 +902,7 @@ class SandboxServer(ThreadingHTTPServer):
             body=strategy_name+' · '+STOCKS[event['symbol']]+' · 기준 시각 '+korea_time(event['observed'])
             body+='\n'+('이후 첫 유효 시세로 가상 체결합니다.' if event['kind'].startswith('signal') else '가정 체결가 '+details['execution_price'])
             body+='\n실제 주문은 실행하지 않았습니다.'
-            self.push.queue(user,PUSH_BASE+event['id'],event['created'],title,body,kind='paper',url='/#strategy')
+            self.push.queue(user,PUSH_BASE+event['id'],event['created'],title,body,kind='paper',url='/#strategy/'+str(event['strategy_id']))
 
     def queue_weekly_reports(self, now=None):
         now = time.time() if now is None else now
