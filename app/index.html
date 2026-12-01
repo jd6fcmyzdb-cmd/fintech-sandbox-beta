@@ -246,9 +246,13 @@ tbody tr:hover{background:#fafbff}
 .market-empty{text-align:center;color:var(--muted);padding:30px}
 .workspace-footer{margin-top:24px;font-size:11px;color:var(--subtle);display:flex;align-items:center;gap:8px;line-height:1.9}
 #mode{margin-top:5px}
-#iphone-guide{background:#edf3ff;border:1px solid #cbd9fb;border-radius:14px;padding:22px;margin-bottom:24px}
-#iphone-guide h2{font-size:17px}
-#iphone-guide p,#iphone-guide small{font-size:12px;margin-top:8px}
+#install-guide{background:#edf3ff;border:1px solid #cbd9fb;border-radius:14px;padding:22px;margin-bottom:24px}
+#install-guide h2{font-size:17px}
+#install-guide p,#install-guide small{font-size:13px;margin-top:8px}
+.install-platforms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.install-platform{background:#fff;border:1px solid #d4def0;border-radius:12px;padding:16px}
+.install-platform h3{font-size:16px;margin:0}
+@media(max-width:640px){.install-platforms{grid-template-columns:1fr}}
 .install-steps{padding-left:20px;margin:12px 0}
 .install-steps li{display:list-item;border:0;font-size:12px;padding:4px 0}
 .view{animation:appear .15s ease-out}
@@ -672,10 +676,15 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 </aside>
 <main>
 <p id="status" class="notice" role="status" aria-live="polite"></p>
-<section id="iphone-guide" hidden aria-labelledby="iphone-title">
-<h2 id="iphone-title">아이폰에서 알림 받기</h2><p>Safari에서 홈 화면에 추가하면, 앱을 닫아도 알림을 받을 수 있어요. iOS 16.4 이상에서 사용할 수 있습니다.</p>
-<ol class="install-steps"><li>Safari의 <strong>공유 → 홈 화면에 추가</strong>를 선택하세요.</li><li><strong>웹 앱으로 열기</strong> 옵션이 보이면 켠 뒤 <strong>추가</strong>를 누르세요.</li><li>홈 화면의 <strong>핀테크</strong> 아이콘으로 열어 로그인하세요.</li><li><strong>휴대폰 푸시 알림 켜기 → 허용 → 알림 수신 확인</strong>을 누르세요.</li></ol>
-<small>인스타그램·카카오톡 안의 브라우저에서는 Safari로 이동해 주세요. 알림 설정은 홈 화면에 추가한 앱에서 진행합니다.</small>
+<section id="install-guide" hidden aria-labelledby="install-title">
+<h2 id="install-title">아이폰·안드로이드에서 알림 받기</h2><p>홈 화면에 추가하고 알림을 허용하면, 앱을 닫아도 조건 도달 알림을 받을 수 있어요.</p>
+<div class="install-platforms">
+<section class="install-platform" aria-labelledby="iphone-title"><h3 id="iphone-title">아이폰 · Safari</h3>
+<ol class="install-steps"><li>Safari의 <strong>공유 → 홈 화면에 추가</strong>를 선택하세요.</li><li><strong>웹 앱으로 열기</strong> 옵션이 보이면 켠 뒤 <strong>추가</strong>를 누르세요.</li><li>홈 화면의 <strong>핀테크</strong> 아이콘으로 열어 로그인하세요.</li><li><strong>알림·시세 → 휴대폰 푸시 알림 켜기 → 허용</strong>을 누르고 <strong>알림 수신 확인</strong>으로 테스트하세요.</li></ol><small>iOS 16.4 이상에서 지원해요. 알림 설정은 홈 화면에 추가한 앱에서 진행하세요.</small></section>
+<section class="install-platform" aria-labelledby="android-title"><h3 id="android-title">안드로이드 · Chrome</h3>
+<ol class="install-steps"><li>Chrome의 <strong>⋮ 메뉴 → 홈 화면에 추가</strong>를 선택하세요.</li><li><strong>앱 설치</strong> 또는 <strong>설치</strong>가 보이면 선택해 추가하세요.</li><li>홈 화면의 <strong>핀테크</strong> 아이콘으로 열어 로그인하세요.</li><li><strong>알림·시세 → 휴대폰 푸시 알림 켜기 → 허용</strong>을 누르고 <strong>알림 수신 확인</strong>으로 테스트하세요.</li></ol><small>메뉴 이름은 기기마다 달라요. 알림이 안 오면 휴대폰 설정에서 Chrome·핀테크의 알림 허용도 확인하세요.</small></section>
+</div>
+<small>인스타그램·카카오톡 안에서 열었다면, 아이폰은 Safari로, 안드로이드는 Chrome으로 이동해 주세요.</small>
 </section>
 <div id="auth-layout" class="auth-layout">
 <div class="auth-intro"><p class="eyebrow">내 일상은 그대로, 투자 기준은 선명하게</p><h1>주식창을 닫아도,<br><span>내 원칙은 켜두세요.</span></h1><p class="auth-copy">공부할 때도, 일하는 동안에도.<br>미리 정한 매매 조건에 도달하면 알려드려요.</p>
@@ -789,8 +798,8 @@ function pushEnvironment() {
 }
 
 function updateInstallGuide() {
-  const {apple, installed} = pushEnvironment();
-  byId('iphone-guide').hidden = !apple || installed;
+  const {installed} = pushEnvironment();
+  byId('install-guide').hidden = installed;
 }
 updateInstallGuide();
 
@@ -2103,7 +2112,7 @@ byId('enable').onclick = event => run(event.currentTarget, async () => {
   const {apple, installed, supported} = pushEnvironment();
   if (apple && !installed) {
     updateInstallGuide();
-    byId('iphone-guide').scrollIntoView({behavior: 'smooth', block: 'start'});
+    byId('install-guide').scrollIntoView({behavior: 'smooth', block: 'start'});
     return 'Safari의 공유 → 홈 화면에 추가를 누른 뒤, 홈 화면 아이콘으로 앱을 열어 주세요.';
   }
   if (!supported) {
