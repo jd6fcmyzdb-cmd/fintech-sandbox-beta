@@ -1,5 +1,26 @@
 # Database backup and isolated recovery
 
+## Hosted automatic snapshots (configured 2026-12-01)
+
+The Northflank `fintech-db` addon now has a saved weekly Snapshot schedule:
+Sunday 22:00 UTC, equivalent to **Monday 07:00 Asia/Seoul**, retained for
+28 days. The Free account rejected a daily schedule; no paid upgrade was made.
+The first scheduled run after setup is 2026-12-07 07:00 KST. A separate initial
+disk snapshot, `fintech-baseline-20261201`, completed successfully on setup day
+(6 GB volume, about 40 seconds). The schedule is managed by Northflank and does
+not depend on this PC or a Codex automation.
+
+Check Addons → fintech-db → Backup schedules for the saved policy, and Backups
+for completion/failure status. Weekly snapshots can lose up to a week's changes
+if the database fails just before the next backup. They stay with the same
+provider/account; they are not an independent offsite export. Do not use the
+production Restore control as a test: it replaces the running database.
+The baseline disk snapshot has **not** been restored over production. The
+isolated recovery verification below applies to the separate encrypted logical
+archive format, not to this provider's disk snapshot format.
+
+## Encrypted logical exports and isolated recovery
+
 This is an operator command, not a web endpoint. It does not change production
 tables or stop quote monitoring. PostgreSQL 17 `pg_dump` uses the same exported
 read-only snapshot as the row-count/schema/SHA-256 inventory. All known app
@@ -59,10 +80,10 @@ drill when no longer needed.
 - Does **not** include Northflank Secrets/environment variables, keys stored
   only in those Secrets, source code, deployment configuration, or external
   services. Keep those separately through the platform's secure management.
-- This command is a **manual encrypted backup and local recovery drill**, not
-  a scheduled or offsite backup service. A local-only copy cannot protect
-  against losing the whole computer. Automatic offsite retention needs a
-  destination, schedule and separate recovery-key custody plan.
+- This command remains a **manual encrypted export and local recovery drill**.
+  The hosted weekly disk snapshots above are a separate mechanism. A local-only
+  export cannot protect against losing the whole computer; independent automatic
+  offsite exports still need a destination and separate recovery-key custody.
 - Restore into production is intentionally not supported by this command.
   Disaster recovery needs a separately reviewed empty cloud database, secure
   Secrets transfer, verification, and controlled service cutover.
