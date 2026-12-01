@@ -94,6 +94,22 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertIn('Secure', headers['Set-Cookie'])
         return headers['Set-Cookie'].split(';', 1)[0]
 
+    def test_social_tracking_queries_preserve_routes_and_access_controls(self):
+        baseline = self.call('/')
+        for query in ('utm_source=ig&utm_medium=social&utm_content=link_in_bio',
+                      'fbclid=InstagramClickId', 'utm_source=ig&fbclid=' + 'x' * 500):
+            with self.subTest(query=query):
+                status, headers, body = self.call('/?' + query)
+                self.assertEqual(status, 200)
+                self.assertEqual(body, baseline[2])
+                self.assertEqual(headers['Content-Type'], 'text/html; charset=utf-8')
+                self.assertEqual(headers['Content-Security-Policy'], baseline[1]['Content-Security-Policy'])
+        self.assertEqual(self.call('/manifest.webmanifest?v=2')[0], 200)
+        self.assertEqual(self.call('/api/session?utm_source=ig')[0], 200)
+        self.assertEqual(self.call('/api/state?fbclid=test')[0], 401)
+        self.assertEqual(self.call('/missing?utm_source=ig')[0], 404)
+        self.assertEqual(self.call('/?utm_source=ig', extra_headers={'Host': 'evil.example'})[0], 403)
+
     def test_batch_route_uses_only_authenticated_holdings(self):
         alice, bob = self.signup('batchalice'), self.signup('batchbob')
         self.assertEqual(self.call('/api/holdings',dict(rows=[dict(symbol='005930'),dict(symbol='006400')]),alice)[0],200)

@@ -613,7 +613,10 @@ class Handler(BaseHTTPRequestHandler):
             self.reply({'error': '데이터 저장소에 연결하지 못했습니다. 잠시 후 다시 시도하세요.'}, 503)
 
     def read_request(self):
-        if self.path == '/healthz':
+        # Social platforms append tracking queries (UTM/fbclid) to shared links.
+        # Route by the path only; keep the original request target untouched.
+        path = self.path.partition('?')[0]
+        if path == '/healthz':
             try:
                 self.server.accounts.database.health()
             except DATABASE_ERRORS + (OSError,):
@@ -626,9 +629,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'error': '허용되지 않은 주소입니다.'}, 403)
         if not self.server.limits.allow(('read', self.client_address[0]), 600, 60):
             return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
-        if self.path == '/':
+        if path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
-        elif self.path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/capture.js', '/push_recovery.js',
+        elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/capture.js', '/push_recovery.js',
                             '/apple-touch-icon-v2.png', '/icon-192-v2.png', '/icon-512-v2.png'):
             mime = {'/sw.js': 'text/javascript; charset=utf-8',
                     '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml',
@@ -636,18 +639,18 @@ class Handler(BaseHTTPRequestHandler):
                     '/push_recovery.js': 'text/javascript; charset=utf-8',
                     '/apple-touch-icon-v2.png': 'image/png', '/icon-192-v2.png': 'image/png',
                     '/icon-512-v2.png': 'image/png'}
-            self.send_data(200, (ROOT / self.path[1:]).read_bytes(), mime[self.path])
-        elif self.path in OCR_ASSETS:
-            self.send_asset(ROOT / self.path[1:], OCR_ASSETS[self.path])
-        elif self.path == '/api/catalog':
+            self.send_data(200, (ROOT / path[1:]).read_bytes(), mime[path])
+        elif path in OCR_ASSETS:
+            self.send_asset(ROOT / path[1:], OCR_ASSETS[path])
+        elif path == '/api/catalog':
             stocks = self.server.market.catalog() if isinstance(self.server.market, SharedMarket) else list(CATALOG)
             self.reply(dict(stocks=stocks, interval=INTERVAL, total=len(stocks),
                             ready=sum(row.get('price') is not None for row in stocks),
                             indicators_ready=sum(bool(row.get('indicators_ready')) for row in stocks)))
-        elif self.path == '/api/session':
+        elif path == '/api/session':
             user = self.server.accounts.session(self.token())
             self.reply({'username': user['username'] if user else None,'expires':user['expires'] if user else None})
-        elif self.path == '/api/state':
+        elif path == '/api/state':
             user = self.server.accounts.session(self.token())
             if not user:
                 return self.reply({'error': '로그인해 주세요.'}, 401)
