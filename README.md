@@ -106,7 +106,6 @@ DB가 Running이 된 뒤 Default 프로젝트의 **Secrets → Create secret gro
 | 이름 | 값 |
 | --- | --- |
 | `SANDBOX_PUBLIC_ORIGIN` | 플랫폼에서 발급한 정확한 HTTPS 주소 |
-| `SANDBOX_INVITE_CODE` | 회원가입용 임의 문자열, 16자 이상 |
 | `DATABASE_URL` | `fintech-db`의 내부 POSTGRES_URI를 연결한 비공개 Runtime 변수 |
 | `SANDBOX_REQUIRE_DATABASE` | Docker 기본값 `1`. 누락 시 임시 SQLite로 시작하지 않고 중단 |
 | `VAPID_PRIVATE_KEY` | 선택 사항. 기존 푸시 키를 유지할 때만 비공개 환경변수로 입력 |
@@ -128,7 +127,7 @@ Docker 이미지는 공개 HTTPS 주소와 PostgreSQL 연결이 없으면 시작
 
 `python -m unittest discover -s tests -v`로 계정 간 데이터 접근, 로그아웃 세션 폐기, 요청 제한, 외부 Origin 거부, KIS 경로 제한 및 캐시 동시성을 검증합니다. 제한과 캐시는 단일 서버 프로세스 기준이며, 인스턴스를 늘릴 경우 공유 제한 저장소와 외부 방화벽을 추가해야 합니다. 실제 키 연결, 호스팅 환경 점검 및 시세 이용 범위 확인은 별도로 필요합니다.
 
-Render의 **New → Blueprint**에서 이 GitHub 저장소와 배포할 브랜치를 연결합니다. `render.yaml`은 Yahoo 공급처를 쓰는 무료 Python 웹 서비스를 구성합니다. 대시보드에서 `VAPID_PRIVATE_KEY` 및 `VAPID_SUBJECT`를 입력하고, Environment에 생성된 `SANDBOX_INVITE_CODE`를 참가자에게 전달합니다. VAPID 키는 아래 로컬 푸시 설정 파일의 private_key 값이며 VAPID_SUBJECT는 subject 값입니다. 이 파일도 비공개로 보관하세요.
+Render의 **New → Blueprint**에서 이 GitHub 저장소와 배포할 브랜치를 연결합니다. `render.yaml`은 Yahoo 공급처를 쓰는 무료 Python 웹 서비스를 구성합니다. 대시보드에서 `VAPID_PRIVATE_KEY` 및 `VAPID_SUBJECT`를 입력합니다. 회원가입은 아이디와 비밀번호만으로 진행합니다. VAPID 키는 아래 로컬 푸시 설정 파일의 private_key 값이며 VAPID_SUBJECT는 subject 값입니다. 이 파일도 비공개로 보관하세요.
 
 배포 후 종목을 추가하고 **과거 차트로 미리 보기**로 저장된 일봉을 확인합니다. 룰을 저장한 뒤 **저장된 시세 새로고침**으로 가격을 확인합니다.
 

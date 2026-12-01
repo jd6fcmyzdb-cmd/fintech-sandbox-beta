@@ -13,5 +13,3 @@ services:
         sync: false
       - key: VAPID_SUBJECT
         sync: false
-      - key: SANDBOX_INVITE_CODE
-        generateValue: true

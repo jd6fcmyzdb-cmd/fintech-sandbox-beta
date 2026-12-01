@@ -361,7 +361,7 @@ class PostgresTests(unittest.TestCase):
     def test_http_restart_preserves_account_rule_and_public_push_key(self):
         environment = dict(DATABASE_URL=self.url, MARKET_PROVIDER='yahoo', SANDBOX_AUTO_PUSH='1',
                            SANDBOX_PUBLIC_ORIGIN='https://classroom.example',
-                           SANDBOX_INVITE_CODE='postgres-fixture-invite', VAPID_PRIVATE_KEY='', VAPID_SUBJECT='')
+                           VAPID_PRIVATE_KEY='', VAPID_SUBJECT='')
 
         def request(server, route, data=None, cookie=''):
             with closing(HTTPConnection('127.0.0.1', server.server_port, timeout=10)) as connection:
@@ -382,7 +382,7 @@ class PostgresTests(unittest.TestCase):
                         self.assertEqual(request(server, '/healthz')[2]['storage'], 'postgresql')
                         if attempt == 0:
                             status, headers, body = request(server, '/api/signup', dict(
-                                username='alice', password='postgres-fixture-only', invite='postgres-fixture-invite'))
+                                username='alice', password='postgres-fixture-only'))
                             self.assertEqual(status, 200, body)
                             cookie = headers['Set-Cookie'].split(';')[0]
                             self.assertEqual(request(server, '/api/holdings', dict(rows=[dict(symbol='TSLA')]), cookie)[0], 200)

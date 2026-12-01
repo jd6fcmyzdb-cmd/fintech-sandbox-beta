@@ -63,7 +63,6 @@ class HttpSecurityTests(unittest.TestCase):
             'MARKET_PROVIDER': 'kis',
             'KIS_APP_KEY': 'fake-server-secret', 'KIS_APP_SECRET': 'fake-server-value',
             'SANDBOX_PUBLIC_ORIGIN': 'https://classroom.example',
-            'SANDBOX_INVITE_CODE': 'invitation-test-only-2026',
         })
         self.environment.start()
         self.directory = tempfile.TemporaryDirectory()
@@ -90,7 +89,7 @@ class HttpSecurityTests(unittest.TestCase):
 
     def signup(self, name):
         status, headers, body = self.call('/api/signup', dict(
-            username=name, password='classroom-test-2026', invite='invitation-test-only-2026'))
+            username=name, password='classroom-test-2026'))
         self.assertEqual(status, 200, body)
         self.assertIn('Secure', headers['Set-Cookie'])
         return headers['Set-Cookie'].split(';', 1)[0]
@@ -173,9 +172,17 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(self.call('/api/session/renew', {}, alice)[0], 401)
         self.assertEqual(self.call('/api/weekly-report', {}, alice)[0], 401)
 
-    def test_invite_login_and_market_limits(self):
-        self.assertEqual(self.call('/api/signup', dict(
-            username='badinvite', password='test-password', invite='wrong'))[0], 403)
+    def test_signup_needs_only_credentials_and_keeps_validation(self):
+        cookie = self.signup('publicsignup')
+        self.assertEqual(json.loads(self.call('/api/session', cookie=cookie)[2])['username'], 'publicsignup')
+        self.assertEqual(self.call('/api/signup', dict(username='publicsignup', password='classroom-test-2026'))[0], 400)
+        self.assertEqual(self.call('/api/signup', dict(username='shortpass', password='123'))[0], 400)
+        self.assertEqual(self.call('/api/signup', dict(username='!', password='classroom-test-2026'))[0], 400)
+        self.assertEqual(self.call('/api/login', dict(username='publicsignup', password='wrong-password'))[0], 401)
+        self.assertEqual(self.call('/api/login', dict(username='publicsignup', password='classroom-test-2026'))[0], 200)
+        self.assertEqual(self.call('/api/state')[0], 401)
+
+    def test_public_signup_login_and_market_limits(self):
         cookie = self.signup('alice')
         with patch.object(self.server.market, 'quote') as quote:
             for _ in range(6):

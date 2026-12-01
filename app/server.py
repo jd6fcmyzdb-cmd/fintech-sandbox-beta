@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie, CookieError
-from hmac import compare_digest
 from hashlib import sha256
 from base64 import b64encode
 from pathlib import Path
@@ -721,10 +720,6 @@ class Handler(BaseHTTPRequestHandler):
                 identity = sha256(username.strip().lower().encode()).digest()
                 if not self.server.limits.allow(('auth-user', identity), 10, 300):
                     return self.reply({'error': '잠시 후 다시 로그인하세요.'}, 429)
-                if self.path == '/api/signup' and self.server.public_origin:
-                    invite = data.get('invite', '')
-                    if not isinstance(invite, str) or not compare_digest(invite.encode(), self.server.invite.encode()):
-                        return self.reply({'error': '초대 코드를 확인하세요.'}, 403)
                 if not self.server.auth_slots.acquire(blocking=False):
                     return self.reply({'error': '잠시 후 다시 시도해 주세요.'}, 429)
                 try:
@@ -833,12 +828,11 @@ class SandboxServer(ThreadingHTTPServer):
         self.public_origin = (os.getenv('SANDBOX_PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL', '')).rstrip('/')
         if os.getenv('SANDBOX_HOSTED') == '1' and not self.public_origin:
             raise ValueError('SANDBOX_PUBLIC_ORIGIN에 공개 HTTPS 주소를 설정하세요.')
-        self.invite = os.getenv('SANDBOX_INVITE_CODE', '')
         origin = urlsplit(self.public_origin)
         if self.public_origin and (origin.scheme != 'https' or not origin.hostname or origin.username
                 or origin.password or origin.path or origin.query or origin.fragment
-                or self.market is None or len(self.invite) < 16):
-            raise ValueError('Hosted mode requires an HTTPS URL, a market provider and a signup invite of at least 16 characters.')
+                or self.market is None):
+            raise ValueError('Hosted mode requires an HTTPS URL and a market provider.')
         database_url = os.getenv('DATABASE_URL', '').strip()
         if os.getenv('SANDBOX_REQUIRE_DATABASE') == '1' and not database_url:
             raise ValueError('DATABASE_URL에 PostgreSQL 연결을 설정하세요. 로컬 파일 저장으로 대체하지 않습니다.')

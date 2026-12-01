@@ -681,8 +681,8 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 <div class="intro-steps"><span><b>01</b>종목 등록</span><span><b>02</b>규칙 설정</span><span><b>03</b>알림 확인</span></div>
 </div>
 <div><section id="account" class="auth-card"><p class="eyebrow">나만의 투자 알림</p><h2>나의 투자 원칙을 시작해요</h2><p>로그인하고 내 포트폴리오를 연결하세요.</p>
-<form id="account-form"><label>아이디<input id="username" placeholder="영문·숫자·밑줄 3~24자" autocomplete="username" pattern="[A-Za-z0-9_]{3,24}" maxlength="24" required></label><label>비밀번호<input id="password" placeholder="8자 이상 입력하세요" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label><label id="invite-field" hidden>초대 코드 <input id="invite" type="password" placeholder="처음 가입할 때만 입력하세요" maxlength="128" autocomplete="off"></label><div class="auth-buttons"><button value="login">로그인<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button><button value="signup" class="secondary">회원가입</button></div></form>
-<div class="auth-help">처음이신가요? 아이디·비밀번호와 초대 코드를 입력한 뒤 회원가입을 눌러주세요.</div></section><div class="auth-foot"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>사진은 기기 안에서 읽고, AI에는 확인한 종목명 후보만 보내요.</div></div>
+<form id="account-form"><label>아이디<input id="username" placeholder="영문·숫자·밑줄 3~24자" autocomplete="username" pattern="[A-Za-z0-9_]{3,24}" maxlength="24" required></label><label>비밀번호<input id="password" placeholder="8자 이상 입력하세요" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label><div class="auth-buttons"><button value="login">로그인<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button><button value="signup" class="secondary">회원가입</button></div></form>
+<div class="auth-help">처음이신가요? 아이디와 비밀번호를 입력한 뒤 회원가입을 눌러주세요.</div></section><div class="auth-foot"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>사진은 기기 안에서 읽고, AI에는 확인한 종목명 후보만 보내요.</div></div>
 </div>
 <div id="workspace" hidden>
 <div class="page-heading"><div><p class="eyebrow">나의 투자 원칙</p><h1 id="page-title" tabindex="-1">내 포트폴리오</h1><p id="page-description">종목을 등록하고, 나만의 투자 기준을 준비하세요.</p></div><button type="button" data-open-view="rules">알림 규칙 만들기<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
@@ -737,7 +737,6 @@ let aiCaptureBusy = false;
 let aiCaptureRows = [];
 let accountGeneration = 0;
 const hosted = location.protocol === 'https:';
-byId('invite-field').hidden = !hosted;
 if (hosted) byId('preview-source').querySelector('option[value="sample"]').remove();
 let catalog = [];
 let previewSequence = 0;
@@ -2171,8 +2170,7 @@ byId('account-form').addEventListener('submit', event => {
   const buttons = [...event.currentTarget.querySelectorAll('button')];
   const action = event.submitter?.value || 'login';
   buttons.forEach(button => { button.disabled = true; });
-  api(action, {username: byId('username').value, password: byId('password').value,
-    invite: action === 'signup' ? byId('invite').value : undefined})
+  api(action, {username: byId('username').value, password: byId('password').value})
     .then(async ({username}) => {
       byId('account-form').reset();
       showAccount(username);

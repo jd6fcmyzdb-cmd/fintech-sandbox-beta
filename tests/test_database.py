@@ -40,7 +40,6 @@ class DatabaseSecurityTests(unittest.TestCase):
             environment = dict(os.environ, MARKET_PROVIDER='yahoo', PYTHONUTF8='1', PYTHONIOENCODING='utf-8',
                                SANDBOX_DATA_DIR=directory, SANDBOX_REQUIRE_DATABASE='1',
                                SANDBOX_PUBLIC_ORIGIN='https://classroom.example',
-                               SANDBOX_INVITE_CODE='classroom-test-invite',
                                DATABASE_URL='postgresql://private-user:private-password@127.0.0.1:1/fixture?sslmode=disable')
             result = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / 'app/server.py')],
                                     env=environment, capture_output=True, timeout=15, encoding='utf-8')
@@ -75,7 +74,6 @@ class DatabaseSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
             'SANDBOX_REQUIRE_DATABASE': '1', 'DATABASE_URL': '',
             'MARKET_PROVIDER': 'yahoo', 'SANDBOX_PUBLIC_ORIGIN': 'https://classroom.example',
-            'SANDBOX_INVITE_CODE': 'classroom-test-invite',
         }):
             with self.assertRaises(ValueError):
                 SandboxServer(0, directory)
