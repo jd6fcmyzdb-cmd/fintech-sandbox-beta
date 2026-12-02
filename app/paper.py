@@ -112,6 +112,9 @@ def value_positions(positions):
         initial,cash,qty,price=map(Decimal,(p['initial'],p['cash'],p['quantity'],p['last_price']))
         equity=cash+qty*price
         p.update(currency=BY_SYMBOL[p['symbol']]['currency'],name=BY_SYMBOL[p['symbol']]['name'],equity=str(equity),pnl=str(equity-initial),return_pct=str((equity/initial-1)*100),pending=json.loads(p['pending']) if p['pending'] else None)
+        if p['pending']:
+            cal=calendar(BY_SYMBOL[p['symbol']]['region'],int(p['last_day'][:4]))
+            p['next_session_open']=cal.session_open(cal.next_session(p['last_day'])).timestamp()
         group=groups.setdefault(p['currency'],dict(initial=Decimal(0),equity=Decimal(0)))
         group['initial']+=initial;group['equity']+=equity
     for group in groups.values():
@@ -297,6 +300,8 @@ class Paper:
             events=[dict(r) for r in db.execute('SELECT * FROM paper_events WHERE strategy_id=?'+(' AND id<?' if before else '')+' ORDER BY id DESC LIMIT 101',
                 (strategy['id'],before) if before else (strategy['id'],))]
             total=db.execute('SELECT count(*) FROM paper_events WHERE strategy_id=?',(strategy['id'],)).fetchone()[0]
+            progress={row['kind']:row['count'] for row in db.execute(
+                'SELECT kind,count(*) AS count FROM paper_events WHERE strategy_id=? GROUP BY kind',(strategy['id'],))}
         positions,groups=value_positions(positions)
         for item in active:
             _,item['currencies']=value_positions([p for p in all_positions if p['strategy_id']==item['id']])
@@ -309,7 +314,7 @@ class Paper:
         strategy=pack_strategy(dict(strategy))
         for h in history:pack_strategy(h)
         return dict(strategy=strategy,positions=positions,events=events,event_total=total,next_before=events[-1]['id'] if more else None,
-            currencies=groups,history=history,active=active,active_count=len(active),max_active=MAX_STRATEGIES)
+            currencies=groups,history=history,active=active,active_count=len(active),max_active=MAX_STRATEGIES,progress=progress)
 
     def notifications(self,now=None):
         now=time.time() if now is None else now

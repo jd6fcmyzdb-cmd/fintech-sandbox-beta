@@ -257,6 +257,9 @@ tbody tr:hover{background:#fafbff}
 @media(max-width:640px){.install-platforms{grid-template-columns:1fr}}
 .install-steps{padding-left:20px;margin:12px 0}
 .install-steps li{display:list-item;border:0;font-size:12px;padding:4px 0}
+.paper-flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0;margin:12px 0;list-style:none}
+.paper-flow li{display:block;border:1px solid #d4def0;border-radius:10px;padding:12px 8px;background:#fff;font-size:13px;font-weight:700;text-align:center}
+@media(max-width:640px){.paper-flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .view{animation:appear .15s ease-out}
 @keyframes appear{from{opacity:.5;transform:translateY(3px)}
 to{opacity:1;transform:translateY(0)}
@@ -2043,6 +2046,12 @@ function renderPaper(){
   heading.append(headingActions);
   root.append(heading,textNode('p','등록한 기준 · '+criteria,'paper-criteria'));
   root.append(textNode('p','시작 '+moment(data.strategy.created),'paper-method'),textNode('small','아직 팔지 않은 주식도 최근 확인한 가격으로 계산해요. 새 가상 매매에는 거래 비용을 넣지 않아요.'));
+  const progress=data.progress || {},flow=document.createElement('section');flow.className='paper-method';flow.setAttribute('aria-label','가상 매매 진행 현황');
+  flow.append(textNode('h3','가상 매매, 어디까지 진행됐나요?'));
+  const stages=document.createElement('ol');stages.className='paper-flow';
+  for(const [kind,label] of [['signal_buy','매수 신호'],['fill_buy','가상 매수'],['signal_sell','매도 신호'],['fill_sell','가상 매도']])stages.append(textNode('li',label+' '+(progress[kind] || 0)+'건'));
+  flow.append(stages,textNode('p',(progress.fill_sell || 0)?'종목별로 한 번 사고팔기를 마친 기록 '+progress.fill_sell+'건 · 확정 손익은 아래 거래 기록에서 확인하세요.':'아직 한 번 사고팔기를 마친 기록이 없어요. 현재 수익률에는 보유 주식의 평가금액도 포함됩니다.'));
+  root.append(flow);
   const groups=document.createElement('div');groups.className='paper-summary-grid';
   for(const [currency,group] of Object.entries(data.currencies || {})){
     const symbol=currency==='KRW'?'005930':'AAPL',card=document.createElement('div');card.className='paper-summary-card';
@@ -2053,6 +2062,11 @@ function renderPaper(){
   for(const p of data.positions || []){
     const item=document.createElement('article');item.className='paper-position';
     item.append(textNode('strong',p.name+' · '+paperPercent(p.return_pct)),textNode('p',plainPaperStatus(p.status)),textNode('p','가상 현금 '+money(p.cash,p.symbol)+' · 가상 보유 수량 '+Number(p.quantity).toLocaleString('ko-KR',{maximumFractionDigits:8})+'주 · 현재 가상 자산 '+money(p.equity,p.symbol)),textNode('small',p.last_quote?'마지막 평가 시세 기준 '+moment(p.last_quote):'시작 후 새로 확인한 가격을 기다려요.'));
+    if(p.pending){
+      item.append(textNode('p','장 마감 가격으로 만든 '+(p.pending.side==='buy'?'매수':'매도')+' 신호예요. 신호 이후 정규장의 유효한 새 시세로 가상 거래합니다.'));
+      if(p.next_session_open)item.append(textNode('small','이 신호의 다음 정규장 시작 · '+moment(p.next_session_open)));
+      item.append(textNode('small','신호 유효 기한 · '+moment(p.pending.expires)+' · 그때까지 유효 시세가 없으면 거래하지 않아요.'));
+    }
     root.append(item);
   }
   root.append(textNode('h3','언제 사고팔았는지 보기'));
