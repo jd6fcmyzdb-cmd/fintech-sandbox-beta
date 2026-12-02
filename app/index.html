@@ -248,6 +248,8 @@ tbody tr:hover{background:#fafbff}
 #mode{margin-top:5px}
 #install-guide{background:#edf3ff;border:1px solid #cbd9fb;border-radius:14px;padding:22px;margin-bottom:24px}
 #install-guide h2{font-size:17px}
+#install-guide>summary{cursor:pointer;font-size:14px;font-weight:700;list-style:revert}
+#install-guide[open]>summary{margin-bottom:16px}
 #install-guide p,#install-guide small{font-size:13px;margin-top:8px}
 .install-platforms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
 .install-platform{background:#fff;border:1px solid #d4def0;border-radius:12px;padding:16px}
@@ -676,7 +678,8 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 </aside>
 <main>
 <p id="status" class="notice" role="status" aria-live="polite"></p>
-<section id="install-guide" hidden aria-labelledby="install-title">
+<details id="install-guide" hidden aria-labelledby="install-title">
+<summary>휴대폰 설치·알림 안내 · iPhone / Android</summary>
 <h2 id="install-title">아이폰·안드로이드에서 알림 받기</h2><p>홈 화면에 추가하고 알림을 허용하면, 앱을 닫아도 조건 도달 알림을 받을 수 있어요.</p>
 <div class="install-platforms">
 <section class="install-platform" aria-labelledby="iphone-title"><h3 id="iphone-title">아이폰 · Safari</h3>
@@ -685,7 +688,7 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 <ol class="install-steps"><li>Chrome의 <strong>⋮ 메뉴 → 홈 화면에 추가</strong>를 선택하세요.</li><li><strong>앱 설치</strong> 또는 <strong>설치</strong>가 보이면 선택해 추가하세요.</li><li>홈 화면의 <strong>핀테크</strong> 아이콘으로 열어 로그인하세요.</li><li><strong>알림·시세 → 휴대폰 푸시 알림 켜기 → 허용</strong>을 누르고 <strong>알림 수신 확인</strong>으로 테스트하세요.</li></ol><small>메뉴 이름은 기기마다 달라요. 알림이 안 오면 휴대폰 설정에서 Chrome·핀테크의 알림 허용도 확인하세요.</small></section>
 </div>
 <small>인스타그램·카카오톡 안에서 열었다면, 아이폰은 Safari로, 안드로이드는 Chrome으로 이동해 주세요.</small>
-</section>
+</details>
 <div id="auth-layout" class="auth-layout">
 <div class="auth-intro"><p class="eyebrow">내 일상은 그대로, 투자 기준은 선명하게</p><h1>주식창을 닫아도,<br><span>내 원칙은 켜두세요.</span></h1><p class="auth-copy">공부할 때도, 일하는 동안에도.<br>미리 정한 매매 조건에 도달하면 알려드려요.</p>
 <div class="notification-visual" aria-label="앱에서 보내는 알림 예시"><div class="notification-card"><div class="notification-top"><span class="bell-icon"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span>Fintech Sandbox<span class="example-tag">알림 예시</span></div><strong>내가 정한 조건에 도달했어요.</strong><p>삼성전자 · 목표가 이상 조건 충족<br>설정한 기준과 관측 가격을 함께 알려드려요.</p></div></div>
@@ -695,6 +698,7 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 <form id="account-form"><label>아이디<input id="username" placeholder="영문·숫자·밑줄 3~24자" autocomplete="username" pattern="[A-Za-z0-9_]{3,24}" maxlength="24" required></label><label>비밀번호<input id="password" placeholder="8자 이상 입력하세요" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label><div class="auth-buttons"><button value="login">로그인<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button><button value="signup" class="secondary">회원가입</button></div></form>
 <div class="auth-help">처음이신가요? 아이디와 비밀번호를 입력한 뒤 회원가입을 눌러주세요.</div></section><div class="auth-foot"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>사진은 기기 안에서 읽고, AI에는 확인한 종목명 후보만 보내요.</div></div>
 </div>
+<section id="workspace-loading" class="panel" role="status" aria-live="polite" hidden><h2>내 투자 정보를 불러오는 중이에요.</h2><p>저장한 종목·규칙·알림 연결 상태를 확인하고 있어요.</p><button id="workspace-retry" type="button" class="secondary">다시 불러오기</button></section>
 <div id="workspace" hidden>
 <div class="page-heading"><div><p class="eyebrow">나의 투자 원칙</p><h1 id="page-title" tabindex="-1">내 포트폴리오</h1><p id="page-description">종목을 등록하고, 나만의 투자 기준을 준비하세요.</p></div><button type="button" data-open-view="rules">알림 규칙 만들기<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
 <div class="metrics" aria-label="내 투자 알림 현황"><div class="metric"><span class="metric-label">등록한 종목</span><span class="metric-icon"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></span><div class="metric-value"><strong id="stat-holdings">0</strong><span>종목</span></div><small>국내·미국 50개 기업 지원</small></div><div class="metric"><span class="metric-label">감시 중인 규칙</span><span class="metric-icon"><svg class="icon" aria-hidden="true"><use href="#i-rule"/></svg></span><div class="metric-value"><strong id="stat-rules">0</strong><span>개</span></div><small>내가 정한 기준으로 확인</small></div><div class="metric"><span class="metric-label">이 기기 푸시 알림</span><span class="metric-icon"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span><div class="metric-value"><strong id="stat-push" class="connection">미연결</strong></div><small id="stat-push-hint">알림·시세에서 연결하세요</small></div></div>
@@ -798,8 +802,13 @@ function pushEnvironment() {
 }
 
 function updateInstallGuide() {
-  const {installed} = pushEnvironment();
-  byId('install-guide').hidden = installed;
+  const {apple, installed} = pushEnvironment();
+  const guide = byId('install-guide');
+  guide.hidden = installed;
+  if (!guide.dataset.initialized) {
+    guide.open = apple || /Android/i.test(navigator.userAgent);
+    guide.dataset.initialized = 'true';
+  }
 }
 updateInstallGuide();
 
@@ -811,7 +820,8 @@ function showAccount(username) {
   byId('session-tools').hidden = !username;
   byId('auth-layout').hidden = Boolean(username);
   byId('account').hidden = Boolean(username);
-  byId('workspace').hidden = !username;
+  byId('workspace').hidden = !username || !state;
+  byId('workspace-loading').hidden = !username || Boolean(state);
   byId('signed-in').textContent = username ? username + '님' : '';
   if (username) setView(location.hash.slice(1));
   if (!username) {
@@ -1383,6 +1393,8 @@ function options(select, rows) {
 }
 
 function render() {
+  byId('workspace-loading').hidden = true;
+  byId('workspace').hidden = false;
   const demo = state.mode === 'test';
   const hasStocks = state.holdings.length > 0;
   const activeCount = state.rules.filter(rule => rule.enabled).length + (state.paper?.active_count ?? Number(Boolean(state.paper?.strategy?.active_slot)));
@@ -1711,7 +1723,7 @@ form('capture-form', async () => {
   try {
     text = await PortfolioCapture.recognize(file, message => {
       if (generation === accountGeneration) { status(message); byId('capture-progress').textContent = message; }
-    });
+    }, catalog);
   } catch (error) {
     if (generation === accountGeneration) byId('capture-progress').textContent = error.message;
     throw error;
@@ -2112,6 +2124,7 @@ byId('enable').onclick = event => run(event.currentTarget, async () => {
   const {apple, installed, supported} = pushEnvironment();
   if (apple && !installed) {
     updateInstallGuide();
+    byId('install-guide').open = true;
     byId('install-guide').scrollIntoView({behavior: 'smooth', block: 'start'});
     return 'Safari의 공유 → 홈 화면에 추가를 누른 뒤, 홈 화면 아이콘으로 앱을 열어 주세요.';
   }
@@ -2205,6 +2218,9 @@ byId('logout').onclick = event => run(event.currentTarget, async () => {
   await api('logout', {});
   showAccount(null);
   return '로그아웃했습니다.';
+});
+byId('workspace-retry').onclick = event => run(event.currentTarget, async () => {
+  await loadCatalog(); await refresh(); return '내 투자 정보를 불러왔습니다.';
 });
 api('session').then(async ({username}) => {
   showAccount(username);

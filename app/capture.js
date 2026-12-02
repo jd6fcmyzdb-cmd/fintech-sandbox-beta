@@ -44,7 +44,8 @@
         ['quantity', /(?:보유\s*수량|수량)\s*[:：]?\s*(\d[\d,]*(?:\.\d+)?)/]
       ]) {
         const match = line.match(pattern);
-        if (match) row[field] = match[1].replaceAll(',', '');
+        // Original OCR wins; an optional enlarged pass only fills empty fields.
+        if (match && !row[field]) row[field] = match[1].replaceAll(',', '');
       }
     }
     return [...rows.values()];
@@ -62,7 +63,7 @@
     return library;
   }
 
-  async function recognize(file, progress) {
+  async function recognize(file, progress, catalog = []) {
     if (!file || file.size > 8_000_000 || !['image/png', 'image/jpeg'].includes(file.type)) {
       throw new Error('8MB 이하 PNG 또는 JPG 캡처를 선택해 주세요.');
     }
@@ -95,11 +96,23 @@
           if (event.status === 'recognizing text') progress('캡처에서 종목을 읽고 있습니다. ' + Math.round(event.progress * 100) + '%');
         }
       });
-      const result = await Promise.race([
-        worker.recognize(canvas),
-        new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('인식 시간이 길어지고 있습니다. 종목 목록만 잘라 다시 시도해 주세요.')), 90_000); })
-      ]);
-      return result.data.text;
+      const deadline = new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('인식 시간이 길어지고 있습니다. 종목 목록만 잘라 다시 시도해 주세요.')), 90_000); });
+      const result = await Promise.race([worker.recognize(canvas), deadline]);
+      const text = result.data.text;
+      const enlargedRatio = Math.min(2, 2000 / Math.max(image.width, image.height));
+      if (enlargedRatio > ratio && candidates(text, catalog).some(row => !row.average || !row.quantity)) {
+        progress('작은 글자를 한 번 더 읽고 있어요. 기존 인식값은 유지합니다.');
+        canvas.width = Math.round(image.width * enlargedRatio);
+        canvas.height = Math.round(image.height * enlargedRatio);
+        context.fillStyle = 'white'; context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        // A failed optional pass must not discard the usable original result.
+        try {
+          const enlarged = await Promise.race([worker.recognize(canvas), deadline]);
+          return text + '\n\n[작은 글자 보조 인식 · 기존 인식값 우선]\n' + enlarged.data.text;
+        } catch { return text; }
+      }
+      return text;
     } finally {
       clearTimeout(timeout);
       if (worker) await worker.terminate();
