@@ -1,5 +1,6 @@
 pywebpush==2.5.0
 yfinance==1.8.0
 scipy==1.18.1
+scikit-learn==1.9.1
 psycopg[binary]==3.2.13
 exchange-calendars==4.13.3
