@@ -44,7 +44,8 @@
     function renderEvents(events,rows){
       const box=el('chart-events');box.replaceChildren();
       const shown=hover===null?events.slice().reverse().slice(0,5):events.filter(e=>e.day===rows[Math.max(0,Math.min(rows.length-1,hover))]?.day).reverse();
-      el('chart-event-count').textContent=events.length+'개 기록 · '+(hover===null?'최근 5개 표시 · 차트 날짜를 선택하면 그날 기록을 보여요.':'선택한 날짜의 기록')+(data?.events_truncated?' · 서버 기록은 종류별 최근 200개까지 표시해요.':'');
+      el('chart-event-count').textContent='실제 기록 '+events.length+'건'+(hover===null?'':' · 선택한 날짜 '+shown.length+'건');
+      el('chart-records-summary').textContent='더보기 · 알림·가상 매매 기록'+(data?.events_truncated?' (최근 기록 일부)':'');
       for(const e of shown){
         const item=document.createElement('li'),button=document.createElement('button'),detail=document.createElement('p');button.type='button';
         button.textContent=e.label;button.className='quiet';button.onclick=()=>{selectedEvent=e.id;hover=e.index;draw();};
@@ -85,7 +86,7 @@
       canvas.setAttribute('aria-label',data.name+' '+labels[metric]+' '+rows[0].day+'부터 '+rows[rows.length-1].day+'까지. 날짜별 값은 아래 설명에서 확인하세요.');
     }
     async function open(symbol,focus){
-      const run=++sequence;hover=null;data=null;el('chart-status').textContent='서버에 저장한 일봉을 불러오고 있어요.';el('stock-chart-title').textContent='종목 차트';draw();
+      const run=++sequence;hover=null;data=null;el('chart-records').open=!!focus?.event_id;el('chart-status').textContent='일봉을 불러오는 중이에요.';el('stock-chart-title').textContent='종목 차트';draw();
       try{
         const saved=cache.get(symbol),result=!focus && saved && Date.now()-saved.at<30000?saved.data:await fetchChart(symbol);
         if(run!==sequence)return;
@@ -94,7 +95,7 @@
         if(focus?.rule_id || focus?.strategy_id){const line=result.lines?.find(l=>(focus.rule_id!=null && l.rule_id===focus.rule_id) || (focus.strategy_id!=null && l.strategy_id===focus.strategy_id));if(line)el('chart-metric').value=line.metric;el('chart-period').value='0';}
         el('chart-symbol').value=symbol;el('stock-chart-title').textContent=result.name+' · '+result.symbol;
         const event=result.events?.find(e=>e.id===selectedEvent);if(event){const index=periodRows(displaySeries(result.series,result.events || []),el('chart-period').value).findIndex(r=>r.day===event.day);hover=index>=0?index:null;}
-        el('chart-status').textContent=result.series.length?result.source+' · 실제 일봉 '+result.series[0].day+' ~ '+result.series[result.series.length-1].day+' · 장이 끝난 가격이며 장중 시세와 달라요.':'이 종목의 저장된 일봉을 준비하고 있어요. 잠시 후 다시 확인해 주세요.';draw();
+        el('chart-status').textContent=result.series.length?result.series[result.series.length-1].day+' 일봉 기준 · '+result.source:'저장된 일봉을 준비 중이에요.';draw();
       }catch(error){if(run===sequence){el('chart-status').textContent=error.message;draw();}}
     }
     el('chart-load').onclick=()=>open(el('chart-symbol').value,{});
@@ -105,7 +106,7 @@
     canvas.onpointerleave=()=>{hover=null;draw();};
     canvas.onkeydown=event=>{const rows=periodRows(displaySeries(data?.series || [],data?.events || []),el('chart-period').value);if(!rows.length || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();hover=event.key==='Home'?0:event.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,(hover??rows.length-1)+(event.key==='ArrowLeft'?-1:1)));draw();};
     window.addEventListener('resize',draw);
-    return {open,draw,reset(){sequence++;data=null;hover=null;selectedEvent=null;selectedLines.clear();el('chart-lines').replaceChildren();cache.clear();draw();}};
+    return {open,draw,reset(){sequence++;data=null;hover=null;selectedEvent=null;selectedLines.clear();el('chart-lines').replaceChildren();el('chart-records').open=false;cache.clear();draw();}};
   }
   const api={mount,periodRows,lineValues,eventPoints,displaySeries};if(typeof module!=='undefined' && module.exports)module.exports=api;else root.StockCharts=api;
 })(typeof window==='undefined'?{}:window);
