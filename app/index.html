@@ -1292,6 +1292,12 @@ function money(value, symbol) {
   return new Intl.NumberFormat('ko-KR', {style: 'currency', currency: /^\d/.test(symbol) ? 'KRW' : 'USD', maximumFractionDigits: 4}).format(Number(value));
 }
 
+function paperMoney(value,symbol){
+  if(value===null || value===undefined || !Number.isFinite(Number(value)))return '—';
+  const currency=/^\d/.test(symbol)?'KRW':'USD',digits=currency==='KRW'?0:2;
+  return new Intl.NumberFormat('ko-KR',{style:'currency',currency,minimumFractionDigits:digits,maximumFractionDigits:digits}).format(Number(value));
+}
+
 function ruleInput() {
   return {symbol: byId('symbol').value, kind: byId('kind').value, value: byId('value').value};
 }
@@ -2097,7 +2103,7 @@ function renderPaper(){
   const groups=document.createElement('div');groups.className='paper-summary-grid';
   for(const [currency,group] of Object.entries(data.currencies || {})){
     const symbol=currency==='KRW'?'005930':'AAPL',card=document.createElement('div');card.className='paper-summary-card';
-    card.append(textNode('span',currency==='KRW'?'국내 주식 가상 투자':'미국 주식 가상 투자'),textNode('strong',paperPercent(group.return_pct)),textNode('small','현재 가상 자산 '+money(group.equity,symbol)),moreDetails('paper-money-'+data.strategy.id+'-'+currency,'투자금과 손익',textNode('small','처음 넣은 가상 금액 '+money(group.initial,symbol)),textNode('small','수익·손실 '+money(group.pnl,symbol))));
+    card.append(textNode('span',currency==='KRW'?'국내 주식 가상 투자':'미국 주식 가상 투자'),textNode('strong',paperPercent(group.return_pct)),textNode('small','현재 가상 자산 '+paperMoney(group.equity,symbol)),moreDetails('paper-money-'+data.strategy.id+'-'+currency,'투자금과 손익',textNode('small','처음 넣은 가상 금액 '+paperMoney(group.initial,symbol)),textNode('small','수익·손실 '+paperMoney(group.pnl,symbol))));
     groups.append(card);
   }
   root.append(groups,textNode('h3','종목별 가상 보유 주식'));
@@ -2105,11 +2111,11 @@ function renderPaper(){
     const item=document.createElement('article');item.className='paper-position';
     item.append(textNode('strong',p.name+' · '+paperPercent(p.return_pct)),textNode('p',plainPaperStatus(p.status)));
     const positionDetail=moreDetails('position-'+data.strategy.id+'-'+p.symbol,'가상 보유 내역과 확인 시각');
-    positionDetail.append(textNode('p','가상 현금 '+money(p.cash,p.symbol)+' · 가상 보유 수량 '+Number(p.quantity).toLocaleString('ko-KR',{maximumFractionDigits:8})+'주 · 현재 가상 자산 '+money(p.equity,p.symbol)),textNode('small',p.last_quote?'마지막 평가 시세 기준 '+moment(p.last_quote):'시작 후 새로 확인한 가격을 기다려요.'));
+    positionDetail.append(textNode('p','가상 현금 '+paperMoney(p.cash,p.symbol)+' · 가상 보유 수량 '+Number(p.quantity).toLocaleString('ko-KR',{maximumFractionDigits:8})+'주 · 현재 가상 자산 '+paperMoney(p.equity,p.symbol)),textNode('small',p.last_quote?'마지막 평가 시세 기준 '+moment(p.last_quote):'시작 후 새로 확인한 가격을 기다려요.'));
     if(p.pending){
       positionDetail.append(textNode('p','장 마감 가격으로 만든 '+(p.pending.side==='buy'?'매수':'매도')+' 신호예요. 신호 이후 정규장의 유효한 새 시세로 가상 거래합니다.'));
       if(p.next_session_open)positionDetail.append(textNode('small','이 신호의 다음 정규장 시작 · '+moment(p.next_session_open)));
-      item.append(textNode('small','신호 유효 기한 · '+moment(p.pending.expires)+' · 그때까지 유효 시세가 없으면 거래하지 않아요.'));
+      positionDetail.append(textNode('small','신호 유효 기한 · '+moment(p.pending.expires)+' · 그때까지 유효 시세가 없으면 거래하지 않아요.'));
     }
     const chartButton=textNode('button','내 매수·매도 기준선 보기','secondary');chartButton.type='button';chartButton.onclick=()=>openStockChart(p.symbol,{strategy_id:data.strategy.id});item.append(positionDetail,chartButton);
     root.append(item);
