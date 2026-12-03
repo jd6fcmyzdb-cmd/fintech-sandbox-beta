@@ -6,17 +6,58 @@
     const end=Date.parse(rows[rows.length-1].day+'T00:00:00Z');
     return rows.filter(r=>Date.parse(r.day+'T00:00:00Z')>=end-Number(days)*86400000);
   }
+  function lineValues(line,series){
+    if(!line.period)return series.map(()=>Number(line.value));
+    return series.map((_,i)=>i+1<line.period?null:series.slice(i+1-line.period,i+1).reduce((sum,r)=>sum+Number(r.price),0)/line.period);
+  }
+  function eventPoints(events,rows,metric){
+    const days=new Map(rows.map((r,i)=>[r.day,i]));
+    return events.filter(e=>days.has(e.day)).map(e=>{
+      const i=days.get(e.day),actual=metric==='price'?e.price:e.metrics?.[metric];
+      return {...e,index:i,value:actual??rows[i][metric],dailyAnchor:actual==null};
+    }).filter(e=>e.value!=null && Number.isFinite(Number(e.value)));
+  }
   function mount(fetchChart){
     const el=id=>document.getElementById(id),canvas=el('stock-chart'),ctx=canvas.getContext('2d');
-    let data=null,sequence=0,hover=null;
+    let data=null,sequence=0,hover=null,selectedEvent=null;
+    const selectedLines=new Set();
     const cache=new Map();
+    const eventColors={alert:'#7047b8',signal_buy:'#b36b11',signal_sell:'#b36b11',fill_buy:'#087e68',fill_sell:'#c13e51'};
+    function renderControls(focus){
+      const box=el('chart-lines');box.replaceChildren();selectedLines.clear();let defaults=0;
+      for(const line of data?.lines || []){
+        const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';
+        input.checked=focus?.rule_id?line.rule_id===focus.rule_id:focus?.strategy_id?line.strategy_id===focus.strategy_id:line.active && defaults++<5;
+        if(input.checked)selectedLines.add(line.id);
+        input.onchange=()=>{input.checked?selectedLines.add(line.id):selectedLines.delete(line.id);draw();};
+        label.append(input,document.createTextNode(line.label+(!line.active?' · 종료된 설정':'')));box.append(label);
+      }
+      if(!box.childNodes.length)box.textContent='이 종목에 등록한 기준선이 없어요. 알림 규칙에서 먼저 설정해 주세요.';
+    }
+    function renderEvents(events,rows){
+      const box=el('chart-events');box.replaceChildren();
+      const shown=hover===null?events.slice().reverse().slice(0,5):events.filter(e=>e.day===rows[Math.max(0,Math.min(rows.length-1,hover))]?.day).reverse();
+      el('chart-event-count').textContent=events.length+'개 기록 · '+(hover===null?'최근 5개 표시 · 차트 날짜를 선택하면 그날 기록을 보여요.':'선택한 날짜의 기록')+(data?.events_truncated?' · 서버 기록은 종류별 최근 200개까지 표시해요.':'');
+      for(const e of shown){
+        const item=document.createElement('li'),button=document.createElement('button'),detail=document.createElement('p');button.type='button';
+        button.textContent=e.label;button.className='quiet';button.onclick=()=>{selectedEvent=e.id;hover=e.index;draw();};
+        detail.textContent='관측 '+new Date(e.observed*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST'+(e.price!=null?' · 당시 가격 '+Number(e.price).toLocaleString('ko-KR')+' '+data.currency:'')+' · 서버 기록 '+new Date(e.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST'+(e.dailyAnchor?' · 이 지표의 점은 해당 날짜의 일봉 위치예요.':'');
+        item.append(button,detail);if(e.id===selectedEvent)item.className='selected-event';box.append(item);
+      }
+      if(!shown.length){const item=document.createElement('li');item.textContent='이 기간·날짜에 표시할 실제 기록이 없어요.';box.append(item);}
+    }
     function draw(){
       const rows=periodRows(data?.series || [],el('chart-period').value),metric=el('chart-metric').value;
       const width=Math.max(280,canvas.clientWidth || 720),height=330,dpr=Math.min(2,window.devicePixelRatio || 1);
       canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
       const values=rows.map(r=>r[metric]).filter(v=>v!==null && v!==undefined && Number.isFinite(Number(v))).map(Number);
-      if(!values.length){el('chart-point').textContent=data?'이 기간의 지표가 준비되지 않았어요. 가격이나 다른 지표를 선택해 주세요.':'종목을 골라 차트 보기를 눌러 주세요.';return;}
+      const lines=(data?.lines || []).filter(l=>l.metric===metric && selectedLines.has(l.id)).map(l=>({...l,values:lineValues(l,data.series)}));
+      const visibleEvents=eventPoints((data?.events || []).filter(e=>el('chart-show-events').checked),rows,metric);
+      renderEvents(visibleEvents,rows);
+      if(!values.length){canvas.setAttribute('aria-label','표시할 차트 데이터가 없습니다.');el('chart-point').textContent=data?'이 기간의 지표가 준비되지 않았어요. 가격이나 다른 지표를 선택해 주세요.':'종목을 골라 차트 보기를 눌러 주세요.';return;}
       let low=Math.min(...values),high=Math.max(...values);
+      for(const l of lines)for(let i=data.series.length-rows.length;i<data.series.length;i++){const v=l.values[i];if(v!=null){low=Math.min(low,v);high=Math.max(high,v);}}
+      for(const e of visibleEvents){low=Math.min(low,Number(e.value));high=Math.max(high,Number(e.value));}
       if(metric==='price')for(const r of rows)if(r.ma20!=null){low=Math.min(low,Number(r.ma20));high=Math.max(high,Number(r.ma20));}
       if(metric==='rsi'){low=0;high=100;}
       const pad=(high-low)*.08 || Math.max(Math.abs(high)*.05,1);if(metric!=='rsi'){low-=pad;high+=pad;}
@@ -26,29 +67,37 @@
       for(let n=0;n<=4;n++){const v=low+(high-low)*n/4,yy=y(v);ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();ctx.fillText(v.toLocaleString('ko-KR',{maximumFractionDigits:metric==='price'?2:1}),4,yy);}
       function line(key,color){ctx.strokeStyle=color;ctx.lineWidth=key==='price'?2.5:2;ctx.beginPath();let started=false;rows.forEach((r,i)=>{const v=r[key];if(v==null || !Number.isFinite(Number(v))){started=false;return;}if(!started){ctx.moveTo(x(i),y(v));started=true;}else ctx.lineTo(x(i),y(v));});ctx.stroke();}
       line(metric,'#315de2');if(metric==='price')line('ma20','#c4732a');
+      ctx.setLineDash([5,4]);
+      lines.forEach((l,n)=>{ctx.strokeStyle=['#7047b8','#087e68','#b36b11','#c13e51','#576579'][n%5];ctx.lineWidth=1.7;ctx.beginPath();let started=false;rows.forEach((_,i)=>{const v=l.values[data.series.length-rows.length+i];if(v==null){started=false;return;}if(!started){ctx.moveTo(x(i),y(v));started=true;}else ctx.lineTo(x(i),y(v));});ctx.stroke();});ctx.setLineDash([]);
+      visibleEvents.forEach((e,n)=>{const xx=x(e.index)+(n%3-1)*3,yy=y(e.value);ctx.fillStyle=eventColors[e.kind] || '#7047b8';ctx.beginPath();ctx.arc(xx,yy,e.id===selectedEvent?7:5,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.3;ctx.stroke();});
       ctx.fillStyle='#465570';ctx.textAlign='left';ctx.fillText(rows[0].day,left,313);ctx.textAlign='right';ctx.fillText(rows[rows.length-1].day,right,313);ctx.textAlign='left';
       const index=hover===null?rows.length-1:Math.max(0,Math.min(rows.length-1,hover)),r=rows[index],value=r[metric];
       el('chart-point').textContent=r.day+' · '+labels[metric]+' '+(value==null?'데이터 없음':Number(value).toLocaleString('ko-KR',{maximumFractionDigits:2})+(metric==='price'?' '+data.currency:''))+(metric==='price' && r.ma20!=null?' · 20일 평균 '+Number(r.ma20).toLocaleString('ko-KR',{maximumFractionDigits:2}):'');
       if(hover!==null){ctx.strokeStyle='#8996ae';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x(index),top);ctx.lineTo(x(index),bottom);ctx.stroke();}
       canvas.setAttribute('aria-label',data.name+' '+labels[metric]+' '+rows[0].day+'부터 '+rows[rows.length-1].day+'까지. 날짜별 값은 아래 설명에서 확인하세요.');
     }
-    async function open(symbol){
+    async function open(symbol,focus){
       const run=++sequence;hover=null;data=null;el('chart-status').textContent='서버에 저장한 일봉을 불러오고 있어요.';el('stock-chart-title').textContent='종목 차트';draw();
       try{
-        const saved=cache.get(symbol),result=saved && Date.now()-saved.at<300000?saved.data:await fetchChart(symbol);
+        const saved=cache.get(symbol),result=!focus && saved && Date.now()-saved.at<30000?saved.data:await fetchChart(symbol);
         if(run!==sequence)return;
-        cache.set(symbol,{at:Date.now(),data:result});data=result;el('chart-symbol').value=symbol;el('stock-chart-title').textContent=result.name+' · '+result.symbol;
+        cache.set(symbol,{at:Date.now(),data:result});data=result;selectedEvent=focus?.event_id || null;
+        renderControls(focus);
+        if(focus?.rule_id || focus?.strategy_id){const line=result.lines?.find(l=>(focus.rule_id!=null && l.rule_id===focus.rule_id) || (focus.strategy_id!=null && l.strategy_id===focus.strategy_id));if(line)el('chart-metric').value=line.metric;el('chart-period').value='0';}
+        el('chart-symbol').value=symbol;el('stock-chart-title').textContent=result.name+' · '+result.symbol;
+        const event=result.events?.find(e=>e.id===selectedEvent);if(event){const index=periodRows(result.series,el('chart-period').value).findIndex(r=>r.day===event.day);hover=index>=0?index:null;}
         el('chart-status').textContent=result.series.length?result.source+' · 실제 일봉 '+result.series[0].day+' ~ '+result.series[result.series.length-1].day+' · 장이 끝난 가격이며 장중 시세와 달라요.':'이 종목의 저장된 일봉을 준비하고 있어요. 잠시 후 다시 확인해 주세요.';draw();
       }catch(error){if(run===sequence){el('chart-status').textContent=error.message;draw();}}
     }
-    el('chart-load').onclick=()=>open(el('chart-symbol').value);
+    el('chart-load').onclick=()=>open(el('chart-symbol').value,{});
     el('chart-symbol').onchange=()=>open(el('chart-symbol').value);
     for(const id of ['chart-period','chart-metric'])el(id).onchange=()=>{hover=null;draw();};
+    el('chart-show-events').onchange=draw;
     canvas.onpointermove=event=>{const rect=canvas.getBoundingClientRect(),rows=periodRows(data?.series || [],el('chart-period').value);if(!rows.length)return;hover=Math.round((event.clientX-rect.left-78)/(rect.width-98)*(rows.length-1));draw();};
     canvas.onpointerleave=()=>{hover=null;draw();};
     canvas.onkeydown=event=>{const rows=periodRows(data?.series || [],el('chart-period').value);if(!rows.length || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();hover=event.key==='Home'?0:event.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,(hover??rows.length-1)+(event.key==='ArrowLeft'?-1:1)));draw();};
     window.addEventListener('resize',draw);
-    return {open,draw,reset(){sequence++;data=null;hover=null;cache.clear();draw();}};
+    return {open,draw,reset(){sequence++;data=null;hover=null;selectedEvent=null;selectedLines.clear();el('chart-lines').replaceChildren();cache.clear();draw();}};
   }
-  const api={mount,periodRows};if(typeof module!=='undefined' && module.exports)module.exports=api;else root.StockCharts=api;
+  const api={mount,periodRows,lineValues,eventPoints};if(typeof module!=='undefined' && module.exports)module.exports=api;else root.StockCharts=api;
 })(typeof window==='undefined'?{}:window);

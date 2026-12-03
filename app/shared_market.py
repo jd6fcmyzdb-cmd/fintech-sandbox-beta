@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from catalog import CATALOG, BY_SYMBOL, supported_symbol
 from indicators import calculate_series
 from market_schedule import schedule, next_settlement
+from rule_status import rule_status
 
 INTERVAL = 600
 REQUEST_GAP = 10
@@ -241,6 +242,14 @@ class SharedMarket:
         with closing(self.database.connect()) as db:
             rows = db.execute('SELECT day,price,high,volume FROM market_bars WHERE symbol=? ORDER BY day', (symbol,)).fetchall()
         return [dict(row) for row in rows]
+
+    def rule_states(self, rules, alerts, workers):
+        with closing(self.database.connect()) as db:
+            rows={r['symbol']:dict(r) for r in db.execute('SELECT * FROM market_symbols')}
+        quotes={r['symbol']:r for r in self.view({r['symbol'] for r in rules})['quotes']}
+        fulfilled={r['rule_id'] for r in alerts}
+        return {str(r['id']):rule_status(r,dict(rows.get(r['symbol'],{}),quote=quotes.get(r['symbol'],{})),
+                                       workers,bool(r.get('fulfilled')) or r['id'] in fulfilled) for r in rules}
 
     def catalog(self):
         with closing(self.database.connect()) as db:

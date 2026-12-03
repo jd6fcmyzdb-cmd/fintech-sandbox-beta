@@ -123,6 +123,12 @@ class HttpSecurityTests(unittest.TestCase):
             self.assertEqual(data['interval'],'1d');self.assertEqual(data['series'][-1]['price'],'105')
             history.assert_called_once_with('005930')
             self.assertEqual(self.call('/api/chart',dict(symbol='UNSUPPORTED'),cookie)[0],400)
+            self.assertEqual(self.call('/api/holdings',dict(rows=[dict(symbol='005930')]),cookie)[0],200)
+            self.assertEqual(self.call('/api/rules',dict(symbol='005930',kind='above',value='100'),cookie)[0],200)
+            self.assertEqual(len(json.loads(self.call('/api/chart',dict(symbol='005930'),cookie)[2])['lines']),1)
+            other=self.signup('otherchart')
+            private=json.loads(self.call('/api/chart',dict(symbol='005930',user_id=1),other)[2])
+            self.assertEqual(private['lines'],[]);self.assertEqual(private['events'],[])
 
     def test_batch_route_uses_only_authenticated_holdings(self):
         alice, bob = self.signup('batchalice'), self.signup('batchbob')

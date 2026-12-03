@@ -1,0 +1,53 @@
+"""Only the authenticated account's saved rules and real recorded events."""
+from contextlib import closing
+from datetime import datetime
+import json
+from zoneinfo import ZoneInfo
+from catalog import BY_SYMBOL
+from indicators import describe
+
+
+def chart_context(app, symbol):
+    lines, events = [], []
+    zone=ZoneInfo('Asia/Seoul' if BY_SYMBOL[symbol]['region']=='KR' else 'America/New_York')
+    def event(key, kind, label, observed, created, price, metrics, **extra):
+        return dict(id=key,kind=kind,label=label,observed=observed,created=created,price=price,
+                    metrics=metrics,day=datetime.fromtimestamp(observed,zone).date().isoformat(),**extra)
+    with closing(app.db()) as db:
+        rules=[dict(r) for r in db.execute("SELECT * FROM rules WHERE symbol=? AND mode='market' ORDER BY enabled DESC,id DESC",(symbol,))]
+        for r in rules:
+            key='rule-'+str(r['id'])
+            common=dict(group=key,rule_id=r['id'],active=bool(r['enabled']),created=r['created'])
+            config=json.loads(r['config']) if r['config'] else None
+            if config:
+                for c in config['conditions']:
+                    lines.append(dict(common,id=key+'-'+c['metric'],metric=c['metric'],value=c['value'],
+                                      label='규칙 #'+str(r['id'])+' · '+describe(dict(join='all',conditions=[c]))))
+            else:
+                direction='이상' if r['kind'] in ('above','profit') else '이하'
+                lines.append(dict(common,id=key,metric='price',value=r['threshold'],label='규칙 #'+str(r['id'])+' · '+r['threshold']+' '+BY_SYMBOL[symbol]['currency']+' '+direction))
+        alerts=db.execute("SELECT * FROM alerts WHERE symbol=? AND mode='market' ORDER BY id DESC LIMIT 201",(symbol,)).fetchall()
+        for r in alerts[:200]:
+            details=json.loads(r['details']) if r['details'] else {}
+            events.append(event('alert-'+str(r['id']),'alert','규칙 #'+str(r['rule_id'])+' 조건 충족',
+                                r['timestamp'],r['created'],r['price'],details.get('snapshot',{}),rule_id=r['rule_id']))
+        strategies=db.execute('SELECT s.* FROM paper_strategies s JOIN paper_positions p ON p.strategy_id=s.id WHERE p.symbol=? ORDER BY s.id DESC',(symbol,)).fetchall()
+        for s in strategies:
+            config=json.loads(s['config']);params=config['params'];key='strategy-'+str(s['id'])
+            common=dict(group=key,strategy_id=s['id'],active=bool(s['enabled'] or s['active_slot']),created=s['created'])
+            name=config.get('name') or '가상 규칙 #'+str(s['id'])
+            if config['model']=='rsi':
+                for side in ('buy','sell'):
+                    lines.append(dict(common,id=key+'-'+side,metric='rsi',value=params[side],label=name+' · '+('살' if side=='buy' else '팔')+' 온도 기준'))
+            else:
+                for key2 in (('fast','slow') if config['model']=='ma_cross' else ('period',)):
+                    lines.append(dict(common,id=key+'-'+key2,metric='price',period=params[key2],label=name+' · '+str(params[key2])+'일 평균선'))
+        trades=db.execute("SELECT e.*,s.config AS strategy_config FROM paper_events e JOIN paper_strategies s ON s.id=e.strategy_id WHERE e.symbol=? AND e.kind IN ('signal_buy','signal_sell','fill_buy','fill_sell') ORDER BY e.id DESC LIMIT 201",(symbol,)).fetchall()
+        labels={'signal_buy':'매수 신호','signal_sell':'매도 신호','fill_buy':'가상 매수','fill_sell':'가상 매도'}
+        for r in trades[:200]:
+            d=json.loads(r['details']);config=json.loads(r['strategy_config'])
+            events.append(event('paper-'+str(r['id']),r['kind'],(config.get('name') or '가상 규칙 #'+str(r['strategy_id']))+' · '+labels[r['kind']],
+                                r['observed'],r['created'],d.get('execution_price') or d.get('snapshot',{}).get('price'),
+                                d.get('snapshot',{}),strategy_id=r['strategy_id']))
+    return dict(lines=lines,events=sorted(events,key=lambda e:(e['observed'],e['id'])),
+                events_truncated=len(alerts)>200 or len(trades)>200)

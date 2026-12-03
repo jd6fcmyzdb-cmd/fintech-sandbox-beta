@@ -34,6 +34,7 @@ from indicators import validate_config, describe, matches, calculate_series, rea
 from reporting import alert_message, korea_time, WEEKLY_ID_BASE
 from capture_ai import CaptureAI, CaptureLimit, CONSENT_VERSION
 from workers import Worker
+from chart_context import chart_context
 
 ROOT = Path(__file__).resolve().parent
 OCR_BASE = '/assets/ocr/6.0.1/'
@@ -490,6 +491,8 @@ class App:
             result = {}
             for table in ('holdings', 'rules', 'alerts', 'quotes'):
                 query = 'SELECT * FROM ' + table
+                if table == 'rules':
+                    query = 'SELECT rules.*,EXISTS(SELECT 1 FROM alerts WHERE alerts.rule_id=rules.id) AS fulfilled FROM rules'
                 if table == 'alerts':
                     query += ' ORDER BY id DESC LIMIT 100'
                 result[table] = [dict(row) for row in db.execute(query)]
@@ -664,6 +667,8 @@ class Handler(BaseHTTPRequestHandler):
             result['capture_ai'] = self.server.vision.state(user['id'])
             result['account'] = dict(expires=user['expires'],weekly_report=self.server.accounts.setting(f"weekly-report-{user['id']}"))
             result['monitoring'] = {worker.name: worker.state() for worker in self.server.workers}
+            if isinstance(self.server.market, SharedMarket):
+                result['rule_monitoring']=self.server.market.rule_states(result['rules'],result['alerts'],result['monitoring'])
             result['paper'] = self.server.portfolio(user['id']).paper.state()
             if result['paper'].get('events'):
                 result['paper']['push'] = self.server.push.alert_states(user['id'],[PUSH_BASE+e['id'] for e in result['paper']['events']])
@@ -750,7 +755,7 @@ class Handler(BaseHTTPRequestHandler):
                 bars=self.server.market.daily_history(symbol)[-750:]
                 series=[dict(point,trading_volume=bar.get('volume'),high=bar.get('high')) for point,bar in zip(calculate_series(bars),bars)]
                 return self.reply(dict(symbol=symbol,name=BY_SYMBOL[symbol]['name'],currency=BY_SYMBOL[symbol]['currency'],
-                                       source=self.server.market.name,interval='1d',series=series))
+                                       source=self.server.market.name,interval='1d',series=series,**chart_context(app,symbol)))
             elif self.path == '/api/session/renew':
                 self.server.accounts.renew(self.token())
                 self.set_session(self.token(),SESSION_SECONDS)
