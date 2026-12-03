@@ -153,7 +153,10 @@ class SharedMarket:
                                (next_quote_time(symbol, now), symbol))
                 return symbol, self.quote(symbol, now=now)
             rich = callable(getattr(type(self.provider), 'daily_bars', None))
-            bars = self.provider.daily_bars(symbol) if rich else [dict(day=day, price=price) for day, price in self.provider.history(symbol)]
+            with closing(self.database.connect()) as db:
+                previous = db.execute('SELECT history_error FROM market_symbols WHERE symbol=?',(symbol,)).fetchone()
+            repairing = rich and bool(previous['history_error']) and callable(getattr(type(self.provider),'repair_daily_bars',None))
+            bars = (self.provider.repair_daily_bars(symbol) if repairing else self.provider.daily_bars(symbol)) if rich else [dict(day=day, price=price) for day, price in self.provider.history(symbol)]
             if not bars:
                 raise ValueError('완료된 일봉이 없습니다.')
             validated = []
@@ -178,15 +181,22 @@ class SharedMarket:
                                   str(volume) if volume is not None else None))
             if [row[1] for row in validated] != sorted(set(row[1] for row in validated)):
                 raise ValueError('일봉 순서를 확인하지 못했습니다.')
-            series = calculate_series([dict(day=row[1], price=row[2], high=row[3], volume=row[4]) for row in validated])
-            snapshot = dict(series[-1], received_at=now, as_of=observed, source=self.source)
-            partial = rich and any(snapshot.get(key) is None for key in ('rsi','volume','drawdown','ma_distance'))
             with closing(self.database.connect()) as db, db:
                 db.executemany('INSERT INTO market_bars(symbol,day,price,high,volume) VALUES(?,?,?,?,?) '
-                               'ON CONFLICT(symbol,day) DO UPDATE SET price=excluded.price,high=excluded.high,volume=excluded.volume', validated)
+                               'ON CONFLICT(symbol,day) DO UPDATE SET '
+                               'high=CASE WHEN excluded.high IS NOT NULL THEN excluded.high WHEN CAST(market_bars.price AS NUMERIC)=CAST(excluded.price AS NUMERIC) THEN market_bars.high ELSE NULL END,'
+                               'volume=CASE WHEN excluded.volume IS NOT NULL THEN excluded.volume WHEN CAST(market_bars.price AS NUMERIC)=CAST(excluded.price AS NUMERIC) THEN market_bars.volume ELSE NULL END,'
+                               'price=excluded.price', validated)
+                merged=[dict(row) for row in db.execute('SELECT day,price,high,volume FROM market_bars WHERE symbol=? AND day>=? AND day<=? ORDER BY day',
+                                                       (symbol,validated[0][1],validated[-1][1]))]
+                series=calculate_series(merged)
+                snapshot=dict(series[-1],received_at=now,as_of=observed,source=self.source)
+                missing=[key for key in ('rsi','volume','drawdown','ma_distance') if snapshot.get(key) is None] if rich else []
+                partial=bool(missing)
+                labels={'rsi':'주가 온도계','volume':'거래량','drawdown':'52주 최고가 대비 하락폭','ma_distance':'평균가 대비 위치'}
+                error=(' · '.join(labels[key] for key in missing)+' 데이터 보류 · 재조회 중이며 사용 가능한 지표는 유지합니다.') if partial else ''
                 db.execute('UPDATE market_symbols SET history_error=?,next_history=?,lease_until=0,indicator_snapshot=?,history_version=1 WHERE symbol=?',
-                           ('일부 지표 데이터가 부족해 재확인하고 있습니다.' if partial else '',
-                            now + 300 if partial else next_history_time(symbol, now), json.dumps(snapshot, allow_nan=False), symbol))
+                           (error, now + (3600 if repairing else 300) if partial else next_history_time(symbol, now), json.dumps(snapshot, allow_nan=False), symbol))
             return symbol, dict(event='daily', snapshot=snapshot)
         except (OSError, ValueError, InvalidOperation, KeyError, TypeError):
             # Fixed errors only: provider exceptions must not become public logs.

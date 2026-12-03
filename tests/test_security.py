@@ -110,6 +110,20 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(self.call('/missing?utm_source=ig')[0], 404)
         self.assertEqual(self.call('/?utm_source=ig', extra_headers={'Host': 'evil.example'})[0], 403)
 
+    def test_chart_requires_auth_and_reads_only_shared_daily_storage(self):
+        from shared_market import SharedMarket
+        self.assertEqual(self.call('/api/chart',dict(symbol='005930'))[0],401)
+        cookie=self.signup('chartreader')
+        shared=object.__new__(SharedMarket);shared.name='Stored fixture'
+        self.server.market=shared
+        rows=[dict(day='2026-11-30',price='100',high='110',volume='100'),dict(day='2026-12-01',price='105',high='115',volume='120')]
+        with patch.object(SharedMarket,'daily_history',return_value=rows) as history:
+            code,_,body=self.call('/api/chart',dict(symbol='005930'),cookie)
+            self.assertEqual(code,200,body);data=json.loads(body)
+            self.assertEqual(data['interval'],'1d');self.assertEqual(data['series'][-1]['price'],'105')
+            history.assert_called_once_with('005930')
+            self.assertEqual(self.call('/api/chart',dict(symbol='UNSUPPORTED'),cookie)[0],400)
+
     def test_batch_route_uses_only_authenticated_holdings(self):
         alice, bob = self.signup('batchalice'), self.signup('batchbob')
         self.assertEqual(self.call('/api/holdings',dict(rows=[dict(symbol='005930'),dict(symbol='006400')]),alice)[0],200)

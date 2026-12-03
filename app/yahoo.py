@@ -54,9 +54,11 @@ class YahooClient:
         import yfinance
         try:
             stock = yfinance.Ticker(ticker)
-            frame = stock.history(period='5d' if operation == 'quote' else '2y' if operation == 'bars' else '3mo',
-                                  interval='5m' if operation == 'quote' else '1d',
-                                  auto_adjust=False, actions=False, timeout=10)
+            kwargs = dict(period='5d' if operation == 'quote' else '2y' if operation in ('bars','bars_repair') else '3mo',
+                          interval='5m' if operation == 'quote' else '1d', auto_adjust=False, actions=False, timeout=10)
+            if operation == 'bars_repair':
+                kwargs['repair'] = True
+            frame = stock.history(**kwargs)
             metadata = stock.get_history_metadata()
             currency = 'KRW' if ticker.endswith('.KS') else 'USD'
             if metadata.get('currency') != currency or metadata.get('symbol') != ticker:
@@ -87,7 +89,7 @@ class YahooClient:
             end = end.timestamp() if hasattr(end, 'timestamp') else end
             settled = bool(end and received >= end + 1800
                            and datetime.fromtimestamp(end, series.index.tz).date() == today)
-            if operation == 'bars':
+            if operation in ('bars','bars_repair'):
                 rows = []
                 for stamp, row in frame.sort_index().iterrows():
                     if stamp.date() > today or (stamp.date() == today and not settled):
@@ -123,3 +125,7 @@ class YahooClient:
 
     def daily_bars(self, symbol):
         return self.cached('bars', symbol, 900)
+
+    def repair_daily_bars(self, symbol):
+        # Provider-backed reconstruction of missing/bad OHLC; never fill gaps with zero.
+        return self.cached('bars_repair', symbol, 3600)

@@ -72,6 +72,18 @@ class PaperTests(unittest.TestCase):
         restored=Paper(self.app.database).state()
         self.assertEqual(restored['events'],state['events'])
 
+    def test_expiry_without_quotes_is_persistent_idempotent_and_never_fills(self):
+        self.paper.daily('005930',self.snapshot(),[],now=self.close+1800)
+        self.assertEqual(self.paper.expire_pending(self.expires),0)
+        self.assertEqual(self.paper.expire_pending(self.expires+1),1)
+        self.assertEqual(Paper(self.app.database).expire_pending(self.expires+2),0)
+        state=self.paper.state(self.id)
+        self.assertEqual(state['progress'],dict(signal_buy=1,expired=1))
+        p=next(p for p in state['positions'] if p['symbol']=='005930')
+        self.assertIsNone(p['pending']);self.assertEqual(Decimal(p['cash']),1000000)
+        self.assertEqual(Decimal(p['quantity']),0)
+        self.assertEqual(state['events'][0]['observed'],self.expires)
+
     def test_old_settings_do_not_charge_future_trades_and_history_is_preserved(self):
         import json
         with closing(self.app.db()) as db,db:

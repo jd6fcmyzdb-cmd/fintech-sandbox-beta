@@ -149,10 +149,38 @@ class SharedMarketTests(unittest.TestCase):
             db.execute('UPDATE market_symbols SET next_history=? WHERE symbol=?',(BASE+10,'005930'))
         self.market.step(now=BASE+10)
         partial = restarted.indicator_snapshot('005930')
-        self.assertIsNone(partial['snapshot']['drawdown'])
+        self.assertEqual(partial['snapshot']['drawdown'],50)
         self.assertEqual(partial['snapshot']['rsi'],50)
         self.assertEqual(partial['snapshot']['volume'],3)
-        self.assertTrue(partial['error'])
+        self.assertFalse(partial['error'])
+        # A changed close can indicate a different adjustment basis: do not retain its old high.
+        bars[-1]['price']='150'
+        with closing(self.accounts.connect()) as db,db:
+            db.execute('UPDATE market_symbols SET next_history=? WHERE symbol<>?',(BASE+100000,'005930'))
+            db.execute('UPDATE market_symbols SET next_history=? WHERE symbol=?',(BASE+20,'005930'))
+        self.assertEqual(self.market.step(now=BASE+20)[0],'005930')
+        self.assertIsNone(restarted.indicator_snapshot('005930')['snapshot']['drawdown'])
+
+    def test_partial_history_uses_provider_repair_and_preserves_recovered_fields(self):
+        from datetime import date,timedelta
+        last=date(2026,11,20)
+        bars=[dict(day=(last-timedelta(days=499-i)).isoformat(),price='100',high='200',volume='100') for i in range(500)]
+        bars[-10]['high']=None
+        repaired=[dict(b,high='200') for b in bars]
+        class RepairFeed:
+            name,source='repair fixture','yahoo'
+            calls=0
+            def daily_bars(self,symbol):return bars
+            def repair_daily_bars(self,symbol):self.calls+=1;return repaired
+        feed=RepairFeed();self.market.provider=feed;self.only_samsung_due()
+        for stamp in (BASE,BASE+300,BASE+600):
+            with closing(self.accounts.connect()) as db,db:
+                db.execute('UPDATE market_symbols SET next_quote=?,next_history=? WHERE symbol=?',(BASE+10000,stamp,'005930'))
+            event=self.market.step(now=stamp)
+            self.assertIsNotNone(event)
+            if stamp==BASE:self.assertIsNone(event[1]['snapshot']['drawdown'])
+            else:self.assertEqual(event[1]['snapshot']['drawdown'],50)
+        self.assertEqual(feed.calls,1)
 
     def test_market_hours_weekends_and_us_daylight_saving(self):
         friday_close = datetime(2026, 11, 20, 7, 30, tzinfo=timezone.utc).timestamp()

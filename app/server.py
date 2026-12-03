@@ -631,12 +631,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
         if path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
-        elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/capture.js', '/push_recovery.js',
+        elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/capture.js', '/push_recovery.js', '/charts.js',
                             '/apple-touch-icon-v2.png', '/icon-192-v2.png', '/icon-512-v2.png'):
             mime = {'/sw.js': 'text/javascript; charset=utf-8',
                     '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml',
                     '/capture.js': 'text/javascript; charset=utf-8',
                     '/push_recovery.js': 'text/javascript; charset=utf-8',
+                    '/charts.js': 'text/javascript; charset=utf-8',
                     '/apple-touch-icon-v2.png': 'image/png', '/icon-192-v2.png': 'image/png',
                     '/icon-512-v2.png': 'image/png'}
             self.send_data(200, (ROOT / path[1:]).read_bytes(), mime[path])
@@ -742,6 +743,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply({'error': '시세 조회는 분당 6회까지 가능합니다.'}, 429)
             if self.path == '/api/holdings':
                 app.save_holdings(data['rows'])
+            elif self.path == '/api/chart':
+                symbol=supported_symbol(data.get('symbol'))
+                if not isinstance(self.server.market,SharedMarket):
+                    return self.reply({'error':'서버에 저장한 실제 일봉 차트가 아직 준비되지 않았습니다.'},503)
+                bars=self.server.market.daily_history(symbol)[-750:]
+                series=[dict(point,trading_volume=bar.get('volume'),high=bar.get('high')) for point,bar in zip(calculate_series(bars),bars)]
+                return self.reply(dict(symbol=symbol,name=BY_SYMBOL[symbol]['name'],currency=BY_SYMBOL[symbol]['currency'],
+                                       source=self.server.market.name,interval='1d',series=series))
             elif self.path == '/api/session/renew':
                 self.server.accounts.renew(self.token())
                 self.set_session(self.token(),SESSION_SECONDS)
@@ -916,8 +925,9 @@ class SandboxServer(ThreadingHTTPServer):
             report = self.portfolio(session['id']).weekly_report(now)
             body = (f"최근 7일 · 새 규칙 {report['new_rules']}개 / 조건 충족 {report['alerts']}건\n"
                     f"등록 종목 {report['holdings']}개 · 감시 중 {report['active_rules']}개\n"
-                    f"로그인 만료 {korea_time(session['expires'])}\n앱에서 로그인 유지를 눌러주세요.")
-            queued = self.push.queue(session,WEEKLY_ID_BASE+int(session['expires']),now,'이번 주 나의 투자 규칙 리포트',body,
+                    f"로그인 만료 {korea_time(session['expires'])}\n앱을 열어 로그인 상태를 유지해 주세요.")
+            body += '\n만료 전에 앱에 접속하면 로그인 기간이 자동으로 7일 연장됩니다.'
+            queued = self.push.queue(session,WEEKLY_ID_BASE+int(session['expires']),now,'로그인 만료 전 접속해 주세요',body,
                                      session_digest=session['digest'],expires=session['expires'],kind='weekly')
             if queued:
                 self.accounts.save_setting(f"weekly-report-{session['id']}",report)
@@ -956,6 +966,7 @@ class SandboxServer(ThreadingHTTPServer):
 
     def reconcile_user(self, user, snapshots):
         app = self.portfolio(user['id'])
+        app.paper.expire_pending()
         with closing(app.db()) as db:
             rules = db.execute("SELECT DISTINCT symbol,kind FROM rules WHERE enabled=1 AND mode='market'").fetchall()
         for symbol in {row['symbol'] for row in rules if row['kind'] == 'indicators'}:

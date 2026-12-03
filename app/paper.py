@@ -205,6 +205,21 @@ class Paper:
         with closing(self.database.connect()) as db:
             return [r[0] for r in db.execute('SELECT DISTINCT p.symbol FROM paper_positions p JOIN paper_strategies s ON s.id=p.strategy_id WHERE (s.enabled=1 OR s.active_slot=1)')]
 
+    def expire_pending(self, now=None):
+        """Expire signals even if the provider is offline or the exchange is closed."""
+        now=time.time() if now is None else now
+        count=0
+        with closing(self.database.connect()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            rows=db.execute("SELECT p.* FROM paper_positions p JOIN paper_strategies s ON s.id=p.strategy_id WHERE (s.enabled=1 OR s.active_slot=1) AND p.pending<>''").fetchall()
+            for row in rows:
+                pending=json.loads(row['pending'])
+                if now<=pending['expires']:continue
+                self.event(db,row['strategy_id'],row['symbol'],'expired',pending['expires'],dict(signal_id=pending['signal_id'],note='신호 유효 기한까지 유효한 시세를 받지 못해 가상 거래하지 않았습니다.'),now)
+                db.execute("UPDATE paper_positions SET pending='',status=? WHERE strategy_id=? AND symbol=?",('신호 기한이 지났어요. 다음 조건을 기다려요.',row['strategy_id'],row['symbol']))
+                count+=1
+        return count
+
     def daily(self,symbol,snapshot,bars,now=None):
         now=time.time() if now is None else now
         close,expires=session_bounds(symbol,snapshot['day'])
@@ -242,6 +257,7 @@ class Paper:
 
     def quote(self,symbol,quote,now=None):
         now=time.time() if now is None else now
+        self.expire_pending(now)
         observed=quote.get('timestamp',0)
         received=quote.get('received_at',now)
         if not quote.get('eligible') or not 0 <= now-observed <= 1800 or not observed <= received <= now:

@@ -647,6 +647,7 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 
 
 .rule-explanation{padding:15px 17px;background:#f2f6fc;border-radius:12px;font-size:14px;line-height:1.9;color:#344e70;margin:14px 0 20px;grid-column:1/-1}.indicator-subtitle{max-width:60ch}#paper-model-guide{border-left:3px solid var(--blue)}
+.chart-controls{display:grid;grid-template-columns:2fr 1fr 2fr auto;gap:12px;align-items:end;margin:18px 0}#stock-chart{display:block;width:100%;height:330px;touch-action:pan-y}#chart-point{min-height:28px;font-weight:700}#chart-status{overflow-wrap:anywhere}@media(max-width:700px){.chart-controls{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -674,7 +675,7 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 <button class="nav-button" data-view="portfolio" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>포트폴리오</button>
 <button class="nav-button" data-view="rules"><svg class="icon" aria-hidden="true"><use href="#i-rule"/></svg>알림 규칙</button>
 <button class="nav-button" data-view="alerts"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>알림·시세</button>
-<button class="nav-button" data-view="market"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>지원 종목</button>
+<button class="nav-button" data-view="market"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>종목·차트</button>
 </nav>
 <div class="rail-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><strong>매일의 일상에 집중하세요.</strong><p>시세 확인은 서버가,<br>투자 원칙은 내가 정해요.</p></div>
 <p class="rail-foot">나의 투자, 나의 기준.</p>
@@ -727,13 +728,14 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 <p class="paper-learning-note">학습용 전략 예시이며 수익을 보장하지 않아요. <a href="https://www.fidelity.com/learning-center/trading-investing/technical-analysis/what-is-technical-analysis" target="_blank" rel="noopener noreferrer">지표·이동평균 알아보기</a></p>
 <button id="paper-start">체크한 종목으로 가상 투자 시작</button><p id="paper-start-note" role="status"></p></form><section id="paper-results" aria-live="polite"></section><details class="paper-history"><summary>이전 가상 투자 기록</summary><div id="paper-history-list"></div></details></section><div class="rules-layout indicator-mode" id="rules-layout"><section class="panel indicator-panel" id="indicator-rule-panel" aria-labelledby="indicator-title"><div class="panel-heading"><div><h2 id="indicator-title">알림 조건 만들기</h2><p>필요한 조건만 켜세요. 아래 문장으로 설정을 확인할 수 있어요.</p></div><span class="count-badge">장 마감 후 하루 가격</span></div><form id="indicator-form"><div class="indicator-top-fields"><label hidden aria-hidden="true">자동 선택 종목<select id="indicator-symbol" tabindex="-1"></select></label><div class="condition-choice"><strong>체크한 조건은 기본적으로 모두 확인해요.</strong><label><input type="checkbox" id="indicator-join">하나만 맞아도 알림 받기</label><small>조건을 2개 이상 켜면 선택할 수 있어요. 체크하지 않으면 한 종목이 선택한 조건을 모두 충족할 때 알려요. 종목끼리 동시에 충족할 필요는 없어요.</small></div></div><p class="batch-preview-note">체크한 첫 종목 <strong data-auto-preview-name></strong>의 지표·과거 차트를 자동으로 보여드려요. 알림은 체크한 모든 종목에 각각 등록됩니다.</p><div class="sentence-box"><span>이렇게 알려드릴게요</span><p id="indicator-sentence" aria-live="polite"></p><small>장이 끝난 뒤 하루 가격으로 하루 한 번 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요.</small></div><div class="indicator-cards"><div class="indicator-card" id="indicator-card-rsi"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-rsi" checked><span><strong>주가 온도계</strong><small>최근 장이 열린 14일의 오르내림을 0~100점으로 표시해요.</small></span></label><button type="button" class="indicator-help" aria-label="주가 온도계 활용 상황" aria-expanded="false" aria-controls="indicator-help-rsi">?</button></div><p class="indicator-subtitle">낮을수록 최근 하락이, 높을수록 최근 상승이 강했다는 뜻이에요. 30점은 30% 하락했다는 뜻이 아니에요.</p><p class="indicator-situation" id="indicator-help-rsi" hidden>최근 하락·상승이 강했던 종목을 살펴보고 싶을 때 활용해요.</p><label class="rsi-direction">알림 방향<select id="indicator-rsi-op"><option value="le">이하일 때</option><option value="ge">이상일 때</option></select></label><div class="range-wrap" id="indicator-wrap-rsi" style="--track:linear-gradient(90deg,#86b3ff 0%,#86b3ff 30%,#dce2ec 30%,#dce2ec 70%,#f59b93 70%,#f59b93 100%)"><output class="range-output" id="indicator-output-rsi" for="indicator-range-rsi"></output><input id="indicator-range-rsi" aria-describedby="indicator-ends-rsi indicator-direction-rsi" type="range" min="0" max="100" step="1" value="30" aria-label="주가 온도계 기준"></div><div class="range-legend" id="indicator-ends-rsi"><span><strong>0 · 차가움</strong><small>최근 하락이 강한 구간</small></span><span>50 · 균형</span><span><strong>100 · 뜨거움</strong><small>최근 상승이 강한 구간</small></span></div><p class="range-rule-hint" id="indicator-direction-rsi"></p><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="rsi" data-value="30">30점</button><button type="button" data-indicator-tick="rsi" data-value="70">70점</button></div><p class="indicator-current" id="indicator-current-rsi">최근 장 마감 후 값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-volume"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-volume"><span><strong>거래 관심도</strong><small>거래된 주식 수를 평소 20일 평균과 비교해요.</small></span></label><button type="button" class="indicator-help" aria-label="거래 관심도 활용 상황" aria-expanded="false" aria-controls="indicator-help-volume">?</button></div><p class="indicator-subtitle">2배는 평소 100주 거래되던 종목이 200주 이상 거래됐다는 뜻이에요.</p><p class="indicator-situation" id="indicator-help-volume" hidden>거래가 평소보다 크게 늘어난 종목을 살펴보고 싶을 때 켜보세요.</p><div class="range-wrap" id="indicator-wrap-volume"><output class="range-output" id="indicator-output-volume" for="indicator-range-volume"></output><input id="indicator-range-volume" aria-describedby="indicator-ends-volume" type="range" min="1" max="5" step="0.1" value="3" aria-label="거래 관심도 기준"></div><div class="range-legend" id="indicator-ends-volume"><span><strong>1배 · 평소 수준</strong><small>평소 거래량부터 알림</small></span><span>3배</span><span><strong>5배 · 거래 급증</strong><small>평소의 5배 이상일 때만</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="volume" data-value="2">2배</button><button type="button" data-indicator-tick="volume" data-value="3">3배</button></div><p class="indicator-current" id="indicator-current-volume">최근 장 마감 후 값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-drawdown"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-drawdown"><span><strong>최고가 대비 하락폭</strong><small>최근 1년 동안 가장 높았던 가격과 비교해요.</small></span></label><button type="button" class="indicator-help" aria-label="최고가 대비 하락폭 활용 상황" aria-expanded="false" aria-controls="indicator-help-drawdown">?</button></div><p class="indicator-subtitle">최고 10만 원이던 주식이 8만 원이면, 최고가보다 20% 내려온 상태예요.</p><p class="indicator-situation" id="indicator-help-drawdown" hidden>최고가에서 일정 비율 내려온 종목을 다시 살펴보고 싶을 때 활용해요.</p><div class="range-wrap" id="indicator-wrap-drawdown"><output class="range-output" id="indicator-output-drawdown" for="indicator-range-drawdown"></output><input id="indicator-range-drawdown" aria-describedby="indicator-ends-drawdown" type="range" min="0" max="60" step="1" value="20" aria-label="최고가 대비 하락폭 기준"></div><div class="range-legend" id="indicator-ends-drawdown"><span><strong>0% · 최고가 부근</strong><small>최고가 부근부터 알림</small></span><span>30% 아래</span><span><strong>60% 아래</strong><small>최고가보다 60% 이상 낮을 때</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="drawdown" data-value="10">10%</button><button type="button" data-indicator-tick="drawdown" data-value="20">20%</button></div><p class="indicator-current" id="indicator-current-drawdown">최근 장 마감 후 값을 준비하고 있어요.</p></div><div class="indicator-card" id="indicator-card-ma_distance"><div class="indicator-card-head"><label class="indicator-toggle"><input type="checkbox" id="indicator-use-ma_distance"><span><strong>최근 평균가 대비 위치</strong><small>최근 장이 열린 20일의 평균 가격과 비교해요.</small></span></label><button type="button" class="indicator-help" aria-label="최근 평균가 대비 위치 활용 상황" aria-expanded="false" aria-controls="indicator-help-ma_distance">?</button></div><p class="indicator-subtitle">최근 평균이 10만 원인데 지금 9만 원이면, 평균보다 10% 낮은 상태예요.</p><p class="indicator-situation" id="indicator-help-ma_distance" hidden>최근 평균 가격보다 내려온 시점에 종목을 다시 살펴보고 싶을 때 켜보세요.</p><div class="range-wrap" id="indicator-wrap-ma_distance"><output class="range-output" id="indicator-output-ma_distance" for="indicator-range-ma_distance"></output><input id="indicator-range-ma_distance" aria-describedby="indicator-ends-ma_distance" type="range" min="0" max="30" step="1" value="10" aria-label="최근 평균가 대비 위치 기준"></div><div class="range-legend" id="indicator-ends-ma_distance"><span><strong>0% · 평균가</strong><small>최근 평균가 이하부터 알림</small></span><span>15% 아래</span><span><strong>30% 아래</strong><small>평균가보다 30% 이상 낮을 때</small></span></div><div class="range-ticks"><span>예시 기준점</span><button type="button" data-indicator-tick="ma_distance" data-value="5">5%</button><button type="button" data-indicator-tick="ma_distance" data-value="10">10%</button></div><p class="indicator-current" id="indicator-current-ma_distance">최근 장 마감 후 값을 준비하고 있어요.</p></div></div><p id="indicator-data-status" class="indicator-data-status" role="status"></p><div class="indicator-actions"><button id="save-indicators">선택 종목에 주가 상태 알림 등록</button><button id="preview-indicators" type="button" class="secondary">과거 차트로 확인</button></div><p id="indicator-result" class="indicator-result" role="status"></p><div id="indicator-preview" hidden><p id="indicator-preview-summary"></p><canvas id="indicator-chart" role="img" aria-label="장 마감 가격과 조건이 처음 충족된 위치"></canvas><p id="indicator-preview-note"></p></div></form></section><section class="panel" id="price-rule-panel" hidden aria-labelledby="rules-title"><div class="panel-heading"><div><h2 id="rules-title">새 알림 규칙</h2><p>언제 알려드릴까요?</p></div><span class="count-badge">나의 기준</span></div><p class="batch-preview-note">같은 비율은 종목별 평균 매수가로 계산해요. 같은 목표 가격은 같은 통화의 종목에만 적용할 수 있어요. 과거 차트는 체크한 첫 종목 <strong data-auto-preview-name></strong>을 자동으로 확인합니다.</p><form id="rule-form"><label hidden aria-hidden="true">자동 선택 종목<select id="symbol" tabindex="-1"></select></label><label>알림 조건<select id="kind"><option value="above">목표가 이상</option><option value="below">목표가 이하</option><option value="stop">산 가격보다 떨어졌을 때</option><option value="profit">산 가격보다 올랐을 때</option></select></label><p id="price-rule-help" class="rule-explanation" role="note"></p><label id="value-label">조건 값<input id="value" type="number" step="any" min="0.00000001" placeholder="알림을 받을 기준을 입력하세요" required></label><div class="form-actions"><button id="save-rule">선택 종목에 가격 알림 등록</button><button id="preview-rule" type="button" class="secondary">과거 차트로 확인</button></div><label class="preview-source-label">미리 보기 시세<select id="preview-source"><option value="market">실제 과거 시세</option><option value="sample">시연용 예제 시세</option></select></label></form><div id="rule-preview" hidden><p id="preview-status" role="status"></p><div id="preview-result" hidden><canvas id="rule-chart" role="img" aria-label="일별 장 마감 가격, 알림 기준가 및 첫 조건 충족 위치"></canvas><p id="preview-alert"></p><small>장이 열린 날의 마감 가격으로 시험한 결과예요. 장중에는 다른 시점에 충족될 수 있어요.</small></div></div><p class="rule-note">등록 이후 들어온 시세로 확인하고, 조건이 충족되면 한 번 알린 뒤 종료해요. 오르거나 내린 비율은 등록 당시의 평균 매수가로 계산합니다.</p></section>
 <section class="panel rule-list-panel"><div class="panel-heading"><div><h2>등록한 규칙</h2><p>감시 상태와 충족 여부를 확인하세요.</p></div></div><ul id="rules"></ul><p class="rule-cadence"><strong>선택한 설정 방식의 확인 주기</strong><span id="how-frequency">장이 끝난 뒤 하루 가격으로 확인해요.</span></p></section></div></div>
-<div class="view" data-page="alerts" hidden><section class="panel settings-panel" aria-labelledby="alerts-title"><div><h2 id="alerts-title">휴대폰으로 알림 받기</h2><p id="delivery"></p><p id="push-status" role="status" aria-live="polite"></p><form id="test-form" hidden><label>테스트 종목<select id="test-symbol" required></select></label><label>테스트 가격<input id="test-price" type="number" step="any" min="0.00000001" required></label><button id="test-submit">조건 확인</button></form></div><div class="actions"><button id="enable" type="button" disabled>휴대폰 푸시 알림 켜기</button><button id="push-test" type="button" class="secondary" hidden>알림 수신 확인</button><button id="confirm-push-test" type="button" class="secondary" hidden>이 기기에서 받았어요</button><button id="push-off" type="button" class="secondary" hidden>이 기기 알림 끄기</button></div></section><div class="alerts-layout"><section class="panel"><div class="panel-heading"><div><h2>내 알림 기록</h2><p>어떤 조건이 충족됐는지, 언제 확인했는지 확인하세요.</p></div></div><ul id="alerts"></ul><button id="alerts-more" type="button" class="secondary" aria-controls="alerts" aria-expanded="false" hidden>더보기</button></section><section class="panel"><div class="panel-heading"><h2>내 종목 시세</h2><button id="check" type="button" class="secondary" hidden>저장된 시세 새로고침</button></div><p id="monitor-status" role="status"></p><ul id="quotes"></ul></section></div><details id="account-settings" class="panel account-settings"><summary>로그인 유지 · 주간 리포트</summary><div class="account-settings-body"><p id="session-expires"></p><p>로그인 만료 하루 전, 최근 7일의 규칙·조건 충족 기록을 푸시로 보내드려요. 알림 수신만으로 로그인 기간이 늘어나지는 않습니다.</p><div class="actions"><button id="renew-session" type="button">로그인 7일 유지</button><button id="preview-report" type="button" class="secondary">최근 7일 리포트 보기</button></div><p id="weekly-report" role="status"></p></div></details></div>
-<div class="view" data-page="market" hidden><section class="panel"><div id="catalog-panel"><h2>지원 종목 50개</h2><p id="catalog-status" role="status"></p><div class="market-toolbar"><div class="market-filters"><input id="catalog-search" type="search" placeholder="기업명 또는 종목 코드 검색" aria-label="지원 종목 검색"><select id="catalog-market" aria-label="시장 선택"><option value="">전체 시장</option><option value="KR">국내 25개</option><option value="US">미국 25개</option></select></div><button id="catalog-refresh" type="button" class="secondary">저장된 시세 새로고침</button></div><div class="catalog-scroll"><table><thead><tr><th>시장</th><th>종목</th><th>저장된 가격</th><th>가격 기준 시각</th><th>조회 상태</th></tr></thead><tbody id="catalog-rows"></tbody></table></div><small>시장은 달라도, 원칙은 하나. 국내 25개·미국 25개 기업 중에서 선택하세요.<br>장 종료·지연 시세는 알림 판정을 보류해요. 새로고침은 서버에 저장된 가격만 읽습니다.</small></div></section></div>
+<div class="view" data-page="alerts" hidden><section class="panel settings-panel" aria-labelledby="alerts-title"><div><h2 id="alerts-title">휴대폰으로 알림 받기</h2><p id="delivery"></p><p id="push-status" role="status" aria-live="polite"></p><form id="test-form" hidden><label>테스트 종목<select id="test-symbol" required></select></label><label>테스트 가격<input id="test-price" type="number" step="any" min="0.00000001" required></label><button id="test-submit">조건 확인</button></form></div><div class="actions"><button id="enable" type="button" disabled>휴대폰 푸시 알림 켜기</button><button id="push-test" type="button" class="secondary" hidden>알림 수신 확인</button><button id="confirm-push-test" type="button" class="secondary" hidden>이 기기에서 받았어요</button><button id="push-off" type="button" class="secondary" hidden>이 기기 알림 끄기</button></div></section><div class="alerts-layout"><section class="panel"><div class="panel-heading"><div><h2>내 알림 기록</h2><p>어떤 조건이 충족됐는지, 언제 확인했는지 확인하세요.</p></div></div><ul id="alerts"></ul><button id="alerts-more" type="button" class="secondary" aria-controls="alerts" aria-expanded="false" hidden>더보기</button></section><section class="panel"><div class="panel-heading"><h2>내 종목 시세</h2><button id="check" type="button" class="secondary" hidden>저장된 시세 새로고침</button></div><p id="monitor-status" role="status"></p><ul id="quotes"></ul></section></div><details id="account-settings" class="panel account-settings"><summary>로그인 유지 · 주간 리포트</summary><div class="account-settings-body"><p id="session-expires"></p><p>만료 전에 앱에 접속하면 자동으로 7일 연장돼요. 7일간 접속하지 않으면 다시 로그인해야 해요. 만료 하루 전에는 최근 7일 기록과 접속 안내를 푸시로 보내드려요. 푸시 수신만으로 연장되지는 않아요.</p><div class="actions"><button id="preview-report" type="button" class="secondary">최근 7일 리포트 보기</button></div><p id="weekly-report" role="status"></p></div></details></div>
+<div class="view" data-page="market" hidden><section class="panel" aria-labelledby="stock-chart-title"><h2 id="stock-chart-title">50개 종목 차트</h2><p>종목 등록 없이 모든 지원 기업의 실제 일봉을 확인하세요.</p><div class="chart-controls"><label>차트 종목<select id="chart-symbol" aria-label="차트 종목"></select></label><label>기간<select id="chart-period"><option value="30">최근 1개월</option><option value="90" selected>최근 3개월</option><option value="180">최근 6개월</option><option value="365">최근 1년</option><option value="0">저장된 전체 기간</option></select></label><label>보고 싶은 데이터<select id="chart-metric"><option value="price">가격 · 20일 평균선</option><option value="rsi">주가 온도계 (RSI)</option><option value="trading_volume">거래량 (주)</option><option value="volume">평소 대비 거래량</option><option value="drawdown">52주 최고가 대비 하락폭</option><option value="ma_distance">20일 평균가 대비 위치</option></select></label><button id="chart-load" type="button">차트 보기</button></div><p id="chart-status" role="status">종목을 선택하세요. 차트 조회는 서버에 저장된 데이터만 읽어요.</p><canvas id="stock-chart" width="720" height="330" tabindex="0" role="img" aria-label="종목 일봉 차트"></canvas><p id="chart-point" role="status">마우스·터치 또는 방향키로 날짜별 값을 확인할 수 있어요.</p><small>파랑: 선택한 데이터 · 가격 차트의 주황: 20일 평균선. 누락된 지표는 선을 연결하지 않고 비워 둡니다.</small></section><section class="panel"><div id="catalog-panel"><h2>지원 종목 50개</h2><p id="catalog-status" role="status"></p><div class="market-toolbar"><div class="market-filters"><input id="catalog-search" type="search" placeholder="기업명 또는 종목 코드 검색" aria-label="지원 종목 검색"><select id="catalog-market" aria-label="시장 선택"><option value="">전체 시장</option><option value="KR">국내 25개</option><option value="US">미국 25개</option></select></div><button id="catalog-refresh" type="button" class="secondary">저장된 시세 새로고침</button></div><div class="catalog-scroll"><table><thead><tr><th>시장</th><th>종목</th><th>저장된 가격</th><th>가격 기준 시각</th><th>조회 상태</th></tr></thead><tbody id="catalog-rows"></tbody></table></div><small>시장은 달라도, 원칙은 하나. 국내 25개·미국 25개 기업 중에서 선택하세요.<br>장 종료·지연 시세는 알림 판정을 보류해요. 새로고침은 서버에 저장된 가격만 읽습니다.</small></div></section></div>
 <footer class="workspace-footer"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><div>투자 판단은 내가, 조건 확인은 Fintech Sandbox가. 자동으로 주문하지 않습니다.<p id="mode"></p></div></footer>
 </div>
 </main>
 <script src="/capture.js"></script>
 <script src="/push_recovery.js"></script>
+<script src="/charts.js"></script>
 <script>
 const byId = id => document.getElementById(id);
 const types = {above: '목표가 이상', below: '목표가 이하', stop: '산 가격보다 내려감', profit: '산 가격보다 올라감', indicators: '여러 주가 상태'};
@@ -791,11 +793,19 @@ function setView(view, focus = false) {
     window.scrollTo({top: 0, behavior: 'instant'});
   }
   if (view === 'rules') requestAnimationFrame(() => { drawPreview(); drawIndicatorPreview(); });
+  if (view === 'market') requestAnimationFrame(()=>stockCharts.draw());
 }
 document.querySelectorAll('[data-view], [data-open-view]').forEach(button => {
   button.addEventListener('click', () => setView(button.dataset.view || button.dataset.openView, true));
 });
 
+let lastVisitRenewal=0,visitRenewalBusy=false;
+async function renewOnVisit() {
+  if (!currentUser || document.visibilityState!=='visible' || visitRenewalBusy || Date.now()-lastVisitRenewal<3600000) return false;
+  const generation=accountGeneration; visitRenewalBusy=true;
+  try { await api('session/renew',{}); if(generation===accountGeneration)lastVisitRenewal=Date.now(); return true; }
+  finally { visitRenewalBusy=false; }
+}
 function pushEnvironment() {
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent)
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -816,7 +826,7 @@ function updateInstallGuide() {
 updateInstallGuide();
 
 function showAccount(username) {
-  if (username !== currentUser) accountGeneration++;
+  if (username !== currentUser) { accountGeneration++; lastVisitRenewal=0; }
   currentUser = username;
   document.body.classList.toggle('signed-in', Boolean(username));
   byId('sidebar').hidden = !username;
@@ -828,6 +838,7 @@ function showAccount(username) {
   byId('signed-in').textContent = username ? username + '님' : '';
   if (username) setView(location.hash.slice(1));
   if (!username) {
+    stockCharts.reset();
     quoteDetailsOpen.clear();
     validationItems=[]; validationBefore=null; validationDetail=null; validationSequence++;
     byId('validation-items').replaceChildren(); byId('validation-detail').hidden=true;
@@ -898,6 +909,7 @@ async function loadCatalog() {
 }
 
 function renderCatalog() {
+  if(byId("chart-symbol").options.length!==catalog.length){options(byId("chart-symbol"),catalog);}
   const search = byId('catalog-search').value.trim().toLocaleLowerCase().replace(/\s+/g, '');
   const region = byId('catalog-market').value;
   const stocks = catalog.filter(stock => (!region || stock.region === region)
@@ -913,6 +925,7 @@ function renderCatalog() {
       if (index === 1) {
         cell.className = 'market-name';
         cell.append(textNode('strong', value), textNode('small', stock.symbol));
+        const chartButton=textNode('button','차트 보기','quiet');chartButton.type='button';chartButton.setAttribute('aria-label',stock.name+' 차트 보기');chartButton.onclick=()=>openStockChart(stock.symbol);cell.append(chartButton);
       } else if (index === 4) cell.append(textNode('span', value, 'badge ' + (stock.error ? 'amber' : stock.price ? 'active' : 'neutral')));
       else { cell.textContent = value; if (index === 2) cell.className = 'price-cell'; }
       row.append(cell);
@@ -1438,7 +1451,7 @@ function render() {
   if (push.last_error === 'delivery_failed') byId('delivery').textContent += ' 최근 발송에 실패했습니다. 다시 연결한 뒤 테스트 알림을 확인해 주세요.';
   const expiring = state.account?.expires && state.account.expires * 1000 - Date.now() < 86400000;
   if (expiring) byId('account-settings').open = true;
-  if (expiring) byId('delivery').textContent += ' 로그인 만료까지 하루 미만입니다. 아래 로그인 7일 유지 버튼을 눌러주세요.';
+  if (expiring) byId('delivery').textContent += ' 로그인 만료까지 하루 미만입니다. 앱에 접속하면 자동으로 연장을 시도해요. 연결 상태를 확인해 주세요.';
   if (Object.values(state.monitoring || {}).some(worker => !worker.healthy || worker.retrying))
     byId('delivery').textContent += ' 서버 감시·발송 작업이 복구 중입니다. 조건 충족 기록은 보존됩니다.';
   const test = push.last_test;
@@ -2188,9 +2201,7 @@ function showWeeklyReport(report) {
       + ` · 등록 종목 ${report.holdings}개 · 감시 중 ${report.active_rules}개 · 새 규칙 ${report.new_rules}개 · 조건 충족 ${report.alerts}건 (실제 시세 기록)`
     : '아직 발행된 리포트가 없습니다. 최근 7일 리포트 보기로 현재 기록을 확인하세요.';
 }
-byId('renew-session').onclick = event => run(event.currentTarget, async () => {
-  await api('session/renew', {}); await refresh(); return '오늘부터 7일 동안 로그인을 유지합니다.';
-});
+
 byId('preview-report').onclick = event => run(event.currentTarget, async () => {
   reportPreview = await api('weekly-report', {}); showWeeklyReport(reportPreview); return '최근 7일의 실제 사용 기록입니다.';
 });
@@ -2219,6 +2230,7 @@ byId('account-form').addEventListener('submit', event => {
       showAccount(username);
       lastPushSync = 0; pushLocalIssue = '';
       const generation=accountGeneration;
+      await renewOnVisit().catch(()=>false);
       await loadCatalog();
       const loaded=await refresh();
       if(generation!==accountGeneration || !loaded)return;
@@ -2236,15 +2248,17 @@ byId('logout').onclick = event => run(event.currentTarget, async () => {
 byId('workspace-retry').onclick = event => run(event.currentTarget, async () => {
   await loadCatalog(); await refresh(); return '내 투자 정보를 불러왔습니다.';
 });
+const stockCharts=StockCharts.mount(symbol=>api('chart',{symbol}));
+function openStockChart(symbol){setView('market',true);return stockCharts.open(symbol);}
 api('session').then(async ({username}) => {
   showAccount(username);
-  if (username) { await loadCatalog(); return refresh(); }
+  if (username) { await renewOnVisit().catch(()=>false); await loadCatalog(); return refresh(); }
 }).catch(error => status(error.message, true));
 setInterval(() => {
   if (currentUser) refresh().catch(error => status(error.message, true));
 }, 12000);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && currentUser) refresh().catch(error => status(error.message, true));
+  if (document.visibilityState === 'visible' && currentUser) renewOnVisit().catch(()=>false).then(()=>refresh()).catch(error => status(error.message, true));
 });
 </script>
 </body>

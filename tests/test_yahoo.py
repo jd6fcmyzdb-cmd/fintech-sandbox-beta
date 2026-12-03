@@ -15,6 +15,17 @@ from server import App
 
 
 class YahooTests(unittest.TestCase):
+    def test_repair_request_is_provider_backed_separately_cached_and_validated(self):
+        frame=pd.DataFrame({'Close':[100.0],'High':[110.0],'Volume':[1000.0]},index=pd.DatetimeIndex(['2026-11-20'],tz='Asia/Seoul'))
+        with patch('yfinance.Ticker') as ticker:
+            ticker.return_value.history.return_value=frame
+            ticker.return_value.get_history_metadata.return_value={'symbol':'005930.KS','currency':'KRW'}
+            client=YahooClient();self.assertEqual(client.repair_daily_bars('005930')[0]['high'],'110.0')
+            client.repair_daily_bars('005930')
+            self.assertEqual(ticker.return_value.history.call_count,1)
+            self.assertTrue(ticker.return_value.history.call_args.kwargs['repair'])
+            self.assertEqual(ticker.return_value.history.call_args.kwargs['period'],'2y')
+
     def test_mapping_and_symbol_validation(self):
         self.assertEqual(YahooClient.ticker('005930'), '005930.KS')
         self.assertEqual(YahooClient.ticker('TSLA'), 'TSLA')
