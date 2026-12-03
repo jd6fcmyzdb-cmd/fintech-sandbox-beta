@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {estimateAverage, financialHint, mergeDraft} = require('../app/capture.js');
+const {estimateAverage, displayEstimate, financialHint, mergeDraft} = require('../app/capture.js');
 const base = {valuation:'1000000',profit:'200000',rate:'25',quantity:'2',currency:'KRW',nativeCurrency:'KRW',exchangeRate:''};
 assert.equal(estimateAverage(base).nativeAverage,400000);
 assert.equal(estimateAverage({...base,valuation:'800000',profit:'-200000',rate:'-20'}).nativeAverage,500000);
@@ -10,6 +10,10 @@ assert.equal(foreign.nativeAverage,null);
 assert.equal(foreign.perShare,400000);
 assert.equal(estimateAverage({...base,nativeCurrency:'USD',exchangeRate:'1000'}).nativeAverage,400);
 assert.equal(estimateAverage({...base,currency:'USD',nativeCurrency:'KRW',exchangeRate:'1000'}).nativeAverage,400000000);
+assert.deepEqual(displayEstimate({...base,nativeCurrency:'USD'}),{average:'400000',average_currency:'KRW',average_estimated:true});
+assert.deepEqual(displayEstimate({...base,valuation:'800',profit:'-200',rate:'-20',currency:'USD'}),{average:'500',average_currency:'USD',average_estimated:true});
+assert.equal(displayEstimate({valuation:'2368000',profit:'1581966',quantity:'2',currency:'KRW'}).average,'393017');
+assert.throws(()=>displayEstimate({...base,quantity:''}));
 for (const change of [{quantity:'0'},{quantity:''},{profit:'1000000'},{rate:'-100'},
   {rate:'10'},{valuation:'NaN'},{nativeCurrency:'EUR'}, {nativeCurrency:'USD',exchangeRate:'-1'}]) {
   assert.throws(()=>estimateAverage({...base,...change}));

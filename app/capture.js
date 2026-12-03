@@ -221,11 +221,20 @@
           draft[field] = registered[field]; retained.push(field);
         }
       }
+      if(retained.includes('average')){
+        if(registered.average_currency)draft.average_currency=registered.average_currency;
+        if(registered.average_estimated!==undefined)draft.average_estimated=registered.average_estimated;
+      }
     }
     return {draft, retained};
   }
 
-  const api = {candidates, recognize, nameFragments, possibleSymbols, estimateAverage, financialHint, mergeDraft};
+  function displayEstimate(input){
+    const result=estimateAverage({...input,nativeCurrency:input.currency,exchangeRate:''});
+    return {average:String(Number(result.perShare.toFixed(6))),average_currency:result.currency,average_estimated:true};
+  }
+
+  const api = {candidates, recognize, nameFragments, possibleSymbols, estimateAverage, displayEstimate, financialHint, mergeDraft};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PortfolioCapture = api;
 })(typeof window === 'undefined' ? {} : window);

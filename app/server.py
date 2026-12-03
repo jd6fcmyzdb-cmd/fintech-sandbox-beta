@@ -89,6 +89,8 @@ def rule_values(data, holding):
         return value, value
     if not holding['average'] or (kind == 'stop' and value >= 100):
         raise ValueError('평균 매수가와 유효한 변동률이 필요합니다. 손절률은 100% 미만입니다.')
+    if holding['average_currency'] != BY_SYMBOL[holding['symbol']]['currency']:
+        raise ValueError('평균 매수가와 시세의 통화가 달라 손익률을 비교할 수 없습니다. 같은 통화의 평균 매수가를 입력하거나 가격·주가 상태 알림을 이용해 주세요.')
     sign = -1 if kind == 'stop' else 1
     return value, Decimal(holding['average']) * (1 + sign * value / 100)
 
@@ -137,6 +139,7 @@ class App:
                 );
             """)
             for table, fields in {
+                'holdings': [('average_currency', "TEXT NOT NULL DEFAULT ''"), ('average_estimated', 'INTEGER NOT NULL DEFAULT 0')],
                 'rules': [('config', "TEXT NOT NULL DEFAULT ''"), ('rearmed_from', 'INTEGER')],
                 'quotes': [('received_at', 'REAL NOT NULL DEFAULT 0'),
                            ('eligible', 'INTEGER NOT NULL DEFAULT 1'), ('source', "TEXT NOT NULL DEFAULT 'legacy'")],
@@ -147,6 +150,8 @@ class App:
                 for name, definition in fields:
                     if name not in columns:
                         db.execute('ALTER TABLE ' + table + ' ADD COLUMN ' + name + ' ' + definition)
+            for row in db.execute("SELECT symbol FROM holdings WHERE average_currency=''").fetchall():
+                db.execute('UPDATE holdings SET average_currency=? WHERE symbol=?', (BY_SYMBOL[row['symbol']]['currency'], row['symbol']))
         self.paper = Paper(self.database)
 
     @property
@@ -161,21 +166,30 @@ class App:
             raise ValueError('종목을 1~50개 확인해 주세요.')
         validated = []
         symbols = set()
+        with closing(self.db()) as db:
+            prior={r['symbol']:dict(r) for r in db.execute('SELECT * FROM holdings')}
         for row in rows:
             symbol = supported_symbol(row['symbol'])
             name = STOCKS[symbol]
             if symbol in symbols:
                 raise ValueError('같은 종목이 중복되었습니다.')
             symbols.add(symbol)
+            old=prior.get(symbol)
+            same_average=bool(old and str(row.get('average') or '')==str(old['average'] or ''))
+            currency=row.get('average_currency') or (old['average_currency'] if same_average else BY_SYMBOL[symbol]['currency'])
+            if old and old['average_currency']!=BY_SYMBOL[symbol]['currency'] and not same_average and 'average_currency' not in row:
+                raise ValueError('평균 매수가의 통화 정보가 필요합니다. 페이지를 새로고침한 뒤 수정해 주세요.')
+            if currency not in ('KRW','USD') or row.get('average_estimated',False) not in (False,True,0,1):
+                raise ValueError('평균 매수가의 통화를 확인하세요.')
             validated.append((symbol, name, number(row.get('average'), '평균 매수가', True),
-                              number(row.get('quantity'), '수량', True)))
+                              number(row.get('quantity'), '수량', True),currency,int(bool(row.get('average_estimated',old['average_estimated'] if same_average else False)))))
         with closing(self.db()) as db, db:
             db.execute('BEGIN IMMEDIATE')
             existing = {row[0] for row in db.execute('SELECT symbol FROM holdings')}
             if len(existing | symbols) > 50:
                 raise ValueError('보유 종목은 계정당 최대 50개입니다.')
-            db.executemany('INSERT INTO holdings VALUES(?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET '
-                           'name=excluded.name, average=excluded.average, quantity=excluded.quantity', validated)
+            db.executemany('INSERT INTO holdings(symbol,name,average,quantity,average_currency,average_estimated) VALUES(?,?,?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET '
+                           'name=excluded.name, average=excluded.average, quantity=excluded.quantity,average_currency=excluded.average_currency,average_estimated=excluded.average_estimated', validated)
 
     def save_rule(self, data):
         symbol, kind = supported_symbol(data['symbol']), data['kind']
