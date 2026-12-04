@@ -6,12 +6,15 @@ let updates=0;
 const context=vm.createContext({byId,selectedRuleSymbols:new Set(['005930']),updatePaperSelection:()=>{updates++;}});
 vm.runInContext(source+';globalThis.apply=applySignalTemplate;globalThis.read=signalEditorInput;globalThis.build=paperInput;globalThis.reset=updatePaperModel;globalThis.make=buildSignalParams;',context);
 context.reset();assert.equal(byId('paper-name').value,'');assert.equal(byId('signal-direction').value,'rise');
+assert.equal(context.read().rsi.enabled,false);assert.equal(context.read().ma_cross.enabled,false);
 for(const [key,title,direction] of [['rise','상승 신호','rise'],['fall','하락 신호','fall'],['confirm','거래량 동반 상승','rise'],['long','긴 추세 확인','rise']]){
   context.apply(key);assert.equal(byId('paper-name').value,title);assert.equal(byId('signal-direction').value,direction);
   assert.equal(byId('paper-simulate').checked,false);
   const config=context.read();assert.equal(config.rsi.value,direction==='rise'?55:45);
-  assert.equal(config.price_ma.enabled,key!=='long');assert.equal(config.ma_cross.enabled,key==='long');
-  assert.equal(config.rsi.enabled,key==='confirm');assert.equal(config.volume.enabled,key==='confirm');
+  assert.equal(config.price_ma.enabled,true);assert.equal(config.ma_cross.enabled,true);
+  assert.equal(config.rsi.enabled,true);assert.equal(config.volume.enabled,key==='confirm');
+  assert.equal(config.price_ma.period,key==='long'?200:20);
+  assert.equal(config.ma_cross.fast,key==='long'?50:20);assert.equal(config.ma_cross.slow,key==='long'?200:60);
   const data=context.build();assert.equal(data.name,title);assert.equal(data.params[direction].enabled,true);
   assert.equal(data.params[direction==='rise'?'fall':'rise'].enabled,false);
 }
@@ -25,4 +28,7 @@ assert.equal((html.match(/data-signal-template="/g)||[]).length,4);
 assert.doesNotMatch(form,/rise-title|fall-title|data-signal-side/);
 assert.doesNotMatch(form,/<div class="signal-control"[^>]*hidden/);
 assert.match(form,/id="paper-name"/);assert.match(form,/id="signal-direction"/);assert.ok(updates>=6);
+assert.match(form,/단기 SMA/);assert.match(form,/장기 SMA/);assert.match(form,/RSI · 14일/);
+assert.match(form,/가상 매매 시뮬레이터/);assert.match(html,/샌드박스 · 가상 매매/);
+assert.doesNotMatch(html,/내 알림 만들기/);
 console.log('General alert editor: one title and five fixed sliders; templates fill title, direction, values and checks; custom edits and single-direction payload passed');
