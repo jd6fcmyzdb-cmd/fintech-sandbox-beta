@@ -5,6 +5,44 @@ METRICS = {'rsi', 'price_ma', 'ma_cross', 'volume'}
 TREND_DEFAULT = {'enabled': False, 'value': 25}
 
 
+def direction_params(config):
+    direction = config['direction']
+    return {side:dict((k,v) for k,v in config.items() if k != 'direction') | {'enabled': side == direction}
+            for side in ('rise', 'fall')}
+
+
+def validate_trade(params):
+    if not isinstance(params, dict) or set(params) != {'buy', 'sell'}:
+        raise ValueError('한 규칙에 매수 조건과 매도 조건을 모두 설정하세요.')
+    result = {}
+    for action in ('buy', 'sell'):
+        config = params[action]
+        if not isinstance(config, dict) or config.get('direction') not in ('rise', 'fall') or config.get('enabled') is not True:
+            raise ValueError('매수·매도의 판단 방향과 사용할 조건을 확인하세요.')
+        direction = config['direction']
+        result[action] = dict(validate(direction_params(config))[direction], direction=direction)
+    if result['buy'] == result['sell']:
+        raise ValueError('매수와 매도에 서로 다른 조건을 설정하세요.')
+    return result
+
+
+def trade_decision(params, snapshot, bars):
+    hits, readings = [], {}
+    for action in ('buy', 'sell'):
+        config = params[action]
+        buy, sell, detail = decision(direction_params(config), snapshot, bars)
+        hits.append(buy if config['direction'] == 'rise' else sell)
+        readings[action] = detail.get(config['direction'], {})
+        if detail.get('reason'):
+            readings['reason'] = detail['reason']
+    return *hits, readings
+
+
+def describe_trade(params, action):
+    config = params[action]
+    return describe(direction_params(config), config['direction'])
+
+
 def validate(params):
     if not isinstance(params, dict) or set(params) != {'rise', 'fall'}:
         raise ValueError('상승 신호와 하락 신호 설정을 확인하세요.')

@@ -12,7 +12,11 @@ PUSH_BASE = 1_000_000_000_000
 MAX_STRATEGIES = 6
 ACTIVE = '(enabled=1 OR active_slot=1)'
 MODELS = {'rsi':'주가 온도로 사고팔기','ma_cross':'짧은 흐름과 긴 흐름 비교하기','price_ma':'가격과 평균 가격 비교하기',
-          'signals':'내 상승·하락 신호'}
+          'signals':'내 상승·하락 신호', 'trade_rule':'내 매수·매도 규칙'}
+
+
+def is_alert_rule(config):
+    return config['model'] in ('signals', 'trade_rule') and not config.get('simulate')
 
 
 def decimal(value, low, high):
@@ -34,8 +38,8 @@ def validate(data):
     params = data.get('params')
     if not isinstance(params,dict):
         raise ValueError('전략의 매수·매도 기준을 확인하세요.')
-    if model == 'signals':
-        clean = signals.validate(params)
+    if model in ('signals', 'trade_rule'):
+        clean = signals.validate_trade(params) if model == 'trade_rule' else signals.validate(params)
         simulate = data.get('simulate', False)
         if type(simulate) is not bool:
             raise ValueError('가상 매매 사용 여부를 확인하세요.')
@@ -66,7 +70,7 @@ def validate(data):
         krw_budget=str(decimal(data.get('krw_budget','1000000'),1,1_000_000_000)),
         usd_budget=str(decimal(data.get('usd_budget','1000'),1,1_000_000)),
         fee_bps='0', slippage_bps='0')
-    if model == 'signals':
+    if model in ('signals', 'trade_rule'):
         result['simulate'] = simulate
         if not simulate:
             result.update(krw_budget='0', usd_budget='0')
@@ -76,6 +80,8 @@ def validate(data):
 def decision(config, snapshot, bars):
     """Indicators contain only bars up to the signal day; no next-day prices."""
     params, model = config['params'], config['model']
+    if model == 'trade_rule':
+        return signals.trade_decision(params, snapshot, bars)
     if model == 'signals':
         return signals.decision(params, snapshot, bars)
     if model == 'rsi':
@@ -166,8 +172,10 @@ class Paper:
             if 'enabled' not in db.columns('paper_strategies'):
                 db.execute('ALTER TABLE paper_strategies ADD COLUMN enabled INTEGER NOT NULL DEFAULT 0')
 
-    def start(self,data):
+    def start(self,data,source_rule_id=None):
         config = validate(data)
+        if source_rule_id is not None:
+            config['source_rule_id'] = source_rule_id
         symbols = data.get('symbols')
         if not isinstance(symbols,list) or not 1 <= len(symbols) <= 50:
             raise ValueError('신호 전략을 적용할 종목을 1~50개 체크하세요.')
@@ -177,10 +185,11 @@ class Paper:
         with closing(self.database.connect()) as db,db:
             db.execute('BEGIN IMMEDIATE')
             active=db.execute('SELECT id,config FROM paper_strategies WHERE '+ACTIVE).fetchall()
-            if len(active)>=MAX_STRATEGIES:
-                raise ValueError(f'계정당 최대 {MAX_STRATEGIES}개 전략을 동시에 운용할 수 있어요.')
+            same_mode=[row for row in active if is_alert_rule(json.loads(row['config'])) == is_alert_rule(config)]
+            if len(same_mode)>=MAX_STRATEGIES:
+                raise ValueError(f'알림 규칙과 가상 매매는 각각 최대 {MAX_STRATEGIES}개까지 운용할 수 있어요.')
             def signature(value):
-                result={k:v for k,v in value.items() if k not in ('name','fee_bps','slippage_bps')}
+                result={k:v for k,v in value.items() if k not in ('name','fee_bps','slippage_bps','source_rule_id')}
                 for key in ('krw_budget','usd_budget'):
                     result[key]=str(Decimal(result[key]).normalize())
                 return result
@@ -199,6 +208,23 @@ class Paper:
                 db.execute('INSERT INTO paper_positions VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                     (strategy_id,symbol,budget,budget,'0','0','0',0,'','장이 끝난 뒤 새 가격을 기다려요',''))
         return dict(id=strategy_id)
+
+    def simulate_rule(self, data):
+        rule_id=data.get('id')
+        if type(rule_id) is not int or rule_id < 1:
+            raise ValueError('시뮬레이터로 불러올 규칙을 선택하세요.')
+        with closing(self.database.connect()) as db:
+            row=db.execute('SELECT config FROM paper_strategies WHERE id=?',(rule_id,)).fetchone()
+            if not row:
+                raise ValueError('이 계정에 저장된 규칙을 선택하세요.')
+            config=json.loads(row['config'])
+            if config['model'] != 'trade_rule' or config.get('simulate'):
+                raise ValueError('매수·매도 알림 규칙을 선택하세요.')
+            symbols=[r[0] for r in db.execute('SELECT symbol FROM paper_positions WHERE strategy_id=? ORDER BY symbol',(rule_id,))]
+        # Conditions and stocks come from the owned saved rule, never client replacements.
+        return self.start(dict(name=config['name'],model='trade_rule',params=config['params'],simulate=True,
+                               symbols=symbols,krw_budget=data.get('krw_budget','1000000'),
+                               usd_budget=data.get('usd_budget','1000')),source_rule_id=rule_id)
 
     def event(self,db,strategy,symbol,kind,observed,details,now):
         return db.execute('INSERT INTO paper_events(strategy_id,symbol,kind,observed,created,details) VALUES(?,?,?,?,?,?) RETURNING id',
@@ -253,16 +279,16 @@ class Paper:
                     continue
                 config=json.loads(strategy['config'])
                 buy,sell,readings=decision(config,snapshot,bars)
-                if config['model'] == 'signals' and not config.get('simulate'):
+                if is_alert_rule(config):
                     for side, hit in (('buy', buy), ('sell', sell)):
                         kind = 'signal_'+side
                         if hit and not db.execute('SELECT 1 FROM paper_events WHERE strategy_id=? AND symbol=? AND kind=? AND observed=?',
                                                   (strategy['id'], symbol, kind, close)).fetchone():
-                            direction = 'rise' if side == 'buy' else 'fall'
+                            direction = side if config['model']=='trade_rule' else 'rise' if side == 'buy' else 'fall'
                             self.event(db,strategy['id'],symbol,kind,close,
                                 dict(side=side,day=snapshot['day'],readings=readings.get(direction,{}),config=config,
                                      snapshot=snapshot,signal_as_of=close,provider_as_of=snapshot.get('as_of'),
-                                     source=snapshot.get('source','yahoo'),summary=signals.describe(config['params'],direction),
+                                     source=snapshot.get('source','yahoo'),summary=(signals.describe_trade(config['params'],side) if config['model']=='trade_rule' else signals.describe(config['params'],direction)),
                                      note='선택한 조건을 모두 충족하는 상태로 새로 바뀌었어요. 매매를 검토할 신호이며 실제 주문은 하지 않습니다.'),now)
                     # Keep unknown sides retryable, but deduplicate already emitted
                     # sides if late data causes a second evaluation of this day.
@@ -271,13 +297,13 @@ class Paper:
                                    (readings['reason'],strategy['id'],symbol))
                     else:
                         db.execute('UPDATE paper_positions SET last_day=?,status=? WHERE strategy_id=? AND symbol=?',
-                                   (snapshot['day'],'상승·하락 신호 감시 중 · 같은 상태에서는 반복하지 않아요',strategy['id'],symbol))
+                                   (snapshot['day'],'매수·매도 조건 감시 중 · 같은 상태에서는 반복하지 않아요',strategy['id'],symbol))
                     continue
                 held=Decimal(position['quantity'])>0
                 side='sell' if held and sell else 'buy' if not held and buy else None
                 pending=''
                 status='가상으로 보유 중 · 팔 조건을 기다려요' if held else '살 조건을 기다리고 있어요'
-                if buy is None:
+                if (sell if held else buy) is None:
                     status=readings['reason']
                     db.execute('UPDATE paper_positions SET status=? WHERE strategy_id=? AND symbol=?',(status,strategy['id'],symbol))
                     continue
@@ -347,7 +373,7 @@ class Paper:
             if not strategy:
                 if strategy_id:
                     raise ValueError('이 계정의 가상 투자 기록이 아닙니다.')
-                return dict(strategy=None,history=[],active=[],active_count=0,max_active=MAX_STRATEGIES)
+                return dict(strategy=None,history=[],active=[],active_count=0,max_active=MAX_STRATEGIES,active_rule_count=0,active_simulation_count=0)
             positions=[dict(r) for r in db.execute('SELECT * FROM paper_positions WHERE strategy_id=?',(strategy['id'],))]
             events=[dict(r) for r in db.execute('SELECT * FROM paper_events WHERE strategy_id=?'+(' AND id<?' if before else '')+' ORDER BY id DESC LIMIT 101',
                 (strategy['id'],before) if before else (strategy['id'],))]
@@ -364,9 +390,13 @@ class Paper:
         for r in events:
             r['details']=json.loads(r['details'])
         strategy=pack_strategy(dict(strategy))
-        for h in history:pack_strategy(h)
+        with closing(self.database.connect()) as db:
+            for h in history:
+                h['symbols']=[r[0] for r in db.execute('SELECT symbol FROM paper_positions WHERE strategy_id=? ORDER BY symbol',(h['id'],))]
+                pack_strategy(h)
         return dict(strategy=strategy,positions=positions,events=events,event_total=total,next_before=events[-1]['id'] if more else None,
-            currencies=groups,history=history,active=active,active_count=len(active),max_active=MAX_STRATEGIES,progress=progress)
+            currencies=groups,history=history,active=active,active_count=len(active),max_active=MAX_STRATEGIES,progress=progress,
+            active_rule_count=sum(is_alert_rule(r['config']) for r in active),active_simulation_count=sum(not is_alert_rule(r['config']) for r in active))
 
     def notifications(self,now=None):
         now=time.time() if now is None else now

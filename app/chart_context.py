@@ -36,10 +36,10 @@ def chart_context(app, symbol):
             config=json.loads(s['config']);params=config['params'];key='strategy-'+str(s['id'])
             common=dict(group=key,strategy_id=s['id'],active=bool(s['enabled'] or s['active_slot']),created=s['created'])
             name=config.get('name') or '가상 규칙 #'+str(s['id'])
-            if config['model']=='signals':
+            if config['model'] in ('signals','trade_rule'):
                 for side,c in params.items():
                     if not c['enabled']:continue
-                    label=name+' · '+('상승' if side=='rise' else '하락')
+                    label=name+' · '+({'rise':'상승','fall':'하락','buy':'매수','sell':'매도'}[side])
                     if c['rsi']['enabled']:
                         lines.append(dict(common,id=key+'-'+side+'-rsi',metric='rsi',value=c['rsi']['value'],label=label+' 온도 기준'))
                     if c['volume']['enabled']:

@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+import uuid
 from urllib.parse import urlsplit
 from accounts import Accounts, SESSION_SECONDS
 from database import Database, DATABASE_ERRORS, failure_hint
@@ -140,7 +141,7 @@ class App:
             """)
             for table, fields in {
                 'holdings': [('average_currency', "TEXT NOT NULL DEFAULT ''"), ('average_estimated', 'INTEGER NOT NULL DEFAULT 0')],
-                'rules': [('config', "TEXT NOT NULL DEFAULT ''"), ('rearmed_from', 'INTEGER')],
+                'rules': [('config', "TEXT NOT NULL DEFAULT ''"), ('rearmed_from', 'INTEGER'), ('group_id', "TEXT NOT NULL DEFAULT ''")],
                 'quotes': [('received_at', 'REAL NOT NULL DEFAULT 0'),
                            ('eligible', 'INTEGER NOT NULL DEFAULT 1'), ('source', "TEXT NOT NULL DEFAULT 'legacy'")],
                 'alerts': [('received_at', 'REAL NOT NULL DEFAULT 0'), ('source', "TEXT NOT NULL DEFAULT 'legacy'"),
@@ -287,11 +288,23 @@ class App:
                 raise ValueError('활성 룰은 계정당 최대 100개입니다. 이번 선택은 모두 등록하지 않았습니다.')
             created = []
             now = time.time()
+            group_id = str(uuid.uuid4())
             for symbol,kind,value,threshold,config in pending:
-                row = db.execute('INSERT INTO rules(symbol,kind,value,threshold,created,mode,config) VALUES(?,?,?,?,?,?,?) RETURNING id',
-                                 (symbol,kind,value,threshold,now,self.mode,config)).fetchone()
+                row = db.execute('INSERT INTO rules(symbol,kind,value,threshold,created,mode,config,group_id) VALUES(?,?,?,?,?,?,?,?) RETURNING id',
+                                 (symbol,kind,value,threshold,now,self.mode,config,group_id)).fetchone()
                 created.append(dict(id=row[0],symbol=symbol))
         return dict(created=created,skipped=skipped)
+
+    def cancel_rule_batch(self, data):
+        ids=data.get('ids')
+        if not isinstance(ids,list) or not 1 <= len(ids) <= 50 or any(type(i) is not int or i < 1 for i in ids) or len(set(ids))!=len(ids):
+            raise ValueError('중지할 규칙 묶음을 확인하세요.')
+        with closing(self.db()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            rows=[db.execute('SELECT id,mode FROM rules WHERE id=?',(i,)).fetchone() for i in ids]
+            if any(not r or r['mode']!=self.mode for r in rows):
+                raise ValueError('이 계정에 등록된 규칙만 중지할 수 있어요.')
+            db.executemany('UPDATE rules SET enabled=0 WHERE id=?',[(i,) for i in ids])
 
     def indicator_data(self, symbol):
         symbol = supported_symbol(symbol)
@@ -693,6 +706,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(dict(stocks=stocks, interval=INTERVAL, total=len(stocks),
                             signal_builder_ready=True,
                             signal_trend_ready=True,
+                            trade_rule_ready=True,
                             ready=sum(row.get('price') is not None for row in stocks),
                             indicators_ready=sum(bool(row.get('indicators_ready')) for row in stocks)))
         elif path == '/api/session':
@@ -820,6 +834,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(app.paper.start(data))
             elif self.path == '/api/paper/stop':
                 app.paper.stop(data.get('id'))
+            elif self.path == '/api/paper/simulate-rule':
+                if app.demo or not isinstance(self.server.market, SharedMarket):
+                    raise ValueError('실제 시세 캐시가 연결된 앱에서 시작할 수 있어요.')
+                return self.reply(app.paper.simulate_rule(data))
+            elif self.path == '/api/rules/cancel-batch':
+                app.cancel_rule_batch(data)
             elif self.path == '/api/paper/state':
                 result=app.paper.state(data.get('id'),data.get('before'))
                 result['push']=self.server.push.alert_states(user['id'],[PUSH_BASE+e['id'] for e in result.get('events',[])])
@@ -963,9 +983,9 @@ class SandboxServer(ThreadingHTTPServer):
             side='매수' if event['kind'].endswith('buy') else '매도'
             title='[가상 투자] '+side+(' 신호' if event['kind'].startswith('signal') else ' 가상 매매')
             config=json.loads(event['strategy_config'])
-            signals_only = config['model']=='signals' and not config.get('simulate')
+            signals_only = config['model'] in ('signals','trade_rule') and not config.get('simulate')
             if signals_only:
-                title='상승 신호를 확인했어요' if event['kind']=='signal_buy' else '하락 신호를 확인했어요'
+                title=(side+' 조건이 충족되었어요') if config['model']=='trade_rule' else '상승 신호를 확인했어요' if event['kind']=='signal_buy' else '하락 신호를 확인했어요'
             strategy_name=config.get('name') or '투자 규칙 #'+str(event['strategy_id'])
             body=strategy_name+' · '+STOCKS[event['symbol']]+' · 기준 시각 '+korea_time(event['observed'])
             body+='\n'+(details.get('summary','내가 설정한 신호 조건을 새로 충족했어요.') if signals_only else
