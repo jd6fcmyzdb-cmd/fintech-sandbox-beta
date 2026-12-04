@@ -692,6 +692,7 @@ class Handler(BaseHTTPRequestHandler):
             stocks = self.server.market.catalog() if isinstance(self.server.market, SharedMarket) else list(CATALOG)
             self.reply(dict(stocks=stocks, interval=INTERVAL, total=len(stocks),
                             signal_builder_ready=True,
+                            signal_trend_ready=True,
                             ready=sum(row.get('price') is not None for row in stocks),
                             indicators_ready=sum(bool(row.get('indicators_ready')) for row in stocks)))
         elif path == '/api/session':

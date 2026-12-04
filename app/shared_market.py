@@ -89,7 +89,7 @@ class SharedMarket:
                 );
             ''')
             for table, fields in {
-                'market_bars': [('high', 'TEXT'), ('volume', 'TEXT')],
+                'market_bars': [('high', 'TEXT'), ('volume', 'TEXT'), ('low', 'TEXT')],
                 'market_symbols': [('indicator_snapshot', "TEXT NOT NULL DEFAULT ''"),
                                    ('history_version', 'INTEGER NOT NULL DEFAULT 0')]
             }.items():
@@ -105,7 +105,7 @@ class SharedMarket:
                            (row['symbol'], row['name'], row['region'], row['ticker'],
                             now + index * REQUEST_GAP, now + 300 + index * REQUEST_GAP))
                 due = now + index * REQUEST_GAP
-                db.execute('UPDATE market_symbols SET next_history=? WHERE symbol=? AND history_version=0 AND next_history>?',
+                db.execute('UPDATE market_symbols SET next_history=? WHERE symbol=? AND history_version<2 AND next_history>?',
                            (due, row['symbol'], due))
             db.execute("INSERT INTO market_clock(name,next_request) VALUES('upstream',0) ON CONFLICT(name) DO NOTHING")
 
@@ -173,19 +173,23 @@ class SharedMarket:
                 if not value.is_finite() or value <= 0:
                     raise ValueError('일봉 응답을 확인하지 못했습니다.')
                 high = Decimal(str(bar['high'])) if bar.get('high') is not None else None
+                low = Decimal(str(bar['low'])) if bar.get('low') is not None else None
                 volume = Decimal(str(bar['volume'])) if bar.get('volume') is not None else None
                 if high is not None and (not high.is_finite() or high < value):
                     raise ValueError('고가 응답을 확인하지 못했습니다.')
+                if low is not None and (not low.is_finite() or low <= 0 or low > value):
+                    raise ValueError('저가 응답을 확인하지 못했습니다.')
                 if volume is not None and (not volume.is_finite() or volume < 0):
                     raise ValueError('거래량 응답을 확인하지 못했습니다.')
                 validated.append((symbol, day, str(value), str(high) if high is not None else None,
-                                  str(volume) if volume is not None else None))
+                                  str(volume) if volume is not None else None, str(low) if low is not None else None))
             if [row[1] for row in validated] != sorted(set(row[1] for row in validated)):
                 raise ValueError('일봉 순서를 확인하지 못했습니다.')
             with closing(self.database.connect()) as db, db:
-                db.executemany('INSERT INTO market_bars(symbol,day,price,high,volume) VALUES(?,?,?,?,?) '
+                db.executemany('INSERT INTO market_bars(symbol,day,price,high,volume,low) VALUES(?,?,?,?,?,?) '
                                'ON CONFLICT(symbol,day) DO UPDATE SET '
                                'high=CASE WHEN excluded.high IS NOT NULL THEN excluded.high WHEN CAST(market_bars.price AS NUMERIC)=CAST(excluded.price AS NUMERIC) THEN market_bars.high ELSE NULL END,'
+                               'low=CASE WHEN excluded.low IS NOT NULL THEN excluded.low WHEN CAST(market_bars.price AS NUMERIC)=CAST(excluded.price AS NUMERIC) THEN market_bars.low ELSE NULL END,'
                                'volume=CASE WHEN excluded.volume IS NOT NULL THEN excluded.volume WHEN CAST(market_bars.price AS NUMERIC)=CAST(excluded.price AS NUMERIC) THEN market_bars.volume ELSE NULL END,'
                                'price=excluded.price', validated)
                 merged=[dict(row) for row in db.execute('SELECT day,price,high,volume FROM market_bars WHERE symbol=? AND day>=? AND day<=? ORDER BY day',
@@ -196,8 +200,9 @@ class SharedMarket:
                 partial=bool(missing)
                 labels={'rsi':'주가 온도계','volume':'거래량','drawdown':'52주 최고가 대비 하락폭','ma_distance':'평균가 대비 위치'}
                 error=(' · '.join(labels[key] for key in missing)+' 데이터 보류 · 재조회 중이며 사용 가능한 지표는 유지합니다.') if partial else ''
-                db.execute('UPDATE market_symbols SET history_error=?,next_history=?,lease_until=0,indicator_snapshot=?,history_version=1 WHERE symbol=?',
-                           (error, now + (3600 if repairing else 300) if partial else next_history_time(symbol, now), json.dumps(snapshot, allow_nan=False), symbol))
+                version = 2 if all(row[-1] is not None for row in validated) else 1
+                db.execute('UPDATE market_symbols SET history_error=?,next_history=?,lease_until=0,indicator_snapshot=?,history_version=? WHERE symbol=?',
+                           (error, now + (3600 if repairing else 300) if partial else next_history_time(symbol, now), json.dumps(snapshot, allow_nan=False), version, symbol))
             return symbol, dict(event='daily', snapshot=snapshot)
         except (OSError, ValueError, InvalidOperation, KeyError, TypeError):
             # Fixed errors only: provider exceptions must not become public logs.
@@ -240,7 +245,7 @@ class SharedMarket:
     def daily_history(self, symbol):
         symbol = supported_symbol(symbol)
         with closing(self.database.connect()) as db:
-            rows = db.execute('SELECT day,price,high,volume FROM market_bars WHERE symbol=? ORDER BY day', (symbol,)).fetchall()
+            rows = db.execute('SELECT day,price,high,low,volume FROM market_bars WHERE symbol=? ORDER BY day', (symbol,)).fetchall()
         return [dict(row) for row in rows]
 
     def rule_states(self, rules, alerts, workers):

@@ -2,6 +2,7 @@
 from math import isfinite
 
 METRICS = {'rsi', 'price_ma', 'ma_cross', 'volume'}
+TREND_DEFAULT = {'enabled': False, 'value': 25}
 
 
 def validate(params):
@@ -10,13 +11,14 @@ def validate(params):
     clean = {}
     for side in ('rise', 'fall'):
         value = params[side]
-        if not isinstance(value, dict) or set(value) != METRICS | {'enabled'} or type(value['enabled']) is not bool:
+        if not isinstance(value, dict) or set(value) not in (METRICS | {'enabled'}, METRICS | {'enabled', 'adx'}) or type(value['enabled']) is not bool:
             raise ValueError('신호 설정 형식이 올바르지 않습니다.')
         result = {'enabled': value['enabled']}
-        for metric in ('rsi', 'price_ma', 'ma_cross', 'volume'):
+        for metric in ('rsi', 'price_ma', 'ma_cross', 'volume', 'adx'):
             fields = {'rsi': {'value': (0, 100)}, 'price_ma': {'period': (2, 250)},
-                      'ma_cross': {'fast': (2, 249), 'slow': (3, 250)}, 'volume': {'ratio': (1, 5)}}[metric]
-            row = value[metric]
+                      'ma_cross': {'fast': (2, 249), 'slow': (3, 250)}, 'volume': {'ratio': (1, 5)},
+                      'adx': {'value': (5, 60)}}[metric]
+            row = value.get(metric, TREND_DEFAULT)
             if not isinstance(row, dict) or set(row) != set(fields) | {'enabled'} or type(row['enabled']) is not bool:
                 raise ValueError('사용할 조건과 슬라이더 값을 확인하세요.')
             result[metric] = {'enabled': row['enabled']}
@@ -29,7 +31,7 @@ def validate(params):
                 result[metric][key] = int(number) if metric in ('price_ma', 'ma_cross') else float(number)
             if metric == 'ma_cross' and row['fast'] >= row['slow']:
                 raise ValueError('짧은 평균 기간은 긴 평균 기간보다 작아야 합니다.')
-        if result['enabled'] and not any(result[key]['enabled'] for key in ('rsi', 'price_ma', 'ma_cross')):
+        if result['enabled'] and not any(result[key]['enabled'] for key in ('rsi', 'price_ma', 'ma_cross', 'adx')):
             raise ValueError('상승·하락 방향을 판단할 가격 또는 주가 온도 조건을 하나 이상 켜 주세요. 거래량만으로 방향을 알 수는 없어요.')
         clean[side] = result
     if not any(value['enabled'] for value in clean.values()):
@@ -50,7 +52,59 @@ def describe(config, side):
         parts.append(f"주가 온도 {c['rsi']['value']:g}점 {'이상' if side == 'rise' else '이하'}")
     if c['volume']['enabled']:
         parts.append(f"거래량이 이전 20일 평균의 {c['volume']['ratio']:g}배 이상")
+    if c.get('adx', TREND_DEFAULT)['enabled']:
+        parts.append(f"추세 강도 ADX(14) {c['adx']['value']:g} 이상, " + ('+DI > −DI' if side == 'rise' else '−DI > +DI'))
     return ' 그리고 '.join(parts)
+
+
+def _dmi(rows, period=14):
+    """Wilder TR/DM smoothing and ADX; never substitute close for missing H/L."""
+    result = [None] * len(rows)
+    candles = []
+    for row in rows:
+        try:
+            candle = (float(row['high']), float(row['low']), float(row['price']))
+            if not all(isfinite(v) and v > 0 for v in candle) or not candle[1] <= candle[2] <= candle[0]:
+                raise ValueError()
+            candles.append(candle)
+        except (KeyError, ValueError, TypeError, OverflowError):
+            candles.append(None)
+    tr_sum = plus_sum = minus_sum = 0.0
+    dx_seed = []
+    adx = None
+    count = 0
+    for i in range(1, len(candles)):
+        if candles[i] is None or candles[i-1] is None:
+            tr_sum = plus_sum = minus_sum = 0.0
+            dx_seed = []; adx = None; count = 0
+            continue
+        count += 1
+        high, low, close = candles[i]
+        old_high, old_low, old_close = candles[i-1]
+        up, down = high-old_high, old_low-low
+        tr = max(high-low, abs(high-old_close), abs(low-old_close))
+        plus, minus = (up if up > down and up > 0 else 0.0), (down if down > up and down > 0 else 0.0)
+        if count <= period:
+            tr_sum += tr; plus_sum += plus; minus_sum += minus
+        else:
+            tr_sum = tr_sum-tr_sum/period+tr
+            plus_sum = plus_sum-plus_sum/period+plus
+            minus_sum = minus_sum-minus_sum/period+minus
+        if count < period:
+            continue
+        positive = 100*plus_sum/tr_sum if tr_sum else 0.0
+        negative = 100*minus_sum/tr_sum if tr_sum else 0.0
+        total = positive+negative
+        dx = 100*abs(positive-negative)/total if total else 0.0
+        if adx is None:
+            dx_seed.append(dx)
+            if len(dx_seed) == period:
+                adx = sum(dx_seed)/period
+        else:
+            adx = (adx*(period-1)+dx)/period
+        if adx is not None:
+            result[i] = {'adx': adx, 'plus_di': positive, 'minus_di': negative}
+    return result
 
 
 def _rsi(prices):
@@ -76,6 +130,7 @@ def decision(params, snapshot, bars):
             raise ValueError()
     except (ValueError, TypeError, OverflowError):
         return None, None, {'reason': '유효한 장 마감 가격이 필요해요.'}
+    trend = _dmi(rows) if any(c.get('adx', TREND_DEFAULT)['enabled'] for c in params.values() if c['enabled']) else None
 
     def match(c, side, previous):
         end = len(rows)-int(previous)
@@ -83,6 +138,12 @@ def decision(params, snapshot, bars):
         checks, values = [], {}
         def compare(a, b):
             return a > b if side == 'rise' else a < b
+        if c.get('adx', TREND_DEFAULT)['enabled']:
+            dmi = trend[end-1] if end > 0 else None
+            if dmi is None:
+                return None, values
+            checks.append(dmi['adx'] >= c['adx']['value'] and compare(dmi['plus_di'], dmi['minus_di']))
+            values.update(dmi)
         if c['price_ma']['enabled']:
             period = c['price_ma']['period']
             if len(p) < period:

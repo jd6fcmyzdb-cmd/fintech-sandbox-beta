@@ -32,6 +32,46 @@ def bars(prices,day='2026-11-30'):
 
 
 class SignalTests(unittest.TestCase):
+    def test_wilder_dmi_strength_direction_warmup_and_missing_ohlc(self):
+        def candles(prices):
+            return [dict(r, high=str(float(r['price'])+1), low=str(float(r['price'])-1)) for r in bars(prices)]
+        rising=candles(list(range(100,150)))
+        values=signals._dmi(rising)
+        self.assertIsNone(values[26]);self.assertAlmostEqual(values[27]['adx'],100)
+        self.assertGreater(values[-1]['plus_di'],values[-1]['minus_di'])
+        falling=candles(list(range(150,100,-1)))
+        last=signals._dmi(falling)[-1]
+        self.assertAlmostEqual(last['adx'],100);self.assertGreater(last['minus_di'],last['plus_di'])
+        self.assertAlmostEqual(signals._dmi(candles([100]*50))[-1]['adx'],0)
+        prefixed=[dict(day='2020-01-01',price='10')]+candles(list(range(100,150)))
+        self.assertAlmostEqual(signals._dmi(prefixed)[-1]['adx'],100)
+        rising[-1]['low']=None
+        self.assertIsNone(signals._dmi(rising)[-1])
+        rising[-1]['low']='10000'
+        self.assertIsNone(signals._dmi(rising)[-1])
+
+    def test_combined_adx_filter_crosses_only_when_strength_and_direction_agree(self):
+        config=settings()
+        for c in config.values():
+            c['price_ma']['enabled']=False;c['adx']=dict(enabled=True,value=25)
+        config=signals.validate(config)
+        rows=[dict(r,high=str(float(r['price'])+1),low=str(float(r['price'])-1)) for r in bars([100]*50+list(range(101,130)))]
+        hits=[]
+        for n in range(29,len(rows)+1):
+            current=rows[:n]
+            result=signals.decision(config,dict(day=current[-1]['day']),current)
+            if result[0]:hits.append(n)
+            self.assertFalse(result[1])
+        self.assertEqual(len(hits),1)
+        cut=rows[:hits[0]];snap=dict(day=cut[-1]['day'])
+        self.assertEqual(signals.decision(config,snap,rows),signals.decision(config,snap,cut))
+        cut[-1]['low']=None
+        self.assertIsNone(signals.decision(config,snap,cut)[0])
+        legacy=signals.validate(settings())
+        self.assertFalse(legacy['rise']['adx']['enabled'])
+        config['rise']['adx']['value']=float('nan')
+        with self.assertRaises(ValueError):signals.validate(config)
+
     def test_schema_rejects_unsafe_ranges_non_boolean_flags_and_directionless_volume(self):
         self.assertEqual(signals.validate(settings())['rise']['price_ma']['period'],3)
         mutations=[lambda x:x['rise']['price_ma'].update(period=0),lambda x:x['rise']['rsi'].update(value=float('nan')),

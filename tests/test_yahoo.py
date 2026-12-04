@@ -83,7 +83,7 @@ class YahooTests(unittest.TestCase):
 
     def test_rich_daily_bars_use_two_years_and_keep_high_and_volume(self):
         day = pd.Timestamp.now(tz='Asia/Seoul').normalize()
-        frame = pd.DataFrame({'Close':[100,110], 'High':[105,120], 'Volume':[200,900]},
+        frame = pd.DataFrame({'Close':[100,110], 'High':[105,120], 'Low':[95,101], 'Volume':[200,900]},
                              index=[day-pd.Timedelta(days=1),day])
         end = day+pd.Timedelta(hours=15,minutes=30)
         metadata = dict(symbol='005930.KS',currency='KRW',currentTradingPeriod=dict(regular=dict(end=end)))
@@ -93,6 +93,7 @@ class YahooTests(unittest.TestCase):
             result = YahooClient().daily_bars('005930')
             self.assertEqual(ticker.return_value.history.call_args.kwargs['period'], '2y')
             self.assertEqual(result[-1]['high'], '120.0')
+            self.assertEqual(result[-1]['low'], '101.0')
             self.assertEqual(result[-1]['volume'], '900.0')
             self.assertEqual(result[-1]['as_of'],end.timestamp())
 

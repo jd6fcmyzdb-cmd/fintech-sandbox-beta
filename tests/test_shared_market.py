@@ -123,7 +123,7 @@ class SharedMarketTests(unittest.TestCase):
     def test_rich_history_update_emits_daily_snapshot_and_survives_restart(self):
         from datetime import date, timedelta
         last = date(2026,11,20)
-        bars = [dict(day=(last-timedelta(days=499-i)).isoformat(),price='100',high='200',volume='100') for i in range(500)]
+        bars = [dict(day=(last-timedelta(days=499-i)).isoformat(),price='100',high='200',low='50',volume='100') for i in range(500)]
         bars[-1]['volume'] = '300'
         close = datetime(2026,11,20,4,0,tzinfo=timezone.utc).timestamp()  # Explicit early-close fixture.
         bars[-1]['as_of'] = close
@@ -143,8 +143,12 @@ class SharedMarketTests(unittest.TestCase):
         restarted = SharedMarket(self.accounts,RichFeed(),now=BASE+1)
         self.assertEqual(restarted.indicator_snapshot('005930')['snapshot']['volume'],3)
         self.assertEqual(len(restarted.daily_history('005930')),500)
+        self.assertEqual(restarted.daily_history('005930')[-1]['low'],'50')
+        with closing(self.accounts.connect()) as db:
+            self.assertEqual(db.execute('SELECT history_version FROM market_symbols WHERE symbol=?',('005930',)).fetchone()['history_version'],2)
         self.assertEqual(next(row for row in restarted.catalog() if row['symbol']=='005930')['indicators_ready'],True)
         bars[-1]['high'] = None
+        bars[-1]['low'] = None
         with closing(self.accounts.connect()) as db, db:
             db.execute('UPDATE market_symbols SET next_history=? WHERE symbol=?',(BASE+10,'005930'))
         self.market.step(now=BASE+10)
@@ -153,6 +157,7 @@ class SharedMarketTests(unittest.TestCase):
         self.assertEqual(partial['snapshot']['rsi'],50)
         self.assertEqual(partial['snapshot']['volume'],3)
         self.assertFalse(partial['error'])
+        self.assertEqual(restarted.daily_history('005930')[-1]['low'],'50')
         # A changed close can indicate a different adjustment basis: do not retain its old high.
         bars[-1]['price']='150'
         with closing(self.accounts.connect()) as db,db:
@@ -160,6 +165,7 @@ class SharedMarketTests(unittest.TestCase):
             db.execute('UPDATE market_symbols SET next_history=? WHERE symbol=?',(BASE+20,'005930'))
         self.assertEqual(self.market.step(now=BASE+20)[0],'005930')
         self.assertIsNone(restarted.indicator_snapshot('005930')['snapshot']['drawdown'])
+        self.assertIsNone(restarted.daily_history('005930')[-1]['low'])
 
     def test_partial_history_uses_provider_repair_and_preserves_recovered_fields(self):
         from datetime import date,timedelta
