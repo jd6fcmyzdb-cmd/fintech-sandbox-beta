@@ -83,11 +83,11 @@ def describe(config, side):
         return '사용하지 않음'
     parts = []
     if c['price_ma']['enabled']:
-        parts.append(f"종가가 {c['price_ma']['period']}일 평균 가격 {'위' if side == 'rise' else '아래'}")
+        parts.append(f"종가가 {c['price_ma']['period']}일 이동평균선(SMA) {'위' if side == 'rise' else '아래'}")
     if c['ma_cross']['enabled']:
-        parts.append(f"{c['ma_cross']['fast']}일 평균이 {c['ma_cross']['slow']}일 평균 {'위' if side == 'rise' else '아래'}")
+        parts.append(f"{c['ma_cross']['fast']}일 단기 SMA가 {c['ma_cross']['slow']}일 장기 SMA {'위' if side == 'rise' else '아래'}")
     if c['rsi']['enabled']:
-        parts.append(f"주가 온도 {c['rsi']['value']:g}점 {'이상' if side == 'rise' else '이하'}")
+        parts.append(f"주가 온도(RSI 14) {c['rsi']['value']:g}점 {'이상' if side == 'rise' else '이하'}")
     if c['volume']['enabled']:
         parts.append(f"거래량이 이전 20일 평균의 {c['volume']['ratio']:g}배 이상")
     if c.get('adx', TREND_DEFAULT)['enabled']:

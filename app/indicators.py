@@ -38,13 +38,13 @@ def describe(config):
         value = format(row['value'], 'g')
         metric = row['metric']
         if metric == 'rsi':
-            parts.append(f"종목 온도 {value}도 {'이하' if row['op'] == 'le' else '이상'}")
+            parts.append(f"주가 온도(RSI 14) {value}점 {'이하' if row['op'] == 'le' else '이상'}")
         elif metric == 'volume':
             parts.append(f'거래량이 이전 20거래일 평균의 {value}배 이상')
         elif metric == 'drawdown':
             parts.append(f'52주 최고가보다 {value}% 이상 하락')
         else:
-            parts.append(f'20거래일 평균가보다 {value}% 이상 아래')
+            parts.append(f'20거래일 이동평균가(SMA)보다 {value}% 이상 아래')
     return (' 그리고 ' if config['join'] == 'all' else ' 또는 ').join(parts)
 
 
@@ -60,7 +60,7 @@ def matches(config, snapshot):
 
 
 def readings(config, snapshot):
-    labels = {'rsi': ('RSI', '도'), 'volume': ('거래량', '배'),
+    labels = {'rsi': ('RSI(14)', '점'), 'volume': ('거래량', '배'),
               'drawdown': ('고점 대비 하락', '%'), 'ma_distance': ('평균가 대비 아래', '%')}
     return ' · '.join(f"{labels[row['metric']][0]} {snapshot[row['metric']]:.1f}{labels[row['metric']][1]}"
                       for row in config['conditions'])
