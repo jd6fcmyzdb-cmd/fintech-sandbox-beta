@@ -983,6 +983,8 @@ class SandboxServer(ThreadingHTTPServer):
             side='매수' if event['kind'].endswith('buy') else '매도'
             title='[가상 투자] '+side+(' 신호' if event['kind'].startswith('signal') else ' 가상 매매')
             config=json.loads(event['strategy_config'])
+            if config['model']=='trade_rule' and config.get('simulate'):
+                continue  # The owned source rule sends the condition alert; simulation records stay in-app.
             signals_only = config['model'] in ('signals','trade_rule') and not config.get('simulate')
             if signals_only:
                 title=(side+' 조건이 충족되었어요') if config['model']=='trade_rule' else '상승 신호를 확인했어요' if event['kind']=='signal_buy' else '하락 신호를 확인했어요'

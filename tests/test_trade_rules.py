@@ -67,12 +67,14 @@ class TradeRuleTests(unittest.TestCase):
             restored=App(Path(directory)/'rule.sqlite3')
             self.assertEqual(restored.paper.state(rule)['event_total'],4)
             events=[dict(e,details=json.dumps(e['details']),strategy_config=json.dumps(state['strategy']['config'])) for e in state['events']]
+            events += [dict(e,details=json.dumps(e['details']),strategy_config=json.dumps(sim['strategy']['config'])) for e in sim['events']]
             push=Mock(enabled=True);server=SimpleNamespace(push=push,portfolio=lambda user_id:app)
             with patch.object(app.paper,'notifications',return_value=events):
                 SandboxServer.queue_alerts(server,dict(id=1,username='fixture'))
             titles=[call.args[3] for call in push.queue.call_args_list]
             self.assertEqual(titles.count('매수 조건이 충족되었어요'),2)
             self.assertEqual(titles.count('매도 조건이 충족되었어요'),2)
+            self.assertEqual(len(titles),4)
             other=App(Path(directory)/'other.sqlite3')
             with self.assertRaises(ValueError):other.paper.simulate_rule(dict(id=rule))
 

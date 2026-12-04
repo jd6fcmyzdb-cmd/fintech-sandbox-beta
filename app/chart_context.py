@@ -58,6 +58,8 @@ def chart_context(app, symbol):
         for r in trades[:200]:
             d=json.loads(r['details']);config=json.loads(r['strategy_config'])
             label=('상승 신호' if r['kind']=='signal_buy' else '하락 신호') if config['model']=='signals' and not config.get('simulate') else labels[r['kind']]
+            if config['model']=='trade_rule' and r['kind'] in ('signal_buy','signal_sell'):
+                label='매수 조건 충족' if r['kind']=='signal_buy' else '매도 조건 충족'
             events.append(event('paper-'+str(r['id']),r['kind'],(config.get('name') or '규칙 #'+str(r['strategy_id']))+' · '+label,
                                 r['observed'],r['created'],d.get('execution_price') or d.get('snapshot',{}).get('price'),
                                 d.get('snapshot',{}),strategy_id=r['strategy_id']))

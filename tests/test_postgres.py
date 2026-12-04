@@ -53,6 +53,28 @@ class PostgresTests(unittest.TestCase):
         return App(path, market=type('Market', (), {'source': 'yahoo'})(),
                    database=Database(path, f'fintech_user_{user_id}', self.url))
 
+    def test_trade_rule_group_and_owned_simulator_copy_are_persistent(self):
+        from test_trade_rules import trade_params
+        _,token=self.accounts.authenticate('traderule','postgres-fixture-only',True)
+        app=self.app(self.accounts.session(token)['id'])
+        app.save_symbols([dict(symbol=s) for s in ['005930','000660']])
+        rule=app.paper.start(dict(name='두 종목 한 룰',model='trade_rule',params=trade_params(),symbols=['005930','000660']))['id']
+        def clone(_):
+            try:return app.paper.simulate_rule(dict(id=rule))['id']
+            except ValueError:return None
+        with ThreadPoolExecutor(2) as pool:results=list(pool.map(clone,range(2)))
+        self.assertEqual(sum(r is not None for r in results),1)
+        restored=self.app(self.accounts.session(token)['id'])
+        state=restored.paper.state(next(r for r in results if r is not None))
+        self.assertEqual(state['strategy']['config']['source_rule_id'],rule)
+        self.assertEqual(state['strategy']['config']['params'],restored.paper.state(rule)['strategy']['config']['params'])
+        self.assertEqual(state['active_rule_count'],1);self.assertEqual(state['active_simulation_count'],1)
+        self.assertEqual(len(state['positions']),2)
+        result=app.save_rule_batch(dict(symbols=['005930','000660'],kind='above',value='100'))
+        rows=restored.state()['rules'];self.assertEqual(rows[0]['group_id'],rows[1]['group_id'])
+        restored.cancel_rule_batch(dict(ids=[r['id'] for r in result['created']]))
+        self.assertTrue(all(not r['enabled'] for r in restored.state()['rules']))
+
     def test_batch_registration_is_atomic_and_deduplicated_across_instances(self):
         _, token = self.accounts.authenticate('batchfixture','postgres-fixture-only',True)
         user_id = self.accounts.session(token)['id']
