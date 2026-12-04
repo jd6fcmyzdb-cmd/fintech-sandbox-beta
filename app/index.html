@@ -663,6 +663,29 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 @media(max-width:450px){.signed-in .topbar{gap:8px}.signed-in .session-tools{min-width:0;flex:1;justify-content:flex-end}.signed-in .session-tools>span{min-width:0}.signed-in .session-tools button{flex-shrink:0}}
 
 .signal-editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:20px 0}.signal-direction-label{max-width:520px}.signal-template-help{font-size:13px;line-height:1.8;color:#526782}.signal-control input[type=checkbox]{width:20px;height:20px;min-height:20px;flex:none;margin:0}.signal-side{min-width:0;border:1px solid #d9e2ee;border-radius:16px;padding:20px;background:#fbfcff}.signal-side-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.signal-side-heading h3{font-size:22px;margin:0}.signal-rise h3{color:#175ebb}.signal-fall h3{color:#b34646}.signal-side-heading label,.signal-use,.signal-simulate{display:flex;align-items:center;gap:8px;font-weight:750}.signal-side input[type=checkbox],.signal-simulate input{width:20px;height:20px;min-height:20px;flex:none;margin:0}.signal-preset-row{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 8px}.signal-preset{min-height:38px;padding:7px 11px;font-size:13px;border-radius:999px}.signal-preset[aria-pressed=true]{color:#174fba;background:#e9f0ff;border-color:#9db7ec}.signal-base-status{font-size:12px;color:#526782;font-weight:700;margin:8px 0 16px}.signal-control{padding:16px;margin:12px 0;border:1px solid #e0e6ef;border-radius:12px;background:#f0f3f8;min-width:0}.signal-control.is-on{background:#fff;border-color:#a9c2eb}.signal-use{font-size:15px;color:#172c4b;flex-wrap:wrap}.signal-use-state{margin-left:auto;font-size:11px;color:#526782}.signal-control>p{font-size:12px;line-height:1.7;color:#526078;margin:8px 0 12px}.signal-slider-title{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;margin-top:10px}.signal-slider-title output{font-size:15px;font-weight:800;color:#244e9d;white-space:nowrap}.signal-control input[type=range]{width:100%;min-width:0;margin:10px 0;accent-color:#3976d4;cursor:pointer}.signal-range-ends{display:flex;justify-content:space-between;gap:8px;font-size:11px;line-height:1.6;color:#586b82}.signal-range-ends span:last-child{text-align:right}.signal-summary{padding:14px;border-radius:12px;background:#eaf0fb;color:#213d65;font-size:13px;line-height:1.8;margin-top:16px}.signal-summary p{margin:7px 0 0}.signal-simulate{margin:22px 0;font-size:14px}.signal-validation{color:#9d431e;font-size:13px;line-height:1.7}.signal-totals{display:flex;gap:14px;flex-wrap:wrap;margin:15px 0}.signal-totals strong{padding:12px 16px;border:1px solid #d9e2ee;border-radius:12px}.signal-history-row{padding:14px 0;border-bottom:1px solid #e0e6ef}.signal-history-row p{font-size:13px;line-height:1.7}.signal-history-row small{display:block;font-size:12px;color:#56677f;line-height:1.8}@media(max-width:900px){.signal-editor-grid{grid-template-columns:1fr}.signal-side{padding:16px}}@media(max-width:400px){.signal-control{padding:12px}.signal-side{padding:13px}.signal-side-heading h3{font-size:20px}.signal-preset{font-size:12px;padding:7px 9px}}
+/* Keep short card content centered; directional labels and detailed records retain their reading order. */
+#workspace button{text-align:center;justify-content:center}
+.metric,.paper-summary-card,.paper-active-strategy,.rule-template,.signal-control,.signal-summary,.sentence-box,.condition-choice{text-align:center}
+.paper-panel>.panel-heading,.batch-selection>.panel-heading{flex-direction:column;align-items:center;text-align:center}
+.paper-panel>.panel-heading>div,.batch-selection>.panel-heading>div{flex:none;width:100%}
+.paper-panel .paper-intro,.paper-step-title,.signal-template-help,.signal-base-status,.paper-learning-note,#paper-start-note,#signal-validation,.batch-summary{text-align:center;margin-left:auto;margin-right:auto}
+.signal-preset-row,.batch-tools,.signal-totals{justify-content:center}
+.paper-name-field,.signal-direction-label{margin-left:auto;margin-right:auto;text-align:center}
+.paper-name-field input,.signal-direction-label select,.paper-fields label,.paper-fields input{text-align:center}
+.signal-use{justify-content:center;gap:8px}
+.signal-use-state{flex-basis:100%;margin-left:0;text-align:center}
+.signal-slider-title{flex-direction:column;justify-content:center;gap:4px;text-align:center}
+.signal-slider-title label{margin:0;line-height:1.6}
+.signal-control>p{line-height:1.8}
+.signal-simulate{justify-content:center;line-height:1.7;margin:12px 0}
+.signal-summary>small{display:block}
+.signal-range-ends{text-align:left}.signal-range-ends span:last-child{text-align:right}
+.batch-stock{justify-content:center}.batch-stock>span{text-align:center}
+.rule-mode-switch{margin-left:auto;margin-right:auto}
+.indicator-card .indicator-toggle{justify-content:center;text-align:center;flex:1}
+.indicator-card .indicator-subtitle,.indicator-card .indicator-situation,.indicator-card .indicator-current,.range-ticks,.range-rule-hint{text-align:center}
+#paper-start{display:block;margin:18px auto 0;max-width:100%}
+@media(max-width:450px){.signal-use{font-size:14px}.signal-preset-row{gap:8px}.signal-preset{min-height:44px}.signal-simulate{font-size:14px;align-items:flex-start}.signal-control>p{font-size:13px}.rule-mode-switch{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}.rule-mode-switch button{line-height:1.6}}
 </style>
 </head>
 <body>
