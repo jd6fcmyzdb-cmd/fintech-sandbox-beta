@@ -198,6 +198,25 @@ class PostgresTests(unittest.TestCase):
             # Fixed SQL string literals must not be interpreted as identifiers.
             self.assertEqual(db.execute("SELECT 'users' AS label").fetchone()['label'], 'users')
 
+    def test_custom_signal_alerts_are_atomic_and_persist_without_virtual_positions(self):
+        from test_signals import settings, bars
+        from paper import session_bounds
+        first,second=self.app(1),self.app(1)
+        first.save_symbols([dict(symbol='005930')])
+        close,_=session_bounds('005930','2026-11-30')
+        with patch('paper.time.time',return_value=close-10000):
+            first.paper.start(dict(symbols=['005930'],model='signals',params=settings()))
+        snapshot=dict(day='2026-11-30',price='110',received_at=close+1800,source='yahoo')
+        rows=bars([100]*25+[110])
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda i:(first if i%2 else second).paper.daily('005930',snapshot,rows,now=close+1800),range(8)))
+        state=self.app(1).paper.state()
+        self.assertEqual(state['event_total'],1)
+        self.assertEqual(state['events'][0]['kind'],'signal_buy')
+        self.assertEqual(state['positions'][0]['quantity'],'0')
+        self.assertEqual(state['positions'][0]['initial'],'0')
+        self.assertFalse(state['strategy']['config']['simulate'])
+
     def test_validation_results_persist_in_own_account_tables(self):
         first,second=self.app(1),self.app(2)
         first.save_holdings([dict(symbol='005930',average='100')])

@@ -691,6 +691,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == '/api/catalog':
             stocks = self.server.market.catalog() if isinstance(self.server.market, SharedMarket) else list(CATALOG)
             self.reply(dict(stocks=stocks, interval=INTERVAL, total=len(stocks),
+                            signal_builder_ready=True,
                             ready=sum(row.get('price') is not None for row in stocks),
                             indicators_ready=sum(bool(row.get('indicators_ready')) for row in stocks)))
         elif path == '/api/session':
@@ -961,9 +962,13 @@ class SandboxServer(ThreadingHTTPServer):
             side='매수' if event['kind'].endswith('buy') else '매도'
             title='[가상 투자] '+side+(' 신호' if event['kind'].startswith('signal') else ' 가상 매매')
             config=json.loads(event['strategy_config'])
+            signals_only = config['model']=='signals' and not config.get('simulate')
+            if signals_only:
+                title='상승 신호를 확인했어요' if event['kind']=='signal_buy' else '하락 신호를 확인했어요'
             strategy_name=config.get('name') or '투자 규칙 #'+str(event['strategy_id'])
             body=strategy_name+' · '+STOCKS[event['symbol']]+' · 기준 시각 '+korea_time(event['observed'])
-            body+='\n'+('다음에 확인한 가격으로 가상 매매를 기록해요.' if event['kind'].startswith('signal') else '가상 매매 가격 '+details['execution_price'])
+            body+='\n'+(details.get('summary','내가 설정한 신호 조건을 새로 충족했어요.') if signals_only else
+                         '다음에 확인한 가격으로 가상 매매를 기록해요.' if event['kind'].startswith('signal') else '가상 매매 가격 '+details['execution_price'])
             body+='\n실제 주문은 실행하지 않았습니다.'
             self.push.queue(user,PUSH_BASE+event['id'],event['created'],title,body,kind='paper',url='/#strategy/'+str(event['strategy_id']))
 

@@ -36,7 +36,18 @@ def chart_context(app, symbol):
             config=json.loads(s['config']);params=config['params'];key='strategy-'+str(s['id'])
             common=dict(group=key,strategy_id=s['id'],active=bool(s['enabled'] or s['active_slot']),created=s['created'])
             name=config.get('name') or '가상 규칙 #'+str(s['id'])
-            if config['model']=='rsi':
+            if config['model']=='signals':
+                for side,c in params.items():
+                    if not c['enabled']:continue
+                    label=name+' · '+('상승' if side=='rise' else '하락')
+                    if c['rsi']['enabled']:
+                        lines.append(dict(common,id=key+'-'+side+'-rsi',metric='rsi',value=c['rsi']['value'],label=label+' 온도 기준'))
+                    if c['volume']['enabled']:
+                        lines.append(dict(common,id=key+'-'+side+'-volume',metric='volume',value=c['volume']['ratio'],label=label+' 거래 관심도'))
+                    periods=([c['price_ma']['period']] if c['price_ma']['enabled'] else [])+([c['ma_cross']['fast'],c['ma_cross']['slow']] if c['ma_cross']['enabled'] else [])
+                    for period in sorted(set(periods)):
+                        lines.append(dict(common,id=key+'-'+side+'-ma-'+str(period),metric='price',period=period,label=label+' '+str(period)+'일 평균선'))
+            elif config['model']=='rsi':
                 for side in ('buy','sell'):
                     lines.append(dict(common,id=key+'-'+side,metric='rsi',value=params[side],label=name+' · '+('살' if side=='buy' else '팔')+' 온도 기준'))
             else:
@@ -46,7 +57,8 @@ def chart_context(app, symbol):
         labels={'signal_buy':'매수 신호','signal_sell':'매도 신호','fill_buy':'가상 매수','fill_sell':'가상 매도'}
         for r in trades[:200]:
             d=json.loads(r['details']);config=json.loads(r['strategy_config'])
-            events.append(event('paper-'+str(r['id']),r['kind'],(config.get('name') or '가상 규칙 #'+str(r['strategy_id']))+' · '+labels[r['kind']],
+            label=('상승 신호' if r['kind']=='signal_buy' else '하락 신호') if config['model']=='signals' and not config.get('simulate') else labels[r['kind']]
+            events.append(event('paper-'+str(r['id']),r['kind'],(config.get('name') or '규칙 #'+str(r['strategy_id']))+' · '+label,
                                 r['observed'],r['created'],d.get('execution_price') or d.get('snapshot',{}).get('price'),
                                 d.get('snapshot',{}),strategy_id=r['strategy_id']))
     return dict(lines=lines,events=sorted(events,key=lambda e:(e['observed'],e['id'])),

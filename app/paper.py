@@ -6,11 +6,13 @@ import time
 
 from catalog import BY_SYMBOL, supported_symbol
 from market_schedule import calendar
+import signals
 
 PUSH_BASE = 1_000_000_000_000
 MAX_STRATEGIES = 6
 ACTIVE = '(enabled=1 OR active_slot=1)'
-MODELS = {'rsi':'주가 온도로 사고팔기','ma_cross':'짧은 흐름과 긴 흐름 비교하기','price_ma':'가격과 평균 가격 비교하기'}
+MODELS = {'rsi':'주가 온도로 사고팔기','ma_cross':'짧은 흐름과 긴 흐름 비교하기','price_ma':'가격과 평균 가격 비교하기',
+          'signals':'내 상승·하락 신호'}
 
 
 def decimal(value, low, high):
@@ -32,7 +34,14 @@ def validate(data):
     params = data.get('params')
     if not isinstance(params,dict):
         raise ValueError('전략의 매수·매도 기준을 확인하세요.')
-    if model == 'rsi':
+    if model == 'signals':
+        clean = signals.validate(params)
+        simulate = data.get('simulate', False)
+        if type(simulate) is not bool:
+            raise ValueError('가상 매매 사용 여부를 확인하세요.')
+        if simulate and not all(c['enabled'] for c in clean.values()):
+            raise ValueError('가상 매매를 함께 보려면 상승과 하락 신호를 모두 켜 주세요.')
+    elif model == 'rsi':
         if set(params) != {'buy','sell'}:
             raise ValueError('살 때와 팔 때의 주가 온도을 확인하세요.')
         clean = {key:float(decimal(params[key],0,100)) for key in ('buy','sell')}
@@ -53,15 +62,22 @@ def validate(data):
     name=data.get('name','')
     if not isinstance(name,str) or len(name.strip())>40 or any(ord(c)<32 for c in name):
         raise ValueError('전략 이름은 줄바꿈 없이 40자 이내로 입력하세요.')
-    return dict(name=name.strip(),model=model,params=clean,
+    result = dict(name=name.strip(),model=model,params=clean,
         krw_budget=str(decimal(data.get('krw_budget','1000000'),1,1_000_000_000)),
         usd_budget=str(decimal(data.get('usd_budget','1000'),1,1_000_000)),
         fee_bps='0', slippage_bps='0')
+    if model == 'signals':
+        result['simulate'] = simulate
+        if not simulate:
+            result.update(krw_budget='0', usd_budget='0')
+    return result
 
 
 def decision(config, snapshot, bars):
     """Indicators contain only bars up to the signal day; no next-day prices."""
     params, model = config['params'], config['model']
+    if model == 'signals':
+        return signals.decision(params, snapshot, bars)
     if model == 'rsi':
         value = snapshot.get('rsi')
         if value is None:
@@ -111,14 +127,14 @@ def value_positions(positions):
     for p in positions:
         initial,cash,qty,price=map(Decimal,(p['initial'],p['cash'],p['quantity'],p['last_price']))
         equity=cash+qty*price
-        p.update(currency=BY_SYMBOL[p['symbol']]['currency'],name=BY_SYMBOL[p['symbol']]['name'],equity=str(equity),pnl=str(equity-initial),return_pct=str((equity/initial-1)*100),pending=json.loads(p['pending']) if p['pending'] else None)
+        p.update(currency=BY_SYMBOL[p['symbol']]['currency'],name=BY_SYMBOL[p['symbol']]['name'],equity=str(equity),pnl=str(equity-initial),return_pct=str((equity/initial-1)*100 if initial else Decimal(0)),pending=json.loads(p['pending']) if p['pending'] else None)
         if p['pending']:
             cal=calendar(BY_SYMBOL[p['symbol']]['region'],int(p['last_day'][:4]))
             p['next_session_open']=cal.session_open(cal.next_session(p['last_day'])).timestamp()
         group=groups.setdefault(p['currency'],dict(initial=Decimal(0),equity=Decimal(0)))
         group['initial']+=initial;group['equity']+=equity
     for group in groups.values():
-        group.update(pnl=group['equity']-group['initial'],return_pct=(group['equity']/group['initial']-1)*100)
+        group.update(pnl=group['equity']-group['initial'],return_pct=(group['equity']/group['initial']-1)*100 if group['initial'] else Decimal(0))
     return positions,{key:{field:str(value) for field,value in group.items()} for key,group in groups.items()}
 
 
@@ -237,6 +253,26 @@ class Paper:
                     continue
                 config=json.loads(strategy['config'])
                 buy,sell,readings=decision(config,snapshot,bars)
+                if config['model'] == 'signals' and not config.get('simulate'):
+                    for side, hit in (('buy', buy), ('sell', sell)):
+                        kind = 'signal_'+side
+                        if hit and not db.execute('SELECT 1 FROM paper_events WHERE strategy_id=? AND symbol=? AND kind=? AND observed=?',
+                                                  (strategy['id'], symbol, kind, close)).fetchone():
+                            direction = 'rise' if side == 'buy' else 'fall'
+                            self.event(db,strategy['id'],symbol,kind,close,
+                                dict(side=side,day=snapshot['day'],readings=readings.get(direction,{}),config=config,
+                                     snapshot=snapshot,signal_as_of=close,provider_as_of=snapshot.get('as_of'),
+                                     source=snapshot.get('source','yahoo'),summary=signals.describe(config['params'],direction),
+                                     note='선택한 조건을 모두 충족하는 상태로 새로 바뀌었어요. 매매를 검토할 신호이며 실제 주문은 하지 않습니다.'),now)
+                    # Keep unknown sides retryable, but deduplicate already emitted
+                    # sides if late data causes a second evaluation of this day.
+                    if buy is None or sell is None:
+                        db.execute('UPDATE paper_positions SET status=? WHERE strategy_id=? AND symbol=?',
+                                   (readings['reason'],strategy['id'],symbol))
+                    else:
+                        db.execute('UPDATE paper_positions SET last_day=?,status=? WHERE strategy_id=? AND symbol=?',
+                                   (snapshot['day'],'상승·하락 신호 감시 중 · 같은 상태에서는 반복하지 않아요',strategy['id'],symbol))
+                    continue
                 held=Decimal(position['quantity'])>0
                 side='sell' if held and sell else 'buy' if not held and buy else None
                 pending=''
