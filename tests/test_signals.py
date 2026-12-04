@@ -33,6 +33,11 @@ def bars(prices,day='2026-11-30'):
 
 class SignalTests(unittest.TestCase):
     def test_wilder_dmi_strength_direction_warmup_and_missing_ohlc(self):
+        manual=[dict(high=h,low=l,price=c) for h,l,c in [(10,8,9),(12,9,11),(11,7,8),(13,8,12),(12,6,7),(14,9,13)]]
+        checked=signals._dmi(manual,period=2)
+        self.assertEqual([r['adx'] if r else None for r in checked],[None,None,None,25,25,31.25])
+        self.assertAlmostEqual(checked[-1]['plus_di'],100*2.75/12.125)
+        self.assertAlmostEqual(checked[-1]['minus_di'],100*1.25/12.125)
         def candles(prices):
             return [dict(r, high=str(float(r['price'])+1), low=str(float(r['price'])-1)) for r in bars(prices)]
         rising=candles(list(range(100,150)))

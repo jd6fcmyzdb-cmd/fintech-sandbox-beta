@@ -12,7 +12,7 @@ for(const [key,title,direction] of [['rise','상승 신호','rise'],['fall','하
   assert.equal(byId('paper-simulate').checked,false);
   const config=context.read();assert.equal(config.rsi.value,direction==='rise'?55:45);
   assert.equal(config.price_ma.enabled,true);assert.equal(config.ma_cross.enabled,true);
-  assert.equal(config.rsi.enabled,true);assert.equal(config.volume.enabled,key==='confirm');
+  assert.equal(config.adx.enabled,true);assert.equal(config.adx.value,25);assert.equal(config.rsi.enabled,true);assert.equal(config.volume.enabled,key==='confirm');
   assert.equal(config.price_ma.period,key==='long'?200:20);
   assert.equal(config.ma_cross.fast,key==='long'?50:20);assert.equal(config.ma_cross.slow,key==='long'?200:60);
   const data=context.build();assert.equal(data.name,title);assert.equal(data.params[direction].enabled,true);
@@ -23,12 +23,20 @@ let data=context.build();assert.equal(data.name,'내가 정한 알림');assert.e
 byId('paper-simulate').checked=true;data=context.build();assert.equal(data.params.rise.enabled,true);assert.equal(data.params.fall.enabled,true);
 data.params.rise.price_ma.period=99;assert.equal(data.params.fall.price_ma.period,21);
 const form=html.slice(html.indexOf('<form id="paper-form"'),html.indexOf('<section id="paper-results"'));
-assert.equal((form.match(/data-signal-range=/g)||[]).length,5);
+assert.equal((form.match(/data-signal-range=/g)||[]).length,6);
 assert.equal((html.match(/data-signal-template="/g)||[]).length,4);
 assert.doesNotMatch(form,/rise-title|fall-title|data-signal-side/);
 assert.doesNotMatch(form,/<div class="signal-control"[^>]*hidden/);
 assert.match(form,/id="paper-name"/);assert.match(form,/id="signal-direction"/);assert.ok(updates>=6);
-assert.match(form,/단기 SMA/);assert.match(form,/장기 SMA/);assert.match(form,/RSI · 14일/);
+assert.match(form,/ADX · DI/);assert.match(form,/단기 SMA/);assert.match(form,/장기 SMA/);assert.match(form,/RSI · 14일/);
 assert.match(form,/가상 매매 시뮬레이터/);assert.match(html,/샌드박스 · 가상 매매/);
 assert.doesNotMatch(html,/내 알림 만들기/);
-console.log('General alert editor: one title and five fixed sliders; templates fill title, direction, values and checks; custom edits and single-direction payload passed');
+const ordinary=html.slice(html.indexOf('const rulePresets ='),html.indexOf('function renderRuleStocks()'));
+const presetContext=vm.createContext({});vm.runInContext(ordinary+';globalThis.presets=rulePresets;',presetContext);
+const expected=[['rsi','le',30],['rsi','ge',70],['volume','ge',2]];
+presetContext.presets.forEach((preset,i)=>{
+  const rule=preset.config.conditions[0];assert.deepEqual([rule.metric,rule.op,rule.value],expected[i]);
+  assert.match(preset.title,i===2?/거래량/:/RSI/);assert.ok(preset.basis.length>20);
+});
+assert.doesNotMatch(html,/손실률 7%/);
+console.log('General alert editor: one title and six fixed sliders; templates fill title, direction, values and checks; custom edits and single-direction payload passed');
