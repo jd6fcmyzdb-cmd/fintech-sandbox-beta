@@ -209,8 +209,7 @@ li:first-child{padding-top:4px}
 .ai-capture p,.ai-capture small{font-size:14px;color:var(--muted);line-height:1.65;margin:10px 0}
 .ai-capture label{display:flex;align-items:flex-start;gap:10px;font-size:14px;color:var(--ink)}
 .ai-capture input[type=checkbox]{width:20px;height:20px;min-height:20px;flex:none;margin-top:3px}
-#ai-candidates{list-style:none;padding:0}#ai-candidates li{padding:12px 0;border-bottom:1px solid var(--line)}
-#ai-candidates small{display:block;margin-left:30px}#ai-quota,#ai-progress{font-weight:700;color:var(--ink)}
+#ai-quota,#ai-progress{font-weight:700;color:var(--ink)}
 #push-status:empty{display:none}
 #push-status{margin-top:9px!important;font-weight:700}
 #test-form{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
@@ -661,6 +660,7 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 .draft{grid-template-columns:repeat(2,minmax(0,1fr))}.draft>label:first-child{grid-column:1/-1}.draft>button{grid-column:1/-1;justify-self:end;min-width:5em}.draft>label,.draft input,.draft select{min-width:0;max-width:100%}.estimate-note,.retained-values,.average-estimator{grid-column:1/-1}.estimate-note{font-size:13px;font-weight:700;color:#3c526f;line-height:1.7}.asset-text,.rule-main,.rule-main>div,.holding-value,.panel-heading>div{min-width:0}button,summary,h1,h2,h3,.asset-text,.metric-label{word-break:keep-all;overflow-wrap:break-word}.rule-actions button{flex-shrink:0;white-space:nowrap}
 @media(max-width:700px){.draft{grid-template-columns:repeat(2,minmax(0,1fr))}.draft>label:first-child{grid-column:1/-1}.draft>button{grid-column:1/-1;justify-self:end;min-width:5em}.rule-main{flex-wrap:wrap;gap:12px}.rule-main>div{flex:1 1 140px}#rules>li{flex-direction:column;align-items:stretch}.rule-actions{margin-left:0;width:100%;flex-wrap:wrap;gap:8px}.rule-actions button{min-width:5.5em}.paper-result-heading{flex-direction:column;align-items:flex-start}.paper-result-heading h3{width:100%;min-width:0}.paper-result-actions{width:100%;flex-wrap:wrap}.paper-result-actions button{flex:1 1 140px}.rule-mode-switch button{min-width:0;word-break:keep-all;white-space:normal}.panel-heading{flex-wrap:wrap;gap:12px}.panel-heading>div{flex:1 1 170px}}
 @media(max-width:400px){.draft,.chart-controls{grid-template-columns:minmax(0,1fr)}.draft>label{grid-column:1/-1}.batch-stock{min-width:0}.batch-stock span{min-width:0;word-break:keep-all}.settings-panel .actions button{white-space:normal;word-break:keep-all}}
+@media(max-width:450px){.signed-in .topbar{gap:8px}.signed-in .session-tools{min-width:0;flex:1;justify-content:flex-end}.signed-in .session-tools>span{min-width:0}.signed-in .session-tools button{flex-shrink:0}}
 </style>
 </head>
 <body>
@@ -721,7 +721,7 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 <div class="metrics" aria-label="내 투자 알림 현황"><div class="metric"><span class="metric-label">등록한 종목</span><span class="metric-icon"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></span><div class="metric-value"><strong id="stat-holdings">0</strong><span>종목</span></div><small>국내·미국 50개 기업 지원</small></div><div class="metric"><span class="metric-label">감시 중인 규칙</span><span class="metric-icon"><svg class="icon" aria-hidden="true"><use href="#i-rule"/></svg></span><div class="metric-value"><strong id="stat-rules">0</strong><span>개</span></div><small>내가 정한 기준으로 확인</small></div><div class="metric"><span class="metric-label">이 기기 푸시 알림</span><span class="metric-icon"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span><div class="metric-value"><strong id="stat-push" class="connection">미연결</strong></div><small id="stat-push-hint">알림·시세에서 연결하세요</small></div></div>
 <div class="view" data-page="portfolio"><section class="journey" aria-label="시작 안내"><div><span class="section-kicker" id="journey-progress">시작하기</span><ol id="setup-steps" aria-label="알림 준비 단계"></ol><h2 id="journey-title">관심 종목을 먼저 등록해 주세요.</h2><p id="journey-copy">캡처로 읽거나 목록에서 직접 선택할 수 있어요.</p></div><button id="journey-action" type="button">종목 등록하기 <span aria-hidden="true">→</span></button></section><div class="portfolio-layout">
 <section class="panel" aria-labelledby="portfolio-title"><div class="panel-heading"><div><h2 id="portfolio-title">보유 종목</h2><p>내가 지킬 원칙은 여기서 시작해요.</p></div><span class="count-badge" id="holding-count">0 종목</span></div><ul id="holdings"></ul><div class="next-step"><span>종목을 등록했다면 다음 단계로</span><button type="button" class="secondary" data-open-view="rules">규칙 설정<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div></section>
-<section class="panel import-panel" aria-labelledby="import-title"><div class="import-intro"><div class="import-icon"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg></div><h2 id="import-title">종목 추가하기</h2><p class="panel-copy">증권 앱의 보유 종목 화면을 캡처해 주세요.<br>종목을 읽고, 확인한 뒤 저장할 수 있어요.</p></div><ol class="capture-steps" aria-label="사진 등록 순서"><li>1 · 사진 선택</li><li>2 · 인식 결과 확인·수정</li><li>3 · 종목 저장</li></ol><aside class="capture-warning" id="capture-privacy-warning" role="note"><strong>사진 선택 전, 개인정보를 가려주세요.</strong><p>계좌번호·이름·연락처·비밀번호·인증번호가 보이는 캡처는 올리지 마세요. 필요한 종목 목록만 잘라내고, 총자산·보유금액 등 공개하고 싶지 않은 금융정보는 가려주세요.</p></aside><div><form id="capture-form" class="capture-zone"><strong>캡처 한 장으로 간편하게</strong><label>포트폴리오 캡처<input id="capture" aria-describedby="capture-privacy-warning" type="file" accept="image/png,image/jpeg" required></label><small>PNG 또는 JPG · 최대 8MB</small><button id="capture-submit" disabled>캡처에서 종목 읽기</button><p id="capture-progress" class="capture-progress"></p><figure id="capture-preview" hidden><img id="capture-preview-image" alt="선택한 포트폴리오 원본 사진"><figcaption>선택한 원본 사진<br>기기 안에서만 표시해요.</figcaption></figure></form><div class="privacy-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>사진은 기기 안에서 읽고, 종목명만 등록합니다. AI 보정에는 확인한 종목명 후보만 전송하며, 원본 사진·금액·수량·평단·수익률은 보내지 않습니다.</span></div></div><details class="ai-capture"><summary id="ai-capture-title">종목명이 잘못 읽혔나요? <span>AI 보정 · 선택 사항</span></summary><p>AI가 잘못 읽힌 종목명 후보를 보정하고 지원 종목과 대조해요. 계정당 하루 3회 · 한국 시간 자정 초기화.</p><p id="ai-quota" role="status"></p><div id="ai-fragments" aria-label="AI에 전송할 종목명 후보"></div><label class="ai-consent"><input id="ai-consent" type="checkbox">위 목록이 개인정보 없는 종목명 후보임을 확인했고, 선택한 텍스트만 Google Gemini로 전송하는 데 동의합니다.</label><p>원본 사진·전체 OCR·수량·금액은 전송하지 않습니다. 무료 Gemini는 입력·출력을 서비스 개선에 사용할 수 있습니다. AI는 종목명만 보정하며 수량·평균 매수가는 추측하지 않습니다. 분석 요청 이후에는 실패해도 오늘의 사용 횟수에 반영합니다.</p><button id="ai-analyze" type="button" class="secondary" disabled>AI로 종목명 보정</button><p id="ai-progress" role="status" aria-live="polite"></p><div id="ai-review" hidden><h4>사진과 비교해 등록할 종목을 선택하세요</h4><ul id="ai-candidates"></ul><p id="ai-excluded"></p><label><input id="ai-review-confirm" type="checkbox">선택한 종목명을 사진과 비교해 확인했습니다.</label><button id="ai-import" type="button" disabled>확인한 후보 가져오기</button><small>아래 등록 후보에 가져온 후 ‘확인한 종목 저장’을 눌러야 포트폴리오에 저장됩니다.</small></div></details><details id="recognized" hidden><summary>인식한 텍스트 확인</summary><textarea id="raw-text" readonly aria-label="인식한 텍스트"></textarea></details><form id="holdings-form"><p id="draft-note" class="draft-note" hidden>등록할 종목이 맞는지 사진과 비교해 주세요. 금액·수량·평단은 등록하지 않습니다. 확인 후 저장해 주세요.</p><div id="drafts"></div><button id="save-drafts" hidden>확인한 종목 저장</button></form><div class="manual-option"><span>직접 입력해도 괜찮아요.</span><button id="add-draft" type="button" class="secondary" disabled>종목 직접 선택</button></div></section>
+<section class="panel import-panel" aria-labelledby="import-title"><div class="import-intro"><div class="import-icon"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg></div><h2 id="import-title">종목 추가하기</h2><p class="panel-copy">증권 앱의 보유 종목 화면을 캡처해 주세요.<br>종목을 읽고, 확인한 뒤 저장할 수 있어요.</p></div><ol class="capture-steps" aria-label="사진 등록 순서"><li>1 · 사진 선택</li><li>2 · 인식 결과 확인·수정</li><li>3 · 종목 저장</li></ol><aside class="capture-warning" id="capture-privacy-warning" role="note"><strong>사진 선택 전, 개인정보를 가려주세요.</strong><p>계좌번호·이름·연락처·비밀번호·인증번호가 보이는 캡처는 올리지 마세요. 필요한 종목 목록만 잘라내고, 총자산·보유금액 등 공개하고 싶지 않은 금융정보는 가려주세요.</p></aside><div><form id="capture-form" class="capture-zone"><strong>캡처 한 장으로 간편하게</strong><label>포트폴리오 캡처<input id="capture" aria-describedby="capture-privacy-warning" type="file" accept="image/png,image/jpeg" required></label><small>PNG 또는 JPG · 최대 8MB</small><div class="ai-capture" id="capture-ai-choice"><label><input id="ai-consent" type="checkbox">하루 첫 3회는 종목명 후보를 Google Gemini로 보내 자동 보정하는 데 동의합니다.</label><p id="ai-quota" role="status"></p><details><summary>더보기 · AI 전송·개인정보 안내</summary><p>원본 사진·전체 OCR·금액·수량·평단·수익률은 보내지 않습니다. 기기에서 추린 종목명 후보만 전송합니다. 전송 전 사진의 계좌번호·이름 등 개인정보를 가려 주세요. 무료 Gemini의 입력·출력은 공급사 서비스 개선에 쓰일 수 있습니다. 동의는 이 브라우저의 현재 계정에 저장되며, 체크를 해제하면 OCR만 이용합니다. 요청한 AI 분석은 실패해도 사용 횟수에 포함됩니다.</p></details></div><button id="capture-submit" disabled>캡처에서 종목 읽기</button><p id="capture-progress" class="capture-progress"></p><figure id="capture-preview" hidden><img id="capture-preview-image" alt="선택한 포트폴리오 원본 사진"><figcaption>선택한 원본 사진<br>기기 안에서만 표시해요.</figcaption></figure></form><div class="privacy-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>사진은 기기 안에서 읽고, 종목명만 등록합니다. AI 보정에는 확인한 종목명 후보만 전송하며, 원본 사진·금액·수량·평단·수익률은 보내지 않습니다.</span></div></div><details class="ai-capture"><summary id="ai-capture-title">더보기 · 종목명 인식·자동 보정 내역</summary><div id="ai-fragments" aria-label="AI 보정용 종목명 후보"></div><p id="ai-progress" role="status" aria-live="polite"></p><p id="ai-excluded"></p></details><details id="recognized" hidden><summary>인식한 텍스트 확인</summary><textarea id="raw-text" readonly aria-label="인식한 텍스트"></textarea></details><form id="holdings-form"><p id="draft-note" class="draft-note" hidden>등록할 종목이 맞는지 사진과 비교해 주세요. 금액·수량·평단은 등록하지 않습니다. 확인 후 저장해 주세요.</p><div id="drafts"></div><button id="save-drafts" hidden>확인한 종목 저장</button></form><div class="manual-option"><span>직접 입력해도 괜찮아요.</span><button id="add-draft" type="button" class="secondary" disabled>종목 직접 선택</button></div></section>
 </div></div>
 <div class="view" data-page="rules" hidden><details id="validation-history" class="panel validation-history"><summary>과거 가격으로 시험한 기록 <span id="validation-count">내가 확인한 조건과 결과</span></summary><p>완료한 시험 결과를 계정별로 보관합니다. 알림 규칙 등록·실제 조건 충족 기록과는 별개입니다. 저장 기능 추가 이전의 검증은 포함되지 않습니다.</p><div class="actions"><button id="validation-refresh" type="button" class="secondary">기록 새로고침</button></div><p id="validation-status" role="status"></p><ul id="validation-items"></ul><button id="validation-more" type="button" class="secondary" hidden>이전 기록 더 보기</button><section id="validation-detail" hidden aria-label="저장된 검증 결과"><h3 id="validation-detail-title"></h3><p id="validation-detail-summary"></p><canvas id="validation-chart" role="img" aria-label="검증 당시 장 마감 가격과 최초 조건 충족 지점"></canvas><small>저장 당시의 하루 가격으로 시험한 결과예요. 장중 실제 알림 시점·매매 수익률을 의미하지 않습니다.</small></section></details><section id="rules-empty-guide" class="journey" hidden><div><span class="section-kicker">첫 번째 단계</span><h2>알림을 받을 종목부터 담아 주세요.</h2><p>관심 종목을 등록하면 가격·지표 조건을 설정할 수 있어요.</p></div><button type="button" data-open-view="portfolio">종목 등록하러 가기 →</button></section><section class="panel batch-selection" id="batch-selection" aria-labelledby="batch-title"><div class="panel-heading"><div><span class="section-kicker">1 · 적용할 종목</span><h2 id="batch-title">같은 규칙을 받을 종목을 선택하세요.</h2><p>각 종목이 자기 조건에 도달하면 각각 알려드려요.</p></div><strong id="batch-count" class="count-badge" aria-live="polite">0개 선택</strong></div><div class="batch-tools"><button type="button" class="secondary" data-select-stocks="all">전체 선택</button><button type="button" class="secondary" data-select-stocks="KR">국내만 선택</button><button type="button" class="secondary" data-select-stocks="US">미국만 선택</button><button type="button" class="secondary" data-select-stocks="none">선택 해제</button></div><fieldset id="batch-stocks"><legend class="sr-only">같은 알림 조건을 적용할 내 종목</legend><div id="batch-stock-options" class="batch-stock-options"></div></fieldset><p id="batch-summary" class="batch-summary" aria-live="polite">등록할 종목을 하나 이상 선택해 주세요.</p></section><details class="panel rule-templates" id="rule-template-panel"><summary><strong>바로 써볼 수 있는 알림 예시 3가지</strong><span>많이 떨어졌을 때·많이 올랐을 때·거래가 몰릴 때</span></summary><span class="section-kicker">2 · 예시로 시작하기 · 선택 사항</span><h2 id="template-title">널리 쓰이는 기준을 알림으로 만나보세요.</h2><p>설정을 불러와 수정하거나, 선택한 종목에 그대로 등록할 수 있어요. 자동 매매는 하지 않습니다.</p><div class="rule-template-grid" id="rule-template-grid"></div><small>주가 온도 30점·70점은 최근 하락·상승 강도를 살펴볼 때 쓰는 예시예요. 손실률 7%는 수정 가능한 예시값이며, 아래 알림이 반등·하락이나 수익을 보장하지는 않습니다. <a href="https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/rsi" target="_blank" rel="noopener noreferrer">RSI 기준 알아보기</a></small></details><p class="rule-editor-label">내 조건 확인·수정</p><div class="rule-mode-switch" aria-label="규칙 설정 방식"><button type="button" id="mode-indicators" aria-pressed="true">주가 상태 알림</button><button type="button" id="mode-price" aria-pressed="false">가격 알림</button><button type="button" id="mode-paper" aria-pressed="false">가상 투자 해보기</button></div><section class="panel paper-panel" id="paper-panel" hidden aria-labelledby="paper-title"><div class="panel-heading"><div><span class="section-kicker">내 규칙으로 사고팔면 어떻게 될까요?</span><h2 id="paper-title">내 매수·매도 규칙, 기록하며 지켜보세요.</h2><p><span id="paper-limit-text">계정당 최대 6개 전략 · 전략별로 가상 자금과 기록을 분리해요.</span></p></div><span class="count-badge">실제 주문 없음</span></div><div class="paper-method paper-intro"><p><strong>내가 정한 기준으로, 가상 투자를 기록해요.</strong></p><details class="compact-details"><summary>더보기 · 가상 투자 방식</summary><p>시작 후 장이 끝난 가격으로 규칙을 확인해요. 조건에 맞으면 그다음 확인한 가격으로 가상 매매를 기록해요.</p><p>시작하기 전의 거래는 만들지 않아요. 실제 주문도 하지 않아요.</p></details></div><section id="paper-active-overview" hidden aria-label="운용 중인 가상 전략"><h3 id="paper-active-count"></h3><p class="paper-learning-note">규칙마다 가상 투자금을 따로 배정해요. 같은 종목을 여러 규칙으로 시험하면 결과가 비슷할 수 있어요.</p><div id="paper-active-list" class="paper-active-list"></div></section><button type="button" id="paper-new" class="secondary" hidden aria-controls="paper-form paper-presets" aria-expanded="false">새 투자 규칙 추가</button><p class="paper-step-title" id="paper-base-label">1. 기본 전략을 선택하세요</p>
 <div id="paper-presets" class="paper-presets" aria-labelledby="paper-base-label">
@@ -767,7 +767,6 @@ let validationBefore = null;
 let validationSequence = 0;
 let validationDetail = null;
 let aiCaptureBusy = false;
-let aiCaptureRows = [];
 let accountGeneration = 0;
 const hosted = location.protocol === 'https:';
 if (hosted) byId('preview-source').querySelector('option[value="sample"]').remove();
@@ -839,7 +838,7 @@ function updateInstallGuide() {
 updateInstallGuide();
 
 function showAccount(username) {
-  if (username !== currentUser) { accountGeneration++; lastVisitRenewal=0; }
+  if (username !== currentUser) { accountGeneration++; lastVisitRenewal=0; loadCaptureConsent(username); }
   currentUser = username;
   document.body.classList.toggle('signed-in', Boolean(username));
   byId('sidebar').hidden = !username;
@@ -1672,139 +1671,85 @@ function form(id, action) {
   });
 }
 
-form('capture-form', async () => {
-  const file = byId('capture').files[0];
-  if (!file || file.size > 8000000) throw new Error('8MB 이하의 PNG 또는 JPG를 선택하세요.');
-  const generation = accountGeneration;
-  let text;
-  byId('capture-progress').textContent = '캡처를 읽을 준비를 하고 있어요.';
-  try {
-    text = await PortfolioCapture.recognize(file, message => {
-      if (generation === accountGeneration) { status(message); byId('capture-progress').textContent = message; }
-    }, catalog);
-  } catch (error) {
-    if (generation === accountGeneration) byId('capture-progress').textContent = error.message;
-    throw error;
-  }
-  if (generation !== accountGeneration || byId('capture').files[0] !== file) throw new Error('계정 또는 이미지가 바뀌었습니다. 캡처를 다시 선택해 주세요.');
-  const rows = PortfolioCapture.stockNames(text, catalog);
-  prepareAiFragments(text);
-  byId('raw-text').value = text;
-  byId('recognized').hidden = !text;
-  for (const values of rows) {
-    const existing = [...byId('drafts').querySelectorAll('select[name="symbol"]')].some(input => input.value === values.symbol);
-    if (!existing) createRow(values);
-  }
-  if (!rows.length) createRow();
-  const message = rows.length ? rows.length + '개 종목을 찾았습니다. 사진과 비교하고, 빠진 종목은 직접 추가해 주세요.'
-    : '지원 종목을 찾지 못했습니다. 목록 부분을 잘라 다시 읽거나 직접 선택해 주세요.';
-  byId('capture-progress').textContent = message;
-  byId('drafts').scrollIntoView({behavior:'smooth',block:'start'});
-  return message;
-});
-
-function selectedAiFragments() {
-  return [...byId('ai-fragments').querySelectorAll('input:checked')].map(input => input.value);
+function loadCaptureConsent(username) {
+  let allowed=false;
+  try { allowed=Boolean(username && localStorage.getItem('capture-ai-consent:gemini-names-v1:'+username)==='1'); } catch {}
+  byId('ai-consent').checked=allowed;
 }
-function prepareAiFragments(text) {
-  byId('ai-consent').checked = false;
-  byId('ai-fragments').replaceChildren(); resetAiReview();
-  const fragments = PortfolioCapture.nameFragments(text, catalog);
-  for (const fragment of fragments) {
-    const label = document.createElement('label');
-    const input = document.createElement('input'); input.type = 'checkbox'; input.value = fragment; input.checked = true;
-    input.addEventListener('change', () => { byId('ai-consent').checked = false; updateAiCapture(); });
-    label.append(input, document.createTextNode(fragment)); byId('ai-fragments').append(label);
-  }
-  if (!fragments.length) byId('ai-fragments').textContent = '전송 가능한 종목명 후보가 없습니다. 목록 부분을 선명하게 잘라 기본 OCR을 다시 실행해 주세요.';
+byId('ai-consent').addEventListener('change',()=>{
+  if(currentUser)try {
+    const key='capture-ai-consent:gemini-names-v1:'+currentUser;
+    if(byId('ai-consent').checked)localStorage.setItem(key,'1');else localStorage.removeItem(key);
+  } catch {}
   updateAiCapture();
-}
-
+});
 function resetAiReview() {
-  aiCaptureRows = [];
-  byId('ai-candidates').replaceChildren();
-  byId('ai-excluded').textContent = '';
-  byId('ai-progress').textContent = '';
-  byId('ai-review').hidden = true;
-  byId('ai-review-confirm').checked = false;
-  byId('ai-import').disabled = true;
+  byId('ai-fragments').replaceChildren();byId('ai-progress').textContent='';byId('ai-excluded').textContent='';
 }
 function updateAiCapture() {
-  const ai = state?.capture_ai;
-  const fragments = selectedAiFragments();
-  byId('ai-quota').textContent = !ai?.enabled ? 'AI 연결 준비 중입니다. 기본 OCR과 직접 선택은 이용할 수 있어요.'
-    : !ai.capacity_available ? '오늘의 서비스 전체 AI 한도에 도달했습니다. 기본 OCR을 이용해 주세요.'
-    : ai.daily_exempt ? '테스트 계정 · 하루 3회 제한 없음 · 서비스 전체 AI 한도는 적용됩니다.'
-    : !ai.remaining ? '오늘의 AI 보정 3회를 모두 사용했습니다. OCR 모드로 계속 등록할 수 있어요. 초기화: ' + new Date(ai.resets_at * 1000).toLocaleString('ko-KR', {timeZone: 'Asia/Seoul'}) + ' (한국 시간)'
-    : '오늘 AI 보정 '+(ai.used_count || 0)+'/3회 사용 · 남은 '+ai.remaining+'회. 종목명 후보를 확인하고 보정해 주세요.';
-  byId('ai-analyze').disabled = aiCaptureBusy || !ai?.enabled || (!ai.daily_exempt && !ai.remaining) || !ai.capacity_available || !fragments.length || !byId('ai-consent').checked;
+  const ai=state?.capture_ai;
+  byId('ai-quota').textContent=!ai?.enabled?'AI 연결 준비 중 · 캡처는 기기 OCR로 읽습니다.'
+    :!ai.capacity_available?'서비스 전체 AI 한도에 도달해 OCR만 이용합니다.'
+    :ai.daily_exempt?'테스트 계정 · 동의하면 횟수 제한 없이 자동 보정합니다. 서비스 전체 한도는 적용됩니다.'
+    :!ai.remaining?'오늘 AI 보정 3/3회 사용 · 다음 캡처부터 OCR만 이용합니다. 한국 시간 자정에 초기화됩니다.'
+    :'오늘 AI 보정 '+(ai.used_count || 0)+'/3회 사용 · 남은 '+ai.remaining+'회는 동의하면 캡처를 읽을 때 자동 보정합니다.';
 }
-let capturePreviewUrl = '';
-function clearCapturePreview() {
-  if (capturePreviewUrl) URL.revokeObjectURL(capturePreviewUrl);
-  capturePreviewUrl = '';
-  byId('capture-preview-image').removeAttribute('src');
-  byId('capture-preview').hidden = true;
-}
-byId('capture').addEventListener('change', () => {
-  clearCapturePreview();
-  const photo = byId('capture').files[0];
-  if (photo && ['image/png','image/jpeg'].includes(photo.type) && photo.size <= 8000000) {
-    capturePreviewUrl = URL.createObjectURL(photo);
-    byId('capture-preview-image').src = capturePreviewUrl;
-    byId('capture-preview').hidden = false;
-  }
-  byId('ai-consent').checked = false; byId('ai-fragments').replaceChildren(); resetAiReview(); updateAiCapture();
-});
-byId('ai-consent').addEventListener('change', updateAiCapture);
-function updateAiImport() {
-  byId('ai-import').disabled = !byId('ai-review-confirm').checked || !byId('ai-candidates').querySelector('input:checked');
-}
-byId('ai-review-confirm').addEventListener('change', updateAiImport);
-byId('ai-analyze').onclick = async () => {
-  const file = byId('capture').files[0];
-  const fragments = selectedAiFragments();
-  if (!fragments.length || !byId('ai-consent').checked || aiCaptureBusy) return;
-  const generation = accountGeneration;
-  aiCaptureBusy = true; resetAiReview(); updateAiCapture();
-  byId('ai-progress').textContent = '선택한 종목명 후보만 Google Gemini로 전송해 보정하고 있어요. 잠시 기다려 주세요.';
+
+form('capture-form', async () => {
+  if(aiCaptureBusy)throw new Error('현재 캡처를 읽고 있어요. 잠시 기다려 주세요.');
+  const file=byId('capture').files[0],generation=accountGeneration;
+  if(!file || file.size>8000000)throw new Error('8MB 이하의 PNG 또는 JPG를 선택하세요.');
+  const isCurrent=()=>generation===accountGeneration && byId('capture').files[0]===file;
+  const progress=message=>{if(isCurrent()){status(message);byId('capture-progress').textContent=message;}};
+  aiCaptureBusy=true;resetAiReview();
   try {
-    const result = await api('capture-ai', {fragments}, {'X-AI-Consent': 'gemini-names-v1'});
-    if (generation !== accountGeneration || byId('capture').files[0] !== file) return;
-    aiCaptureRows = result.rows;
-    aiCaptureRows.forEach((row, index) => {
-      const item = document.createElement('li');
-      const label = document.createElement('label');
-      const check = document.createElement('input'); check.type = 'checkbox'; check.value = index;
-      check.addEventListener('change', updateAiImport);
-      label.append(check, document.createTextNode(row.name + ' · ' + row.symbol + ' · 알림 규칙에 사용할 종목'));
-      item.append(label, textNode('small', '인식 근거: ' + row.evidence));
-      byId('ai-candidates').append(item);
-    });
-    const excluded = result.unsupported.map(row => row.name).join(', ');
-    const uncertain = result.uncertain.map(row => row.name).join(', ');
-    byId('ai-excluded').textContent = (excluded ? '지원 목록에 없음: ' + excluded + '. ' : '')
-      + (uncertain ? '인식 불확실 · 직접 확인: ' + uncertain + '. ' : '');
-    byId('ai-review').hidden = false;
-    byId('ai-progress').textContent = result.rows.length + '개 지원 종목 후보를 찾았습니다. 사진과 비교한 뒤 선택해 주세요. 자동 저장되지 않습니다.';
-  } catch (error) {
-    if (generation === accountGeneration && byId('capture').files[0] === file) byId('ai-progress').textContent = error.message;
-  } finally {
-    aiCaptureBusy = false;
-    if (generation === accountGeneration) { try { await refresh(); } catch {} updateAiCapture(); }
+    const text=await PortfolioCapture.recognize(file,progress,catalog);
+    if(!isCurrent())throw new Error('계정 또는 이미지가 바뀌었습니다. 캡처를 다시 선택해 주세요.');
+    // Read a fresh server quota each time, including after midnight or another
+    // device consumes an allowance. A failed quota read safely stays local.
+    let quota=null;
+    try {quota=await api('capture-quota');}catch{}
+    if(!isCurrent())throw new Error('계정 또는 이미지가 바뀌었습니다. 캡처를 다시 선택해 주세요.');
+    if(quota){state.capture_ai=quota;updateAiCapture();}
+    const result=await PortfolioCapture.autoCorrect({text,catalog,quota,consent:byId('ai-consent').checked,isCurrent,
+      correct:async fragments=>{
+        if(!isCurrent() || !byId('ai-consent').checked)throw new Error('AI 전송 동의가 변경됐습니다.');
+        byId('ai-fragments').textContent=fragments.join(' · ');
+        progress('종목명 후보만 AI로 자동 보정하고 있어요.');
+        return api('capture-ai',{fragments},{'X-AI-Consent':'gemini-names-v1'});
+      }});
+    if(result.stale || !isCurrent())throw new Error('계정 또는 이미지가 바뀌었습니다. 캡처를 다시 선택해 주세요.');
+    try {state.capture_ai=await api('capture-quota');}catch{}
+    if(!isCurrent())throw new Error('계정 또는 이미지가 바뀌었습니다. 캡처를 다시 선택해 주세요.');
+    byId('raw-text').value=text;byId('recognized').hidden=!text;
+    byId('ai-fragments').textContent=result.fragments.join(' · ');
+    byId('drafts').replaceChildren();byId('save-drafts').hidden=true;byId('draft-note').hidden=true;
+    for(const row of result.rows)createRow({symbol:row.symbol});
+    if(!result.rows.length)createRow();
+    const reasons={limit:'하루 3회를 사용해 OCR만 적용했어요.',capacity:'서비스 AI 한도에 도달해 OCR만 적용했어요.',
+      consent:'자동 보정에 동의하지 않아 OCR만 적용했어요.',unavailable:'AI 연결을 사용할 수 없어 OCR만 적용했어요.',
+      empty:'보정할 종목명 후보가 없어 OCR만 적용했어요.',failed:'AI 보정이 완료되지 않아 OCR 결과를 유지했어요.'};
+    const mode=result.mode==='ai'?'AI 자동 보정 완료.':reasons[result.reason];
+    byId('ai-progress').textContent=mode+(result.error?' '+result.error:'');
+    byId('ai-excluded').textContent=result.uncertain.length?'자동 채택하지 않은 불확실한 후보: '+result.uncertain.map(row=>row.name).join(', '):'';
+    const message=mode+' '+result.rows.length+'개 종목을 찾았습니다. 사진과 비교한 뒤 저장해 주세요.';
+    byId('capture-progress').textContent=message;byId('drafts').scrollIntoView({behavior:'smooth',block:'start'});
+    return message;
+  } catch(error) {if(isCurrent())byId('capture-progress').textContent=error.message;throw error;}
+  finally {aiCaptureBusy=false;if(generation===accountGeneration)updateAiCapture();}
+});
+let capturePreviewUrl='';
+function clearCapturePreview() {
+  if(capturePreviewUrl)URL.revokeObjectURL(capturePreviewUrl);capturePreviewUrl='';
+  byId('capture-preview-image').removeAttribute('src');byId('capture-preview').hidden=true;
+}
+byId('capture').addEventListener('change',()=>{
+  clearCapturePreview();const photo=byId('capture').files[0];
+  if(photo && ['image/png','image/jpeg'].includes(photo.type) && photo.size<=8000000){
+    capturePreviewUrl=URL.createObjectURL(photo);byId('capture-preview-image').src=capturePreviewUrl;byId('capture-preview').hidden=false;
   }
-};
-byId('ai-import').onclick = () => {
-  if (!byId('ai-review-confirm').checked) return;
-  let added = 0;
-  byId('ai-candidates').querySelectorAll('input:checked').forEach(input => {
-    const row = aiCaptureRows[Number(input.value)];
-    if (!row) return;
-    const existing = [...byId('drafts').querySelectorAll('select[name="symbol"]')].some(select => select.value === row.symbol);
-    if (!existing) { createRow({symbol:row.symbol}); added++; }
-  });
-  byId('ai-progress').textContent = added + '개 후보를 아래에 가져왔습니다. 기존 후보는 덮어쓰지 않았습니다. 확인 후 저장해 주세요.';
-};
+  resetAiReview();byId('capture-progress').textContent='';updateAiCapture();
+});
 
 byId('add-draft').onclick = () => { createRow(); const row = byId('drafts').lastElementChild; row?.scrollIntoView({behavior:'smooth',block:'center'}); row?.querySelector('select')?.focus({preventScroll:true}); };
 form('holdings-form', async () => {
@@ -1815,7 +1760,6 @@ form('holdings-form', async () => {
   byId('raw-text').value = '';
   byId('recognized').hidden = true;
   byId('capture').value = '';
-  byId('ai-consent').checked = false;
   resetAiReview();
   byId('ai-fragments').replaceChildren();
   byId('capture-progress').textContent = '';

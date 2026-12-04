@@ -322,6 +322,11 @@ class HttpSecurityTests(unittest.TestCase):
 
     def test_ai_correction_requires_consent_auth_and_is_limited_without_saving(self):
         cookie = self.signup('aifixture')
+        self.assertEqual(self.call('/api/capture-quota')[0], 401)
+        quota_code, _, quota_body = self.call('/api/capture-quota', cookie=cookie)
+        self.assertEqual(quota_code, 200)
+        self.assertEqual(json.loads(quota_body)['remaining'], 3)
+        self.assertNotIn(b'GEMINI_API_KEY', quota_body)
         data = dict(fragments=['AMD'])
         consent = {'X-AI-Consent': 'gemini-names-v1'}
         self.assertEqual(self.call('/api/capture-ai', data)[0], 401)
@@ -340,6 +345,7 @@ class HttpSecurityTests(unittest.TestCase):
             self.assertEqual(generate.call_count, 3)
         state = json.loads(self.call('/api/state', cookie=cookie)[2])
         self.assertEqual(state['capture_ai']['remaining'], 0)
+        self.assertEqual(json.loads(self.call('/api/capture-quota', cookie=cookie)[2])['remaining'], 0)
         self.assertEqual(state['holdings'], [])
 
     def test_html_headers_and_no_secret_file_routes(self):

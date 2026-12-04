@@ -696,6 +696,11 @@ class Handler(BaseHTTPRequestHandler):
         elif path == '/api/session':
             user = self.server.accounts.session(self.token())
             self.reply({'username': user['username'] if user else None,'expires':user['expires'] if user else None})
+        elif path == '/api/capture-quota':
+            user = self.server.accounts.session(self.token())
+            if not user:
+                return self.reply({'error': '로그인해 주세요.'}, 401)
+            self.reply(self.server.vision.state(user['id']))
         elif path == '/api/state':
             user = self.server.accounts.session(self.token())
             if not user:

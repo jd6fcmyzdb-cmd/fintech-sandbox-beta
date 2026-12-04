@@ -148,7 +148,10 @@
   function nameFragments(text, catalog) {
     const found = new Set();
     for (const line of text.normalize('NFKC').split(/\r?\n/)) {
-      for (const part of line.split(/\s{2,}|[|:=]/)) {
+      // A single OCR space between name and amount is common. Stop before
+      // monetary/quantity tokens rather than including digits in name fragments.
+      const heading=line.split(/(?:US\$|\$|₩)|(?<![A-Za-z가-힣])[+-]?\d[\d,.]*\s*(?:원|KRW|USD|주|%)|\s+[+-]?\d{1,3}(?:[,.]\d{3})+/i)[0];
+      for (const part of heading.split(/\s{2,}|[|:=]/)) {
         const chunks = part.match(/[A-Za-z가-힣][A-Za-z가-힣0-9 ().&+-]{1,35}/g) || [];
         for (let fragment of chunks) {
           fragment = fragment.trim();
@@ -240,7 +243,30 @@
     return candidates(text, catalog).map(row => ({symbol:row.symbol}));
   }
 
-  const api = {candidates, stockNames, recognize, nameFragments, possibleSymbols, estimateAverage, displayEstimate, financialHint, mergeDraft};
+  async function autoCorrect({text, catalog, quota, consent, correct, isCurrent=()=>true}) {
+    const rows=stockNames(text,catalog),fragments=nameFragments(text,catalog);
+    const fallback=(reason,error='')=>({mode:'ocr',rows,fragments,reason,error,uncertain:[]});
+    if(!isCurrent())return {stale:true};
+    if(!quota?.enabled)return fallback('unavailable');
+    if(!quota.capacity_available)return fallback('capacity');
+    if(!quota.daily_exempt && !quota.remaining)return fallback('limit');
+    if(!consent)return fallback('consent');
+    if(!fragments.length)return fallback('empty');
+    try {
+      // Only filtered stock-name strings cross the network; never the image,
+      // full OCR text, financial values, account identifier or API key.
+      const result=await correct(fragments);
+      if(!isCurrent())return {stale:true};
+      if(!Array.isArray(result.rows))throw new Error('AI 응답을 확인하지 못했습니다.');
+      const allowed=new Set(catalog.map(stock=>stock.symbol)),combined=new Map(rows.map(row=>[row.symbol,row]));
+      for(const row of result.rows)if(allowed.has(row.symbol))combined.set(row.symbol,{symbol:row.symbol});
+      return {mode:'ai',rows:[...combined.values()],fragments,uncertain:result.uncertain || [],quota:result.quota};
+    } catch(error) {
+      return isCurrent()?fallback('failed',error.message):{stale:true};
+    }
+  }
+
+  const api = {candidates, stockNames, autoCorrect, recognize, nameFragments, possibleSymbols, estimateAverage, displayEstimate, financialHint, mergeDraft};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PortfolioCapture = api;
 })(typeof window === 'undefined' ? {} : window);
