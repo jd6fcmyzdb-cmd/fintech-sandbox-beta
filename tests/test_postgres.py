@@ -58,7 +58,7 @@ class PostgresTests(unittest.TestCase):
         _,token=self.accounts.authenticate('traderule','postgres-fixture-only',True)
         app=self.app(self.accounts.session(token)['id'])
         app.save_symbols([dict(symbol=s) for s in ['005930','000660']])
-        rule=app.paper.start(dict(name='두 종목 한 룰',model='trade_rule',params=trade_params(),symbols=['005930','000660']))['id']
+        rule=app.paper.start(dict(name='두 종목 한 룰',model='trade_rule',params=trade_params(),symbols=['005930']))['id']
         def clone(_):
             try:return app.paper.simulate_rule(dict(id=rule))['id']
             except ValueError:return None
@@ -69,7 +69,7 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(state['strategy']['config']['source_rule_id'],rule)
         self.assertEqual(state['strategy']['config']['params'],restored.paper.state(rule)['strategy']['config']['params'])
         self.assertEqual(state['active_rule_count'],1);self.assertEqual(state['active_simulation_count'],1)
-        self.assertEqual(len(state['positions']),2)
+        self.assertEqual(len(state['positions']),1)
         result=app.save_rule_batch(dict(symbols=['005930','000660'],kind='above',value='100'))
         rows=restored.state()['rules'];self.assertEqual(rows[0]['group_id'],rows[1]['group_id'])
         restored.cancel_rule_batch(dict(ids=[r['id'] for r in result['created']]))

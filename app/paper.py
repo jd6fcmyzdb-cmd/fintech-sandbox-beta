@@ -1,8 +1,11 @@
 """Account-scoped forward paper trading. No brokerage orders or historical fills."""
 from contextlib import closing
 from decimal import Decimal, InvalidOperation
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import json
 import time
+import uuid
 
 from catalog import BY_SYMBOL, supported_symbol
 from market_schedule import calendar
@@ -74,6 +77,11 @@ def validate(data):
         result['simulate'] = simulate
         if not simulate:
             result.update(krw_budget='0', usd_budget='0')
+    if model=='trade_rule':
+        average=data.get('reference_average')
+        result['reference_average']=str(decimal(average,Decimal('.00000001'),Decimal('1e12'))) if average not in (None,'') else None
+        if clean['sell']['returns']['enabled'] and not simulate and result['reference_average'] is None:
+            raise ValueError('수익·손실 알림을 사용하려면 평균 매수가를 입력하세요.')
     return result
 
 
@@ -149,6 +157,7 @@ class Paper:
         self.database = database
         with closing(self.database.connect()) as db,db:
             db.executescript('''
+                CREATE TABLE IF NOT EXISTS app_settings (name TEXT PRIMARY KEY,value TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS paper_strategies (
                     id INTEGER PRIMARY KEY, active_slot INTEGER UNIQUE CHECK(active_slot=1),
                     created REAL NOT NULL, stopped REAL, config TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0
@@ -179,6 +188,8 @@ class Paper:
         symbols = data.get('symbols')
         if not isinstance(symbols,list) or not 1 <= len(symbols) <= 50:
             raise ValueError('신호 전략을 적용할 종목을 1~50개 체크하세요.')
+        if config['model']=='trade_rule' and len(symbols)!=1 and source_rule_id is None:
+            raise ValueError('매수·매도 룰은 종목 하나씩 등록하세요. 다른 종목에서는 템플릿을 불러올 수 있어요.')
         symbols = [supported_symbol(s) for s in symbols]
         if len(set(symbols)) != len(symbols):
             raise ValueError('중복 없이 종목을 선택하세요.')
@@ -208,6 +219,26 @@ class Paper:
                 db.execute('INSERT INTO paper_positions VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                     (strategy_id,symbol,budget,budget,'0','0','0',0,'','장이 끝난 뒤 새 가격을 기다려요',''))
         return dict(id=strategy_id)
+
+    def templates(self):
+        with closing(self.database.connect()) as db:
+            row=db.execute('SELECT value FROM app_settings WHERE name=?',('trade_templates',)).fetchone()
+        return json.loads(row['value']) if row else []
+
+    def save_template(self,data):
+        name=data.get('name')
+        if not isinstance(name,str) or not 1<=len(name.strip())<=40 or any(ord(c)<32 for c in name):
+            raise ValueError('템플릿 이름을 1~40자로 입력하세요.')
+        params=signals.validate_trade(data.get('params'))
+        with closing(self.database.connect()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute('SELECT value FROM app_settings WHERE name=?',('trade_templates',)).fetchone()
+            rows=json.loads(row['value']) if row else []
+            if len(rows)>=20:raise ValueError('사용자 템플릿은 계정당 최대 20개입니다.')
+            item=dict(id=str(uuid.uuid4()),name=name.strip(),params=params,created=time.time())
+            rows.append(item)
+            db.execute('INSERT INTO app_settings(name,value) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value',('trade_templates',json.dumps(rows,allow_nan=False)))
+        return item
 
     def simulate_rule(self, data):
         rule_id=data.get('id')
@@ -331,9 +362,25 @@ class Paper:
                 p=db.execute('SELECT * FROM paper_positions WHERE strategy_id=? AND symbol=?',(strategy['id'],symbol)).fetchone()
                 if not p or observed <= p['last_quote']:
                     continue
+                config=json.loads(strategy['config'])
                 cash,quantity,cost=map(Decimal,(p['cash'],p['quantity'],p['cost']))
                 pending=json.loads(p['pending']) if p['pending'] else None
                 status=p['status']
+                if config['model']=='trade_rule' and observed>strategy['created']:
+                    average=(cost/quantity if quantity else None) if config.get('simulate') else (Decimal(config['reference_average']) if config.get('reference_average') else None)
+                    hit,reading=signals.return_match(config['params']['sell'],price,average)
+                    key='return-band:'+str(strategy['id'])+':'+symbol
+                    prior=db.execute('SELECT value FROM app_settings WHERE name=?',(key,)).fetchone()
+                    if hit and not (prior and prior['value']=='1') and not pending:
+                        details=dict(side='sell',readings=reading,snapshot=dict(quote),signal_as_of=observed,
+                                     summary=signals.describe_trade(config['params'],'sell'),source=quote.get('source','yahoo'),reason='return_band')
+                        event_id=self.event(db,strategy['id'],symbol,'signal_sell',observed,details,now)
+                        if config.get('simulate') and quantity>0:
+                            zone=ZoneInfo('Asia/Seoul' if BY_SYMBOL[symbol]['region']=='KR' else 'America/New_York')
+                            day=datetime.fromtimestamp(observed,zone).date().isoformat()
+                            _,expires=session_bounds(symbol,day)
+                            pending=dict(side='sell',signal_id=event_id,observed=observed,expires=expires)
+                    db.execute('INSERT INTO app_settings(name,value) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value',(key,'1' if hit else '0'))
                 if pending and now>pending['expires']:
                     self.event(db,strategy['id'],symbol,'expired',observed,dict(signal_id=pending['signal_id'],note='다음 거래 세션 내 유효 시세를 받지 못해 가상 매매하지 않았습니다.'),now)
                     pending=None;status='거래할 가격을 받지 못했어요. 다음 조건을 기다려요.'
@@ -348,6 +395,7 @@ class Paper:
                         quantity=cash/execution;cost=cash
                         details.update(quantity=str(quantity),fee='0',cash_after='0')
                         cash=Decimal(0);status='가상으로 보유 중 · 팔 조건을 기다려요'
+                        db.execute('DELETE FROM app_settings WHERE name=?',('return-band:'+str(strategy['id'])+':'+symbol,))
                     elif side=='sell' and quantity>0:
                         proceeds=quantity*execution
                         details.update(quantity=str(quantity),fee='0',realized_pnl=str(proceeds-cost),trade_return_pct=str((proceeds/cost-1)*100),cash_after=str(cash+proceeds))
@@ -373,7 +421,7 @@ class Paper:
             if not strategy:
                 if strategy_id:
                     raise ValueError('이 계정의 가상 투자 기록이 아닙니다.')
-                return dict(strategy=None,history=[],active=[],active_count=0,max_active=MAX_STRATEGIES,active_rule_count=0,active_simulation_count=0)
+                return dict(strategy=None,history=[],active=[],active_count=0,max_active=MAX_STRATEGIES,active_rule_count=0,active_simulation_count=0,templates=self.templates())
             positions=[dict(r) for r in db.execute('SELECT * FROM paper_positions WHERE strategy_id=?',(strategy['id'],))]
             events=[dict(r) for r in db.execute('SELECT * FROM paper_events WHERE strategy_id=?'+(' AND id<?' if before else '')+' ORDER BY id DESC LIMIT 101',
                 (strategy['id'],before) if before else (strategy['id'],))]
@@ -396,7 +444,7 @@ class Paper:
                 pack_strategy(h)
         return dict(strategy=strategy,positions=positions,events=events,event_total=total,next_before=events[-1]['id'] if more else None,
             currencies=groups,history=history,active=active,active_count=len(active),max_active=MAX_STRATEGIES,progress=progress,
-            active_rule_count=sum(is_alert_rule(r['config']) for r in active),active_simulation_count=sum(not is_alert_rule(r['config']) for r in active))
+            active_rule_count=sum(is_alert_rule(r['config']) for r in active),active_simulation_count=sum(not is_alert_rule(r['config']) for r in active),templates=self.templates())
 
     def notifications(self,now=None):
         now=time.time() if now is None else now

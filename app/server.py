@@ -707,6 +707,7 @@ class Handler(BaseHTTPRequestHandler):
                             signal_builder_ready=True,
                             signal_trend_ready=True,
                             trade_rule_ready=True,
+                            personal_trade_ready=True,
                             ready=sum(row.get('price') is not None for row in stocks),
                             indicators_ready=sum(bool(row.get('indicators_ready')) for row in stocks)))
         elif path == '/api/session':
@@ -834,6 +835,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(app.paper.start(data))
             elif self.path == '/api/paper/stop':
                 app.paper.stop(data.get('id'))
+            elif self.path == '/api/paper/templates':
+                return self.reply(app.paper.save_template(data))
             elif self.path == '/api/paper/simulate-rule':
                 if app.demo or not isinstance(self.server.market, SharedMarket):
                     raise ValueError('실제 시세 캐시가 연결된 앱에서 시작할 수 있어요.')

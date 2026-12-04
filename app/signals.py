@@ -1,13 +1,15 @@
 """Independent rising/falling signal conditions on completed daily bars only."""
 from math import isfinite
+from decimal import Decimal
 
 METRICS = {'rsi', 'price_ma', 'ma_cross', 'volume'}
 TREND_DEFAULT = {'enabled': False, 'value': 25}
+RETURN_DEFAULT = {'enabled': False, 'take_profit': 10.0, 'stop_loss': 5.0, 'profit_enabled': True, 'loss_enabled': True}
 
 
 def direction_params(config):
     direction = config['direction']
-    return {side:dict((k,v) for k,v in config.items() if k != 'direction') | {'enabled': side == direction}
+    return {side:dict((k,v) for k,v in config.items() if k not in ('direction','returns')) | {'enabled': side == direction}
             for side in ('rise', 'fall')}
 
 
@@ -20,7 +22,21 @@ def validate_trade(params):
         if not isinstance(config, dict) or config.get('direction') not in ('rise', 'fall') or config.get('enabled') is not True:
             raise ValueError('매수·매도의 판단 방향과 사용할 조건을 확인하세요.')
         direction = config['direction']
-        result[action] = dict(validate(direction_params(config))[direction], direction=direction)
+        band=config.get('returns', RETURN_DEFAULT)
+        if not isinstance(band,dict) or set(band)!=set(RETURN_DEFAULT) or any(type(band[k]) is not bool for k in ('enabled','profit_enabled','loss_enabled')):
+            raise ValueError('수익·손실 알림 설정을 확인하세요.')
+        for key,maximum in [('take_profit',200),('stop_loss',99)]:
+            if isinstance(band[key],bool) or not isinstance(band[key],(int,float)) or not isfinite(band[key]) or not .1 <= band[key] <= maximum:
+                raise ValueError('수익·손실 비율이 허용 범위를 벗어났어요.')
+        if band['enabled'] and (action=='buy' or not (band['profit_enabled'] or band['loss_enabled'])):
+            raise ValueError('수익·손실 알림은 매도 조건에서 하나 이상 선택하세요.')
+        technical=any(config.get(k,{}).get('enabled') for k in ('price_ma','rsi','ma_cross','adx'))
+        check=direction_params(config)
+        if band['enabled'] and not technical:
+            check[direction]['price_ma']=dict(config['price_ma'],enabled=True)
+        clean=validate(check)[direction]
+        if band['enabled'] and not technical:clean['price_ma']['enabled']=False
+        result[action] = dict(clean,direction=direction,returns=dict(band))
     if result['buy'] == result['sell']:
         raise ValueError('매수와 매도에 서로 다른 조건을 설정하세요.')
     return result
@@ -30,6 +46,8 @@ def trade_decision(params, snapshot, bars):
     hits, readings = [], {}
     for action in ('buy', 'sell'):
         config = params[action]
+        if not any(config.get(k,{}).get('enabled') for k in ('price_ma','rsi','ma_cross','adx')):
+            hits.append(False);readings[action]={};continue
         buy, sell, detail = decision(direction_params(config), snapshot, bars)
         hits.append(buy if config['direction'] == 'rise' else sell)
         readings[action] = detail.get(config['direction'], {})
@@ -40,7 +58,27 @@ def trade_decision(params, snapshot, bars):
 
 def describe_trade(params, action):
     config = params[action]
-    return describe(direction_params(config), config['direction'])
+    technical=any(config.get(k,{}).get('enabled') for k in ('price_ma','rsi','ma_cross','adx'))
+    text=describe(direction_params(config), config['direction']) if technical else ''
+    band=config.get('returns',RETURN_DEFAULT)
+    if band['enabled']:
+        parts=[]
+        if band['profit_enabled']:parts.append(f"매수가 대비 +{band['take_profit']:g}%")
+        if band['loss_enabled']:parts.append(f"매수가 대비 −{band['stop_loss']:g}%")
+        text+=(' 또는 ' if text else '')+' / '.join(parts)+' 도달'
+    return text
+
+
+def return_match(config, price, average):
+    band=config.get('returns', RETURN_DEFAULT)
+    if not band['enabled'] or average is None or average <= 0:
+        return False, {}
+    pct=(float(price)/float(average)-1)*100
+    base=Decimal(str(average));current=Decimal(str(price))
+    profit=base*(1+Decimal(str(band['take_profit']))/100)
+    loss=base*(1-Decimal(str(band['stop_loss']))/100)
+    hit=(band['profit_enabled'] and current>=profit) or (band['loss_enabled'] and current<=loss)
+    return hit,dict(average=str(average),return_pct=pct,take_profit_price=str(profit),stop_loss_price=str(loss))
 
 
 def validate(params):

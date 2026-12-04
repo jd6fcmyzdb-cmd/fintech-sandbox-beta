@@ -27,6 +27,50 @@ def trade_params():
 
 
 class TradeRuleTests(unittest.TestCase):
+    def test_single_stock_templates_and_exact_percent_quote_alerts_survive_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'single.sqlite3';app=App(path)
+            app.save_symbols([dict(symbol=s) for s in ['005930','000660']])
+            params=trade_params();sell=params['sell']
+            sell['rsi']['enabled']=False
+            sell['returns']=dict(enabled=True,take_profit=10,stop_loss=5,profit_enabled=True,loss_enabled=True)
+            request=dict(name='수익 손실 점검',model='trade_rule',params=params,symbols=['005930'],reference_average='100')
+            with self.assertRaises(ValueError):app.paper.start(dict(request,symbols=['005930','000660']))
+            with self.assertRaises(ValueError):app.paper.start(dict(request,reference_average=None))
+            template=app.paper.save_template(dict(name='나의 기준',params=params,reference_average='100',symbols=['005930']))
+            self.assertNotIn('reference_average',template);self.assertNotIn('symbols',template)
+            self.assertEqual(App(path).paper.templates()[0]['id'],template['id'])
+            self.assertEqual(App(Path(directory)/'other.sqlite3').paper.templates(),[])
+            with patch('paper.time.time',return_value=1000):rule=app.paper.start(request)['id']
+            def quote(app,price,stamp,eligible=True):
+                app.paper.quote('005930',dict(price=str(price),timestamp=stamp,received_at=stamp,eligible=eligible,source='yahoo'),now=stamp)
+            quote(app,110,2000);quote(app,111,2001)
+            app=App(path);quote(app,112,2002)
+            self.assertEqual(app.paper.state(rule)['event_total'],1)
+            quote(app,100,2003);quote(app,95,2004)
+            self.assertEqual(app.paper.state(rule)['event_total'],2)
+            quote(app,200,2005,False)
+            self.assertEqual(app.paper.state(rule)['event_total'],2)
+            event=app.paper.state(rule)['events'][-1]
+            self.assertEqual(event['details']['readings']['take_profit_price'],'110.0')
+
+    def test_simulator_return_threshold_uses_actual_virtual_entry_not_manual_average(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app=App(Path(directory)/'fixture.sqlite3');app.save_symbols([dict(symbol='005930')])
+            params=trade_params();params['sell']['rsi']['enabled']=False
+            params['sell']['returns']=dict(enabled=True,take_profit=10,stop_loss=5,profit_enabled=True,loss_enabled=False)
+            close,_=session_bounds('005930','2026-11-30')
+            with patch('paper.time.time',return_value=close-10000):
+                rule=app.paper.start(dict(model='trade_rule',params=params,symbols=['005930'],reference_average='100'))['id']
+                sim=app.paper.simulate_rule(dict(id=rule))['id']
+            rows=bars([100]*25+[90]);app.paper.daily('005930',dict(day='2026-11-30',price='90',received_at=close+1800),rows,now=close+1800)
+            for i,price in enumerate(['95','104.5','105']):
+                stamp=close+19*3600+i*600
+                app.paper.quote('005930',dict(price=price,timestamp=stamp,received_at=stamp,eligible=True),now=stamp)
+            virtual=app.paper.state(sim)
+            self.assertEqual([e['kind'] for e in virtual['events']],['fill_sell','signal_sell','fill_buy','signal_buy'])
+            self.assertEqual(Decimal(virtual['events'][1]['details']['readings']['average']),Decimal('95'))
+            self.assertAlmostEqual(float(virtual['currencies']['KRW']['return_pct']),(105/95-1)*100)
     def test_action_is_independent_of_rising_or_falling_direction(self):
         p=signals.validate_trade(trade_params())
         down=bars([100]*25+[90])
@@ -44,10 +88,10 @@ class TradeRuleTests(unittest.TestCase):
             app.save_symbols([dict(symbol=s) for s in ['005930','000660']])
             first_close,_=session_bounds('005930','2026-11-30')
             with patch('paper.time.time',return_value=first_close-10000):
-                rule=app.paper.start(dict(name='RSI 점검',model='trade_rule',params=trade_params(),symbols=['005930','000660']))['id']
+                rule=app.paper.start(dict(name='RSI 점검',model='trade_rule',params=trade_params(),symbols=['005930']))['id']
                 simulation=app.paper.simulate_rule(dict(id=rule,krw_budget='1000000',params={'fake':'ignored'},symbols=['AAPL']))['id']
             state=app.paper.state(rule);sim=app.paper.state(simulation)
-            self.assertEqual(len(state['positions']),2)
+            self.assertEqual(len(state['positions']),1)
             self.assertEqual(sim['strategy']['config']['source_rule_id'],rule)
             self.assertEqual(state['strategy']['config']['params'],sim['strategy']['config']['params'])
             self.assertEqual([p['symbol'] for p in state['positions']],[p['symbol'] for p in sim['positions']])
@@ -55,26 +99,26 @@ class TradeRuleTests(unittest.TestCase):
             for day,prices,fill in [('2026-11-30',[100]*25+[90],95),('2026-12-01',[100]*25+[90,120],125)]:
                 close,_=session_bounds('005930',day)
                 snapshot=dict(day=day,price=str(prices[-1]),received_at=close+1800,source='yahoo')
-                for symbol in ['005930','000660']:
+                for symbol in ['005930']:
                     app.paper.daily(symbol,snapshot,bars(prices,day),now=close+1800)
                     app.paper.daily(symbol,snapshot,bars(prices,day),now=close+1900)
                     app.paper.quote(symbol,dict(price=str(fill),timestamp=close+19*3600,received_at=close+19*3600,eligible=True),now=close+19*3600)
             state=app.paper.state(rule);sim=app.paper.state(simulation)
-            self.assertEqual(state['event_total'],4)
-            self.assertEqual(sim['event_total'],8)
+            self.assertEqual(state['event_total'],2)
+            self.assertEqual(sim['event_total'],4)
             self.assertTrue(all(p['quantity']=='0' for p in state['positions']))
             self.assertAlmostEqual(float(sim['currencies']['KRW']['return_pct']),(125/95-1)*100)
             restored=App(Path(directory)/'rule.sqlite3')
-            self.assertEqual(restored.paper.state(rule)['event_total'],4)
+            self.assertEqual(restored.paper.state(rule)['event_total'],2)
             events=[dict(e,details=json.dumps(e['details']),strategy_config=json.dumps(state['strategy']['config'])) for e in state['events']]
             events += [dict(e,details=json.dumps(e['details']),strategy_config=json.dumps(sim['strategy']['config'])) for e in sim['events']]
             push=Mock(enabled=True);server=SimpleNamespace(push=push,portfolio=lambda user_id:app)
             with patch.object(app.paper,'notifications',return_value=events):
                 SandboxServer.queue_alerts(server,dict(id=1,username='fixture'))
             titles=[call.args[3] for call in push.queue.call_args_list]
-            self.assertEqual(titles.count('매수 조건이 충족되었어요'),2)
-            self.assertEqual(titles.count('매도 조건이 충족되었어요'),2)
-            self.assertEqual(len(titles),4)
+            self.assertEqual(titles.count('매수 조건이 충족되었어요'),1)
+            self.assertEqual(titles.count('매도 조건이 충족되었어요'),1)
+            self.assertEqual(len(titles),2)
             other=App(Path(directory)/'other.sqlite3')
             with self.assertRaises(ValueError):other.paper.simulate_rule(dict(id=rule))
 
