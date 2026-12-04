@@ -234,7 +234,13 @@
     return {average:String(Number(result.perShare.toFixed(6))),average_currency:result.currency,average_estimated:true};
   }
 
-  const api = {candidates, recognize, nameFragments, possibleSymbols, estimateAverage, displayEstimate, financialHint, mergeDraft};
+  // Product registration is a symbol list. Never carry captured financial values
+  // into drafts or API payloads, even if OCR happened to read them.
+  function stockNames(text, catalog) {
+    return candidates(text, catalog).map(row => ({symbol:row.symbol}));
+  }
+
+  const api = {candidates, stockNames, recognize, nameFragments, possibleSymbols, estimateAverage, displayEstimate, financialHint, mergeDraft};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PortfolioCapture = api;
 })(typeof window === 'undefined' ? {} : window);

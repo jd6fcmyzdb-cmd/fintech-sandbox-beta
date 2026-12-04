@@ -169,9 +169,23 @@ class PostgresTests(unittest.TestCase):
             except CaptureLimit:
                 return 0
         with ThreadPoolExecutor(6) as pool:
-            self.assertEqual(sum(pool.map(reserve, range(12))), 1)
+            self.assertEqual(sum(pool.map(reserve, range(12))), 3)
         self.assertEqual(second.state(user, now)['remaining'], 0)
-        self.assertEqual(second.state(user, now+86400)['remaining'], 1)
+        self.assertEqual(second.state(user, now+86400)['remaining'], 3)
+
+    def test_symbol_only_cleanup_and_legacy_payload_on_postgres(self):
+        app = self.app(1)
+        app.save_holdings([dict(symbol='AMD',average='123',quantity='11')])
+        app.save_rule(dict(symbol='AMD',kind='profit',value='10'))
+        app.clear_holding_financials()
+        app.save_symbols([dict(symbol='AMD',average='999',quantity='99'),dict(symbol='005930')])
+        restarted = self.app(1)
+        rows = restarted.state()['holdings']
+        self.assertEqual(len(rows),2)
+        self.assertTrue(all(row['average'] is None and row['quantity'] is None for row in rows))
+        rule = restarted.state()['rules'][0]
+        self.assertEqual(rule['kind'],'above')
+        self.assertEqual(rule['threshold'],'135.3')
 
     def test_schema_creation_is_not_required_and_tables_have_rls(self):
         with closing(self.accounts.connect()) as db:

@@ -37,7 +37,7 @@ class CaptureAITests(unittest.TestCase):
                      {'fragments': ['김철수']}, {'fragments': [123]}, {'fragments': []}]:
             with self.subTest(data=data), self.assertRaises(ValueError):
                 self.ai.analyze(self.user_id, data)
-        self.assertEqual(self.ai.state(self.user_id)['remaining'], 1)
+        self.assertEqual(self.ai.state(self.user_id)['remaining'], 3)
 
     def test_daily_reservation_is_atomic_persistent_and_resets_at_kst_midnight(self):
         before = datetime(2026, 11, 24, 14, 59, 59, tzinfo=timezone.utc).timestamp()
@@ -52,9 +52,9 @@ class CaptureAITests(unittest.TestCase):
             except CaptureLimit:
                 return False
         with ThreadPoolExecutor(6) as pool:
-            self.assertEqual(sum(pool.map(attempt, range(12))), 1)
+            self.assertEqual(sum(pool.map(attempt, range(12))), 3)
         self.assertEqual(CaptureAI(self.accounts).state(self.user_id, before)['remaining'], 0)
-        self.assertEqual(CaptureAI(self.accounts).state(self.user_id, after)['remaining'], 1)
+        self.assertEqual(CaptureAI(self.accounts).state(self.user_id, after)['remaining'], 3)
         self.ai.reserve(self.user_id, after)
 
     def test_account_separation_and_global_cap(self):
@@ -62,7 +62,7 @@ class CaptureAITests(unittest.TestCase):
         self.ai.reserve(self.user_id)
         _, token = self.accounts.authenticate('second', 'capture-fixture-only', True)
         second = self.accounts.session(token)['id']
-        self.assertEqual(self.ai.state(second)['remaining'], 1)
+        self.assertEqual(self.ai.state(second)['remaining'], 3)
         self.assertFalse(self.ai.state(second)['capacity_available'])
         with self.assertRaises(CaptureLimit):
             self.ai.reserve(second)
@@ -86,6 +86,7 @@ class CaptureAITests(unittest.TestCase):
             self.ai.reserve(tester)
         self.assertFalse(self.ai.state(tester)['capacity_available'])
         self.ai.test_username = ''
+        # Existing 3 attempts also exhaust the normal quota after removing exemption.
         with self.assertRaises(CaptureLimit):
             self.ai.reserve(tester)
 
@@ -96,7 +97,7 @@ class CaptureAITests(unittest.TestCase):
                        'created REAL NOT NULL, PRIMARY KEY(user_id,day))')
             db.execute('INSERT INTO ai_usage VALUES(?,?,?)', (self.user_id, period()[0], 1))
         migrated = CaptureAI(self.accounts)
-        self.assertEqual(migrated.state(self.user_id)['remaining'], 0)
+        self.assertEqual(migrated.state(self.user_id)['remaining'], 2)
         with closing(self.accounts.connect()) as db:
             self.assertEqual(db.execute('SELECT attempts FROM ai_usage').fetchone()[0], 1)
 
@@ -116,9 +117,12 @@ class CaptureAITests(unittest.TestCase):
         with patch.object(self.ai, 'generate', side_effect=ValueError('fixture upstream failure')) as send:
             with self.assertRaises(ValueError):
                 self.ai.analyze(self.user_id, {'fragments': ['AMD']})
+            for _ in range(2):
+                with self.assertRaises(ValueError):
+                    self.ai.analyze(self.user_id, {'fragments': ['AMD']})
             with self.assertRaises(CaptureLimit):
                 self.ai.analyze(self.user_id, {'fragments': ['AMD']})
-            send.assert_called_once()
+            self.assertEqual(send.call_count, 3)
         self.assertEqual(self.ai.state(self.user_id)['remaining'], 0)
         self.assertNotIn('fixture-key', json.dumps(self.ai.state(self.user_id)))
 

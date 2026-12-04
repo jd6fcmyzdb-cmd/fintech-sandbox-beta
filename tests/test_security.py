@@ -334,8 +334,10 @@ class HttpSecurityTests(unittest.TestCase):
             code, _, body = self.call('/api/capture-ai', data, cookie, extra_headers=consent)
             self.assertEqual(code, 200, body)
             self.assertEqual(json.loads(body)['rows'][0]['symbol'], 'AMD')
+            for _ in range(2):
+                self.assertEqual(self.call('/api/capture-ai', data, cookie, extra_headers=consent)[0], 200)
             self.assertEqual(self.call('/api/capture-ai', data, cookie, extra_headers=consent)[0], 429)
-            generate.assert_called_once_with(['AMD'])
+            self.assertEqual(generate.call_count, 3)
         state = json.loads(self.call('/api/state', cookie=cookie)[2])
         self.assertEqual(state['capture_ai']['remaining'], 0)
         self.assertEqual(state['holdings'], [])

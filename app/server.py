@@ -161,6 +161,34 @@ class App:
     def db(self):
         return self.database.connect()
 
+    def clear_holding_financials(self):
+        """Portfolio is a stock selection list, independent of simulated trading."""
+        with closing(self.db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute("UPDATE holdings SET average=NULL,quantity=NULL,average_currency='',average_estimated=0 "
+                       "WHERE average IS NOT NULL OR quantity IS NOT NULL OR average_currency!='' OR average_estimated!=0")
+            # Existing percentage alerts already have a fixed target price. Preserve
+            # that price and delivery history instead of depending on deleted averages.
+            db.execute("UPDATE rules SET kind=CASE WHEN kind='stop' THEN 'below' ELSE 'above' END, "
+                       "value=threshold WHERE kind IN ('stop','profit')")
+
+    def save_symbols(self, rows):
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 50:
+            raise ValueError('종목을 1~50개 확인해 주세요.')
+        symbols = [supported_symbol(row.get('symbol')) if isinstance(row, dict) else supported_symbol(None) for row in rows]
+        if len(symbols) != len(set(symbols)):
+            raise ValueError('같은 종목이 중복되었습니다.')
+        with closing(self.db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            existing = {row[0] for row in db.execute('SELECT symbol FROM holdings')}
+            if len(existing | set(symbols)) > 50:
+                raise ValueError('등록 종목은 계정당 최대 50개입니다.')
+            # Ignore legacy browser payload amounts; never reintroduce removed data.
+            db.executemany('INSERT INTO holdings(symbol,name,average,quantity,average_currency,average_estimated) '
+                           "VALUES(?,?,NULL,NULL,'',0) ON CONFLICT(symbol) DO UPDATE SET "
+                           "name=excluded.name,average=NULL,quantity=NULL,average_currency='',average_estimated=0",
+                           [(symbol, STOCKS[symbol]) for symbol in symbols])
+
     def save_holdings(self, rows):
         if not isinstance(rows, list) or not 1 <= len(rows) <= 50:
             raise ValueError('종목을 1~50개 확인해 주세요.')
@@ -761,7 +789,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.server.limits.allow(('market-user', user['id']), 6, 60):
                     return self.reply({'error': '시세 조회는 분당 6회까지 가능합니다.'}, 429)
             if self.path == '/api/holdings':
-                app.save_holdings(data['rows'])
+                app.save_symbols(data['rows'])
             elif self.path == '/api/chart':
                 symbol=supported_symbol(data.get('symbol'))
                 if not isinstance(self.server.market,SharedMarket):
@@ -881,6 +909,10 @@ class SandboxServer(ThreadingHTTPServer):
         self.next_weekly_scan = 0
         self.portfolio_lock = threading.Lock()
         self.workers = []
+        # Apply the owner-requested removal to every existing account at startup,
+        # including accounts that do not log in or have no active alerts.
+        for user_id in self.accounts.user_ids():
+            self.portfolio(user_id)
         bind = os.getenv('SANDBOX_BIND_HOST', '0.0.0.0' if self.public_origin else '127.0.0.1')
         if bind not in ('127.0.0.1', '0.0.0.0'):
             raise ValueError('SANDBOX_BIND_HOST must be a local bind address.')
@@ -908,6 +940,7 @@ class SandboxServer(ThreadingHTTPServer):
                 path = self.accounts.directory / f'portfolio-{user_id}.sqlite3'
                 database = Database(path, f'fintech_user_{int(user_id)}', self.accounts.database.url)
                 self.portfolios[user_id] = App(path, allow_mail=False, market=self.market, database=database)
+                self.portfolios[user_id].clear_holding_financials()
             return self.portfolios[user_id]
 
     def queue_alerts(self, user):

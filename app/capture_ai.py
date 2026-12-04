@@ -140,12 +140,13 @@ class CaptureAI:
     def state(self, user_id, now=None):
         day, reset = period(now)
         with closing(self.accounts.connect()) as db:
-            used = bool(db.execute('SELECT 1 FROM ai_usage WHERE user_id=? AND day=?', (user_id, day)).fetchone())
+            usage = db.execute('SELECT attempts FROM ai_usage WHERE user_id=? AND day=?', (user_id, day)).fetchone()
+            used = usage[0] if usage else 0
             total = db.execute('SELECT COALESCE(sum(attempts),0) FROM ai_usage WHERE day=?', (day,)).fetchone()[0]
             exempt = self.daily_exempt(db, user_id)
-        return dict(enabled=self.enabled, provider='Google Gemini', mode='names_only', used=used,
-                    remaining=None if exempt else int(not used), daily_exempt=exempt,
-                    daily_limit=None if exempt else 1, resets_at=reset, capacity_available=total < self.global_limit,
+        return dict(enabled=self.enabled, provider='Google Gemini', mode='names_only', used=bool(used), used_count=used,
+                    remaining=None if exempt else max(0, 3-used), daily_exempt=exempt,
+                    daily_limit=None if exempt else 3, resets_at=reset, capacity_available=total < self.global_limit,
                     consent_version=CONSENT_VERSION)
 
     def reserve(self, user_id, now=None):
@@ -154,8 +155,9 @@ class CaptureAI:
         with closing(self.accounts.connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')  # Serializes across processes and PostgreSQL deployments.
             exempt = self.daily_exempt(db, user_id)
-            if not exempt and db.execute('SELECT 1 FROM ai_usage WHERE user_id=? AND day=?', (user_id, day)).fetchone():
-                raise CaptureLimit('오늘의 AI 분석 1회를 사용했습니다. 한국 시간 자정 이후 다시 이용해 주세요.')
+            usage = db.execute('SELECT attempts FROM ai_usage WHERE user_id=? AND day=?', (user_id, day)).fetchone()
+            if not exempt and usage and usage[0] >= 3:
+                raise CaptureLimit('오늘의 AI 보정 3회를 사용했습니다. 기기 OCR로 계속 읽을 수 있습니다. 한국 시간 자정에 초기화됩니다.')
             if db.execute('SELECT COALESCE(sum(attempts),0) FROM ai_usage WHERE day=?', (day,)).fetchone()[0] >= self.global_limit:
                 raise CaptureLimit('오늘의 서비스 AI 분석 한도에 도달했습니다. 기본 OCR은 계속 이용할 수 있습니다.')
             db.execute('INSERT INTO ai_usage(user_id,day,created,attempts) VALUES(?,?,?,1) '

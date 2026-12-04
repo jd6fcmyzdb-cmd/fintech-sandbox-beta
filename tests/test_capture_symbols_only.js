@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {stockNames}=require('../app/capture.js');
+const catalog=[{symbol:'AMD',name:'AMD'},{symbol:'005930',name:'삼성전자'}];
+assert.deepEqual(stockNames('AMD\n평균 매수가 12345 수량 11\n삼성전자 평균 매수가 70000 수량 3',catalog),[{symbol:'AMD'},{symbol:'005930'}]);
+const html=fs.readFileSync('app/index.html','utf8');
+const create=html.slice(html.indexOf('function createRow('),html.indexOf('function list('));
+assert.doesNotMatch(create,/name=.?(average|quantity)/);
+assert.doesNotMatch(html,/<option value="(?:stop|profit)">/);
+assert.match(html,/PortfolioCapture.stockNames\(text, catalog\)/);
+assert.match(html,/map\(input=>\(\{symbol:input.value\}\)\)/);
+assert.doesNotMatch(html,/수량 미입력|추정 평균 매수가|현재 평균 매수가으로 다시 감시/);
+console.log('Capture registration: symbol-only drafts/payloads, no financial values or average-dependent alerts');
