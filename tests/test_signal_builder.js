@@ -3,10 +3,10 @@ const html=fs.readFileSync('app/index.html','utf8');
 const source=html.slice(html.indexOf('const signalFields='),html.indexOf('function updatePaperSelection(){'));
 const nodes=new Map();const byId=id=>{if(!nodes.has(id))nodes.set(id,{value:'',checked:false});return nodes.get(id);};
 let updates=0;
-const context=vm.createContext({byId,selectedRuleSymbols:new Set(['005930','000660']),updatePaperSelection:()=>{updates++;}});
+const context=vm.createContext({byId,selectedRuleSymbols:new Set(['005930']),updatePaperSelection:()=>{updates++;}});
 vm.runInContext(source+';globalThis.apply=applyTradeTemplate;globalThis.build=paperInput;globalThis.reset=updatePaperModel;globalThis.switchSide=switchTradeSide;',context);
 context.reset();assert.equal(byId('paper-name').value,'');let data=context.build();
-assert.equal(data.model,'trade_rule');assert.equal(data.simulate,false);assert.equal(data.symbols.length,2);
+assert.equal(data.model,'trade_rule');assert.equal(data.simulate,false);assert.equal(data.symbols.length,1);
 assert.equal(data.params.buy.direction,'rise');assert.equal(data.params.sell.direction,'fall');
 for(const key of ['trend','rsi','average','volume']){
   context.apply(key);data=context.build();
@@ -41,3 +41,7 @@ assert.equal(grouped.length,2);assert.equal(grouped[0].rows.length,2);
 grouped=groups.group([{id:1,created:100,kind:'above',value:'100',mode:'market'},{id:2,created:100,kind:'above',value:'100',mode:'market'},{id:3,created:101,kind:'above',value:'100',mode:'market'}]);
 assert.equal(grouped.length,2);assert.equal(grouped[0].rows.length,2);assert.ok(updates>5);
 console.log('Buy/sell editor: independent sides, paired presets, immutable payloads, saved-rule simulator import, ordinary presets and batch grouping passed');
+
+const priceContext=vm.createContext({});vm.runInContext(html.slice(html.indexOf('function returnPrices('),html.indexOf('function referenceAverage('))+';globalThis.prices=returnPrices;',priceContext);
+assert.ok(Math.abs(priceContext.prices(100000,10,5).profit-110000)<1e-8);assert.equal(priceContext.prices(100000,10,5).loss,95000);assert.ok(Math.abs(priceContext.prices(200,10,5).profit-220)<1e-8);assert.equal(priceContext.prices(200,10,5).loss,190);assert.equal(priceContext.prices(null,10,5),null);
+assert.match(html, /id="trade-symbol"/);assert.doesNotMatch(html,/data-select-stocks="/);

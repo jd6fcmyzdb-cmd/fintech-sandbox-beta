@@ -75,6 +75,23 @@ class PostgresTests(unittest.TestCase):
         restored.cancel_rule_batch(dict(ids=[r['id'] for r in result['created']]))
         self.assertTrue(all(not r['enabled'] for r in restored.state()['rules']))
 
+    def test_private_templates_and_percent_threshold_state_persist(self):
+        from test_trade_rules import trade_params
+        _,token=self.accounts.authenticate('privatefixture','postgres-fixture-only',True)
+        user=self.accounts.session(token);app=self.app(user['id']);app.save_symbols([dict(symbol='005930')])
+        params=trade_params();params['sell']['rsi']['enabled']=False
+        params['sell']['returns']=dict(enabled=True,take_profit=10,stop_loss=5,profit_enabled=True,loss_enabled=True)
+        template=app.paper.save_template(dict(name='개인 기준',params=params))
+        rule=app.paper.start(dict(model='trade_rule',params=params,symbols=['005930'],reference_average='100'))['id']
+        stamp=time.time()+1
+        app.paper.quote('005930',dict(price='110',timestamp=stamp,received_at=stamp,eligible=True),now=stamp)
+        restored=self.app(user['id'])
+        self.assertEqual(restored.paper.templates()[0]['id'],template['id'])
+        restored.paper.quote('005930',dict(price='111',timestamp=stamp+1,received_at=stamp+1,eligible=True),now=stamp+1)
+        self.assertEqual(restored.paper.state(rule)['event_total'],1)
+        _,other_token=self.accounts.authenticate('otherfixture','postgres-fixture-only',True)
+        self.assertEqual(self.app(self.accounts.session(other_token)['id']).paper.templates(),[])
+
     def test_batch_registration_is_atomic_and_deduplicated_across_instances(self):
         _, token = self.accounts.authenticate('batchfixture','postgres-fixture-only',True)
         user_id = self.accounts.session(token)['id']

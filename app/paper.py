@@ -372,8 +372,13 @@ class Paper:
                     key='return-band:'+str(strategy['id'])+':'+symbol
                     prior=db.execute('SELECT value FROM app_settings WHERE name=?',(key,)).fetchone()
                     if hit and not (prior and prior['value']=='1') and not pending:
+                        band=config['params']['sell']['returns'];currency=BY_SYMBOL[symbol]['currency']
+                        profit=band['profit_enabled'] and price>=Decimal(reading['take_profit_price'])
+                        percent=('+'+str(band['take_profit'])) if profit else ('−'+str(band['stop_loss']))
+                        target=reading['take_profit_price' if profit else 'stop_loss_price']
+                        summary=f"매수가 대비 {percent}% · 기준 가격 {target} {currency} · 확인 가격 {price} {currency}"
                         details=dict(side='sell',readings=reading,snapshot=dict(quote),signal_as_of=observed,
-                                     summary=signals.describe_trade(config['params'],'sell'),source=quote.get('source','yahoo'),reason='return_band')
+                                     summary=summary,source=quote.get('source','yahoo'),reason='return_band')
                         event_id=self.event(db,strategy['id'],symbol,'signal_sell',observed,details,now)
                         if config.get('simulate') and quantity>0:
                             zone=ZoneInfo('Asia/Seoul' if BY_SYMBOL[symbol]['region']=='KR' else 'America/New_York')

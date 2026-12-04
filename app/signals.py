@@ -21,6 +21,8 @@ def validate_trade(params):
         config = params[action]
         if not isinstance(config, dict) or config.get('direction') not in ('rise', 'fall') or config.get('enabled') is not True:
             raise ValueError('매수·매도의 판단 방향과 사용할 조건을 확인하세요.')
+        if any(not isinstance(config.get(k),dict) for k in METRICS) or ('adx' in config and not isinstance(config['adx'],dict)):
+            raise ValueError('지표 설정 형식을 확인하세요.')
         direction = config['direction']
         band=config.get('returns', RETURN_DEFAULT)
         if not isinstance(band,dict) or set(band)!=set(RETURN_DEFAULT) or any(type(band[k]) is not bool for k in ('enabled','profit_enabled','loss_enabled')):
@@ -31,6 +33,8 @@ def validate_trade(params):
         if band['enabled'] and (action=='buy' or not (band['profit_enabled'] or band['loss_enabled'])):
             raise ValueError('수익·손실 알림은 매도 조건에서 하나 이상 선택하세요.')
         technical=any(config.get(k,{}).get('enabled') for k in ('price_ma','rsi','ma_cross','adx'))
+        if not technical and config['volume']['enabled']:
+            raise ValueError('거래량만으로 방향을 판단할 수 없어요. 다른 지표를 켜거나 거래량을 꺼 주세요.')
         check=direction_params(config)
         if band['enabled'] and not technical:
             check[direction]['price_ma']=dict(config['price_ma'],enabled=True)
