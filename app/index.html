@@ -2090,7 +2090,7 @@ async function reviseTradeRule(id){
   if(config.model!=='trade_rule')throw new Error('매수·매도 룰을 선택하세요.');
   if(!state.holdings.some(row=>row.symbol===symbol))throw new Error('이 종목을 포트폴리오에 먼저 등록해 주세요.');
   updatePaperModel();setRuleMode('paper','create');byId('trade-symbol').value=symbol;
-  selectedRuleSymbols=new Set([symbol]);syncReferenceStock();
+  selectedRuleSymbols=new Set([symbol]);syncReferenceStock();updateRuleSelection();
   tradeDraft=JSON.parse(JSON.stringify(config.params));tradeSide='buy';byId('paper-name').value=(config.name+' · 수정').slice(0,40);
   if(config.reference_average){byId('average-value').value=config.reference_average;byId('average-use').checked=true;}
   loadSignalEditor(tradeDraft.buy);updatePaperSelection();
@@ -2190,7 +2190,7 @@ function renderSignalDetail(root,data,moment){
   if(trade&&!simulate){const button=textNode('button','과거 1년 알림 다시 보기','secondary');button.type='button';button.onclick=()=>ruleReplay.open(strategy.id,data.positions?.[0]?.symbol,'history');replayActions.append(button);}
   root.append(replayActions);
   root.append(moreDetails('signal-config-'+strategy.id,'등록한 조건',...Object.entries(c.params).filter(([side,config])=>config.enabled).map(([side,config])=>textNode('p',(trade?(side==='buy'?'매수 조건: ':'매도 조건: '):'')+signalSummary(config,trade?config.direction:side,trade?recordAverage(data):null,data.positions?.[0]?.symbol))),textNode('small','등록 시각 '+moment(strategy.created)+' · 신호 시각은 거래소 장 마감 기준입니다.')));
-  if(trade && !simulate){const copy=textNode('button','이 룰을 시뮬레이터로 불러오기','secondary');copy.type='button';copy.onclick=()=>chooseSimulationSource(strategy.id);root.append(copy);const edit=textNode('button','수정 후 재등록','secondary');edit.type='button';edit.onclick=()=>run(edit,()=>reviseTradeRule(strategy.id));const management=textNode('div','','rule-management-actions');management.append(copy,edit);root.append(management);}
+  if(trade && !simulate){const copy=textNode('button','시뮬레이터로 불러오기','secondary');copy.type='button';copy.onclick=()=>chooseSimulationSource(strategy.id);root.append(copy);const edit=textNode('button','수정 후 재등록','secondary');edit.type='button';edit.onclick=()=>run(edit,()=>reviseTradeRule(strategy.id));const management=textNode('div','','rule-management-actions');management.append(copy,edit);root.append(management);}
   if(trade && c.params.sell.returns?.enabled){const average=recordAverage(data),symbol=data.positions?.[0]?.symbol;root.append(textNode('p',average?'현재 수익·손실 기준 · '+signalSummary({...c.params.sell,price_ma:{enabled:false},rsi:{enabled:false},ma_cross:{enabled:false},volume:{enabled:false},adx:{enabled:false}},c.params.sell.direction,average,symbol):'가상 매수 후 실제 가상 체결가로 수익·손실 목표 가격을 계산해요.','signal-summary'));}
   if(c.source_rule_id)root.append(textNode('small','원본 매수·매도 룰 #'+c.source_rule_id+'에서 종목과 조건을 그대로 불러온 가상 매매예요.'));
   if(simulate){

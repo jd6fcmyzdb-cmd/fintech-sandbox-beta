@@ -85,3 +85,5 @@ context.apply('rsi');byId('trade-parts').value='3';context.switchSide('sell');by
 assert.equal(Number(byId('trade-parts').value),3);assert.equal(context.build().params.sell.parts,2);
 assert.doesNotMatch(html,/aria-pressed',String\(data.strategy\?\.id===strategy.id\)/);
 assert.match(html,/수정 후 재등록/);assert.match(html,/single-monitored-stock/);
+
+assert.match(html,/selectedRuleSymbols=new Set\(\[symbol\]\);syncReferenceStock\(\);updateRuleSelection\(\);/);
