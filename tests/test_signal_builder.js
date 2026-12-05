@@ -25,7 +25,7 @@ assert.equal(Number(byId('signal-rsi-value').value),38);data=context.build();
 assert.equal(data.name,'내 매수 매도 규칙');assert.equal(data.params.buy.rsi.value,38);assert.equal(data.params.sell.rsi.value,79);
 data.params.buy.rsi.value=1;assert.equal(context.build().params.buy.rsi.value,38);
 byId('return-use').checked=true;byId('return-profit').value='12.3';byId('return-loss').value='4.2';data=context.build();assert.equal(data.params.sell.returns.enabled,true);assert.equal(data.params.buy.returns.enabled,false);assert.equal(data.params.sell.returns.take_profit,12.3);context.switchSide('sell');assert.equal(Number(byId('return-profit').value),12.3);context.switchSide('buy');assert.equal(Number(byId('return-loss').value),4.2);assert.equal(context.build().params.sell.returns.enabled,true);
-const form=html.slice(html.indexOf('<form id="paper-form"'),html.indexOf('<section id="paper-results"'));
+const form=html.slice(html.indexOf('<form id="paper-form"'),html.indexOf('</form>',html.indexOf('<form id="paper-form"')));
 assert.equal((form.match(/data-signal-range=/g)||[]).length,6);
 assert.equal((html.match(/data-trade-template="/g)||[]).length,4);
 assert.equal((form.match(/data-trade-side="/g)||[]).length,2);

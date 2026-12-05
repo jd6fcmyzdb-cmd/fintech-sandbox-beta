@@ -121,6 +121,14 @@ class TradeRuleTests(unittest.TestCase):
             self.assertEqual(len(titles),2)
             other=App(Path(directory)/'other.sqlite3')
             with self.assertRaises(ValueError):other.paper.simulate_rule(dict(id=rule))
+            def frozen(strategy_id):
+                saved=app.paper.state(strategy_id)
+                return {key:saved[key] for key in ('strategy','positions','events','currencies','event_total')}
+            original={rule:frozen(rule),simulation:frozen(simulation)}
+            added=app.paper.start(dict(name='추가 룰',model='trade_rule',params=trade_params(),symbols=['000660']))['id']
+            added_sim=app.paper.simulate_rule(dict(id=added))['id']
+            app.paper.stop(added);app.paper.stop(added_sim)
+            self.assertEqual({rule:frozen(rule),simulation:frozen(simulation)},original)
 
     def test_batch_registration_has_one_identity_and_cancel_is_atomic(self):
         with tempfile.TemporaryDirectory() as directory:
