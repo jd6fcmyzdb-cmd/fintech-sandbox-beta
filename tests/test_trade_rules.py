@@ -27,6 +27,40 @@ def trade_params():
 
 
 class TradeRuleTests(unittest.TestCase):
+    def test_split_fills_survive_restart_and_match_replay_without_changing_original(self):
+        from rule_replay import portfolio_path
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'split.sqlite3';app=App(path);app.save_symbols([dict(symbol='005930')])
+            params=trade_params();params['buy']['parts']=3;params['sell']['parts']=3
+            first_close,_=session_bounds('005930','2026-11-23')
+            with patch('paper.time.time',return_value=first_close-10000):
+                rule=app.paper.start(dict(name='분할',model='trade_rule',params=params,symbols=['005930']))['id']
+                sim=app.paper.simulate_rule(dict(id=rule,krw_budget='900'))['id']
+            original=deepcopy(app.paper.state(rule)['strategy'])
+            dates=['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-30']
+            for i,day in enumerate(dates):
+                close,_=session_bounds('005930',day);price=100 if i<3 else 120
+                with patch('paper.decision',return_value=(i<3,None if i==1 else i>=3,{'reason':'매도 지표 준비 중'})):
+                    app.paper.daily('005930',dict(day=day,price=str(price),received_at=close+1800),[],now=close+1800)
+                stamp=close+19*3600
+                app.paper.quote('005930',dict(price=str(price),timestamp=stamp,received_at=stamp,eligible=True),now=stamp)
+                app.paper.quote('005930',dict(price=str(price),timestamp=stamp,received_at=stamp,eligible=True),now=stamp)
+                # Restart after every fill: allocation counters are persistent, not process globals.
+                app=App(path)
+                position=app.paper.state(sim)['positions'][0]
+                self.assertEqual(Decimal(position['quantity']),Decimal([3,6,9,6,3,0][i]))
+            state=app.paper.state(sim);fills=[e for e in reversed(state['events']) if e['kind'].startswith('fill_')]
+            self.assertEqual([e['details']['part'] for e in fills],[1,2,3,1,2,3])
+            self.assertEqual(Decimal(state['positions'][0]['cash']),1080)
+            self.assertEqual(app.paper.state(rule)['strategy'],original)
+            self.assertEqual(app.paper.state(rule)['event_total'],6)
+            replayed=portfolio_path([dict(day=str(i),price=str(100 if i<3 else 120)) for i in range(6)],
+                [dict(day=str(i),kind='signal_buy' if i<3 else 'signal_sell') for i in range(6)],'USD',params)
+            self.assertEqual(Decimal(replayed['points'][-1]['account']['equity']),Decimal(1200))
+            for bad in [0,6,True,1.5]:
+                invalid=deepcopy(params);invalid['buy']['parts']=bad
+                with self.assertRaises(ValueError):signals.validate_trade(invalid)
+
     def test_single_stock_templates_and_exact_percent_quote_alerts_survive_restart(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'single.sqlite3';app=App(path)

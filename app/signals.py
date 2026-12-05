@@ -9,7 +9,7 @@ RETURN_DEFAULT = {'enabled': False, 'take_profit': 10.0, 'stop_loss': 5.0, 'prof
 
 def direction_params(config):
     direction = config['direction']
-    return {side:dict((k,v) for k,v in config.items() if k not in ('direction','returns')) | {'enabled': side == direction}
+    return {side:dict((k,v) for k,v in config.items() if k not in ('direction','returns','parts')) | {'enabled': side == direction}
             for side in ('rise', 'fall')}
 
 
@@ -23,6 +23,8 @@ def validate_trade(params):
             raise ValueError('매수·매도의 판단 방향과 사용할 조건을 확인하세요.')
         if any(not isinstance(config.get(k),dict) for k in METRICS) or ('adx' in config and not isinstance(config['adx'],dict)):
             raise ValueError('지표 설정 형식을 확인하세요.')
+        parts=config.get('parts',1)
+        if type(parts) is not int or not 1<=parts<=5:raise ValueError('분할 횟수는 1~5회로 설정하세요.')
         direction = config['direction']
         band=config.get('returns', RETURN_DEFAULT)
         if not isinstance(band,dict) or set(band)!=set(RETURN_DEFAULT) or any(type(band[k]) is not bool for k in ('enabled','profit_enabled','loss_enabled')):
@@ -40,7 +42,7 @@ def validate_trade(params):
             check[direction]['price_ma']=dict(config['price_ma'],enabled=True)
         clean=validate(check)[direction]
         if band['enabled'] and not technical:clean['price_ma']['enabled']=False
-        result[action] = dict(clean,direction=direction,returns=dict(band))
+        result[action] = dict(clean,direction=direction,returns=dict(band),parts=parts)
     if result['buy'] == result['sell']:
         raise ValueError('매수와 매도에 서로 다른 조건을 설정하세요.')
     return result
@@ -70,6 +72,7 @@ def describe_trade(params, action):
         if band['profit_enabled']:parts.append(f"매수가 대비 +{band['take_profit']:g}%")
         if band['loss_enabled']:parts.append(f"매수가 대비 −{band['stop_loss']:g}%")
         text+=(' 또는 ' if text else '')+' / '.join(parts)+' 도달'
+    if config.get('parts',1)>1:text+=' · 새 신호마다 '+str(config['parts'])+'회 분할 중 1회씩'
     return text
 
 

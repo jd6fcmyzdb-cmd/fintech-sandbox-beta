@@ -80,3 +80,8 @@ console.log('Metric picker: selected-only cards, removal, empty state, and depen
 assert.match(html,/<section id="trade-advanced"/);
 assert.doesNotMatch(html,/<details id="trade-advanced"|어떤 상태를 확인할까요/);
 assert.match(html,/<select id="signal-direction" hidden/); // Saved preset direction remains intact without a redundant global question.
+
+context.apply('rsi');byId('trade-parts').value='3';context.switchSide('sell');byId('trade-parts').value='2';context.switchSide('buy');
+assert.equal(Number(byId('trade-parts').value),3);assert.equal(context.build().params.sell.parts,2);
+assert.doesNotMatch(html,/aria-pressed',String\(data.strategy\?\.id===strategy.id\)/);
+assert.match(html,/수정 후 재등록/);assert.match(html,/single-monitored-stock/);

@@ -83,7 +83,7 @@
       if(account&&data.simulation){
         el('replay-initial').textContent=amount(data.simulation.initial);el('replay-equity').textContent=amount(account.equity);
         const pct=Number(account.return_pct);el('replay-return').textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';el('replay-return').classList.toggle('negative',pct<0);
-        el('replay-account-detail').textContent='현금 '+amount(account.cash)+' · 가상 보유 '+Number(account.quantity).toLocaleString('ko-KR',{maximumFractionDigits:4})+'주 · 거래 '+account.trades+'회'+(account.action?' · '+account.action:'');
+        el('replay-account-detail').textContent='현금 '+amount(account.cash)+' · 가상 보유 '+Number(account.quantity).toLocaleString('ko-KR',{maximumFractionDigits:4})+'주 · 거래 '+account.trades+'회 · 매수 '+data.simulation.buy_parts+'분할 / 매도 '+data.simulation.sell_parts+'분할'+(account.action?' · '+account.action:'');
       }
       el('replay-position').textContent=points[through].day+' · '+Number(points[through].price).toLocaleString('ko-KR')+' '+data.currency+' · 신호·거래 '+shown+' / '+data.events.length+'건';
       el('replay-progress').value=String(through);el('replay-toggle').textContent=playing?'일시 정지':through>=points.length-1?'처음부터 재생':'계속 재생';
@@ -112,7 +112,7 @@
         const result=await fetchData(request);if(seq!==token||account!==generation()||!dialog.open)return;
         data=result;el('replay-title').textContent=result.name+' · '+(result.mode==='records'?'실제 운용 기록':'과거 1년 알림 미리 보기');
         el('replay-status').textContent=result.points.length?result.start+' ~ '+result.end+' · 저장된 '+result.points.length+'거래일'+(result.partial?' · 1년 전체 데이터가 없어 확인 가능한 기간만 표시해요.':'')+(result.warmup_missing?' · '+result.warmup_missing+'일은 지표 계산에 필요한 데이터가 부족해요.':''):'저장된 최근 1년 일봉이 아직 없어요. 룰 등록은 완료됐으며 서버가 일봉을 준비한 뒤 다시 볼 수 있어요.';
-        el('replay-note').textContent=result.mode==='records'?'실제 저장된 신호·가상 거래 기록입니다. 차트 선은 일봉이고 표식은 기록의 실제 가격입니다. 날짜 목록에서 관측 시각을 확인하세요. 캐릭터는 마지막 저장 일봉에 위치합니다.':'과거 일봉 종가로 다시 계산한 알림 예시입니다. 실제 장중 알림 시점·횟수와 다를 수 있어요. 가상 자산은 신호 당일 종가에 전액 매수·전량 매도한 경우이며, 소수점 매매·비용 0으로 계산해요. 이미 보유 중인 매수 신호나 동시 매수·매도 신호는 거래하지 않아요. 평단가 기준은 현재 등록값을 과거 전체에 고정 적용하며 실제 주문·푸시·거래 기록을 만들지 않습니다.';
+        el('replay-note').textContent=result.mode==='records'?'실제 저장된 신호·가상 거래 기록입니다. 차트 선은 일봉이고 표식은 기록의 실제 가격입니다. 날짜 목록에서 관측 시각을 확인하세요. 캐릭터는 마지막 저장 일봉에 위치합니다.':'과거 일봉 종가로 다시 계산한 알림 예시입니다. 실제 장중 알림 시점·횟수와 다를 수 있어요. 가상 자산은 신호 당일 종가에 설정한 분할 횟수대로 매매한 결과이며, 소수점 매매·비용 0으로 계산해요. 각 분할 회차는 새로운 신호가 올 때 실행하고, 매수·매도 동시 신호는 거래하지 않아요. 평단가 기준은 현재 등록값을 과거 전체에 고정 적용하며 실제 주문·푸시·거래 기록을 만들지 않습니다.';
         if(!result.points.length)return;
         chart.hidden=false;el('replay-toolbar').hidden=false;el('replay-progress').max=String(result.points.length-1);renderList();
         position=result.mode==='records'?result.points.length-1:0;render();

@@ -10,6 +10,7 @@ import uuid
 from catalog import BY_SYMBOL, supported_symbol
 from market_schedule import calendar
 import signals
+from tranches import execute as execute_tranche
 
 PUSH_BASE = 1_000_000_000_000
 MAX_STRATEGIES = 6
@@ -201,6 +202,7 @@ class Paper:
                 raise ValueError(f'알림 규칙과 가상 매매는 각각 최대 {MAX_STRATEGIES}개까지 운용할 수 있어요.')
             def signature(value):
                 result={k:v for k,v in value.items() if k not in ('name','fee_bps','slippage_bps','source_rule_id')}
+                if result.get('model')=='trade_rule':result['params']=signals.validate_trade(result['params'])
                 for key in ('krw_budget','usd_budget'):
                     result[key]=str(Decimal(result[key]).normalize())
                 return result
@@ -331,10 +333,17 @@ class Paper:
                                    (snapshot['day'],'매수·매도 조건 감시 중 · 같은 상태에서는 반복하지 않아요',strategy['id'],symbol))
                     continue
                 held=Decimal(position['quantity'])>0
-                side='sell' if held and sell else 'buy' if not held and buy else None
+                split_buy=config['model']=='trade_rule' and config['params']['buy'].get('parts',1)>1 and Decimal(position['cash'])>0
+                side='sell' if held and sell else 'buy' if (not held or split_buy) and buy else None
                 pending=''
                 status='가상으로 보유 중 · 팔 조건을 기다려요' if held else '살 조건을 기다리고 있어요'
-                if (sell if held else buy) is None:
+                if config['model']=='trade_rule' and buy and sell:
+                    for action in ('buy','sell'):
+                        self.event(db,strategy['id'],symbol,'signal_'+action,close,dict(side=action,snapshot=snapshot,config=config,note='매수·매도 조건이 동시에 충족되어 가상 거래를 생략했어요.'),now)
+                    db.execute('UPDATE paper_positions SET last_day=?,status=? WHERE strategy_id=? AND symbol=?',(snapshot['day'],'동시 신호 · 가상 거래 생략',strategy['id'],symbol))
+                    continue
+                required=buy if side=='buy' else sell if side=='sell' else sell if held else buy
+                if required is None:
                     status=readings['reason']
                     db.execute('UPDATE paper_positions SET status=? WHERE strategy_id=? AND symbol=?',(status,strategy['id'],symbol))
                     continue
@@ -396,18 +405,29 @@ class Paper:
                     details=dict(side=side,signal_id=pending['signal_id'],signal_as_of=pending['observed'],
                         quote_price=str(price),execution_price=str(execution),quote_as_of=observed,received_at=received,
                         source=quote.get('source','yahoo'),fee_bps='0',slippage_bps='0',cost_model='none')
-                    if side=='buy' and quantity==0 and cash>0:
-                        quantity=cash/execution;cost=cash
-                        details.update(quantity=str(quantity),fee='0',cash_after='0')
-                        cash=Decimal(0);status='가상으로 보유 중 · 팔 조건을 기다려요'
-                        db.execute('DELETE FROM app_settings WHERE name=?',('return-band:'+str(strategy['id'])+':'+symbol,))
-                    elif side=='sell' and quantity>0:
-                        proceeds=quantity*execution
-                        details.update(quantity=str(quantity),fee='0',realized_pnl=str(proceeds-cost),trade_return_pct=str((proceeds/cost-1)*100),cash_after=str(cash+proceeds))
-                        cash+=proceeds;quantity=cost=Decimal(0);status='살 조건을 기다리고 있어요'
+                    if config['model']=='trade_rule':
+                        key='split-plan:'+str(strategy['id'])+':'+symbol
+                        saved=db.execute('SELECT value FROM app_settings WHERE name=?',(key,)).fetchone()
+                        plan=json.loads(saved['value']) if saved else {}
+                        cash,quantity,cost,plan,filled,status,fill=execute_tranche(side,execution,cash,quantity,cost,config['params'],plan)
+                        if filled:
+                            details.update(fill,fee='0',summary=status)
+                            self.event(db,strategy['id'],symbol,'fill_'+side,observed,details,now)
+                            db.execute('INSERT INTO app_settings(name,value) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value',(key,json.dumps(plan)))
+                            if side=='buy':db.execute('DELETE FROM app_settings WHERE name=?',('return-band:'+str(strategy['id'])+':'+symbol,))
                     else:
-                        raise ValueError('가상 포지션 상태가 일치하지 않습니다.')
-                    self.event(db,strategy['id'],symbol,'fill_'+side,observed,details,now)
+                        if side=='buy' and quantity==0 and cash>0:
+                            quantity=cash/execution;cost=cash
+                            details.update(quantity=str(quantity),fee='0',cash_after='0')
+                            cash=Decimal(0);status='가상으로 보유 중 · 팔 조건을 기다려요'
+                            db.execute('DELETE FROM app_settings WHERE name=?',('return-band:'+str(strategy['id'])+':'+symbol,))
+                        elif side=='sell' and quantity>0:
+                            proceeds=quantity*execution
+                            details.update(quantity=str(quantity),fee='0',realized_pnl=str(proceeds-cost),trade_return_pct=str((proceeds/cost-1)*100),cash_after=str(cash+proceeds))
+                            cash+=proceeds;quantity=cost=Decimal(0);status='살 조건을 기다리고 있어요'
+                        else:
+                            raise ValueError('가상 포지션 상태가 일치하지 않습니다.')
+                        self.event(db,strategy['id'],symbol,'fill_'+side,observed,details,now)
                     pending=None
                 db.execute('UPDATE paper_positions SET cash=?,quantity=?,cost=?,last_price=?,last_quote=?,pending=?,status=? WHERE strategy_id=? AND symbol=?',
                     (str(cash),str(quantity),str(cost),str(price),observed,json.dumps(pending) if pending else '',status,strategy['id'],symbol))
