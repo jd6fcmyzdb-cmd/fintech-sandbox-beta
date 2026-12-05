@@ -335,3 +335,6 @@ DB 조회는 인증된 사용자 영역에만 접근하며 프론트엔드가 �
 
 ### Inline personal templates and directional examples
 Saved personal templates now appear as name buttons alongside built-in examples, scoped to the signed-in account. The rise example combines SMA20/SMA60, RSI >=55 and ADX >=25 with +DI dominance on entry; the fall example applies the mirrored RSI <=45 and -DI combination on exit. The opposite side uses the SMA20 recovery/breakdown condition. These editable examples are not empirically optimized or a guarantee of returns. Existing saved rule and trade records are unchanged.
+
+### Select indicators before editing sliders
+The buy/sell editor offers a single metric picker and shows only enabled metric cards in a vertical stack. A new personal template starts without technical metrics, while example presets load their selections and thresholds together. Deselecting a metric excludes it from the rule while retaining its draft threshold. Reference-average exit bands automatically reveal and enable the average-price prerequisite; the stored quote is only an editable starting value, not the users actual cost basis. RSI14, previous20-day volume and ADX/DI dependencies remain explicit. UI-only change; no existing stored strategies or events are modified.

@@ -63,3 +63,16 @@ buttons[0].onclick();assert.equal(personalById('paper-name').value,'<img src=x> 
 personalContext.draft().buy.rsi.value=99;assert.equal(savedParams.buy.rsi.value,55);
 templateState.paper.templates=[];personalContext.render();assert.equal(personalById('personal-template-buttons').children.length,0);
 console.log('Distinct rise/fall presets and account-private inline template buttons passed');
+
+const visibilityNodes=new Map(),visibilityById=id=>{if(!visibilityNodes.has(id))visibilityNodes.set(id,{hidden:false,checked:false,textContent:''});return visibilityNodes.get(id);};
+const visibilityContext=vm.createContext({byId:visibilityById,signalFields:{price_ma:[],rsi:[],ma_cross:[],volume:[],adx:[]}});
+vm.runInContext(html.slice(html.indexOf('function updateMetricVisibility('),html.indexOf('function updatePaperSelection(){'))+';globalThis.show=updateMetricVisibility;',visibilityContext);
+const selection={price_ma:{enabled:true},rsi:{enabled:true},ma_cross:{enabled:false},volume:{enabled:true},adx:{enabled:false}};
+visibilityContext.show(selection);
+assert.equal([...visibilityNodes.entries()].filter(([id,node])=>id.endsWith('-card')&&!node.hidden).length,3);
+assert.equal(visibilityById('signal-ma_cross-card').hidden,true);assert.equal(visibilityById('reference-average-control').hidden,true);
+selection.rsi.enabled=false;visibilityContext.show(selection);assert.equal(visibilityById('signal-rsi-card').hidden,true);
+for(const value of Object.values(selection))value.enabled=false;visibilityContext.show(selection);assert.equal(visibilityById('signal-selection-empty').hidden,false);
+visibilityById('return-use').checked=true;visibilityContext.show(selection);assert.equal(visibilityById('reference-average-control').hidden,false);assert.equal(visibilityById('return-controls').hidden,false);
+assert.match(html,/id="signal-metric-picker"/);assert.match(html,/基本|기본값 · 내 평균 매수가/);
+console.log('Metric picker: selected-only cards, removal, empty state, and dependent average controls passed');
