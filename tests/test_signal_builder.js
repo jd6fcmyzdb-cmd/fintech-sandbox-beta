@@ -76,3 +76,7 @@ for(const value of Object.values(selection))value.enabled=false;visibilityContex
 visibilityById('return-use').checked=true;visibilityContext.show(selection);assert.equal(visibilityById('reference-average-control').hidden,false);assert.equal(visibilityById('return-controls').hidden,false);
 assert.match(html,/id="signal-metric-picker"/);assert.match(html,/基本|기본값 · 내 평균 매수가/);
 console.log('Metric picker: selected-only cards, removal, empty state, and dependent average controls passed');
+
+assert.match(html,/<section id="trade-advanced"/);
+assert.doesNotMatch(html,/<details id="trade-advanced"|어떤 상태를 확인할까요/);
+assert.match(html,/<select id="signal-direction" hidden/); // Saved preset direction remains intact without a redundant global question.

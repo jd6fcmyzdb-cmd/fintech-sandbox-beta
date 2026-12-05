@@ -10,3 +10,19 @@ for(const width of [280,700]){
  assert.ok(groups.every(g=>g.events.every(e=>e.kind.endsWith(g.side))));
 }
 console.log('Replay chart: compact persistent callouts retain every signal, map dates and separate sides');
+
+(async()=>{
+ const {createMusic}=require('../app/rule_replay.js');let started=0,stopped=0,closed=0;
+ globalThis.AudioContext=class {
+  constructor(){this.state='running';this.sampleRate=8000;this.destination={};}
+  async resume(){}
+  createBuffer(channels,length){return {getChannelData(){return new Float32Array(length);}};}
+  createBufferSource(){return {connect(){},disconnect(){},start(){started++;},stop(){stopped++;}};}
+  async close(){closed++;}
+ };
+ const music=createMusic();assert.equal(await music.start(),false);
+ music.setEnabled(true);assert.equal(await music.start(),true);assert.equal(await music.start(),false);assert.equal(started,1);
+ music.stop();assert.equal(stopped,1);await music.start();assert.equal(started,2);music.dispose();assert.equal(stopped,2);assert.equal(closed,1);
+ delete globalThis.AudioContext;
+ console.log('Original background music: opt-in, one audio source, pause and close cleanup passed');
+})().catch(error=>{console.error(error);process.exitCode=1;});

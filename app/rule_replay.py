@@ -10,6 +10,30 @@ import signals
 LABELS = {'signal_buy':'매수 신호 발생', 'signal_sell':'매도 신호 발생', 'fill_buy':'가상 매수', 'fill_sell':'가상 매도'}
 
 
+def portfolio_path(points, events, currency):
+    """Illustrative close-price execution, fractional units, no fees; no DB writes."""
+    initial=Decimal('1000000' if currency=='KRW' else '1000')
+    cash=initial;quantity=Decimal(0);trades=0
+    by_day={}
+    for event in events:by_day.setdefault(event['day'],[]).append(event)
+    path=[];annotated=[]
+    for point in points:
+        price=Decimal(point['price']);daily=by_day.get(point['day'],[])
+        sides={e['kind'] for e in daily};action=''
+        if len(sides)>1:action='매수·매도 동시 신호 · 가상 거래 생략'
+        elif 'signal_buy' in sides:
+            if quantity:action='이미 보유 중 · 추가 매수 생략'
+            else:quantity=cash/price;cash=Decimal(0);trades+=1;action='전액 가상 매수'
+        elif 'signal_sell' in sides:
+            if quantity:cash=quantity*price;quantity=Decimal(0);trades+=1;action='전량 가상 매도'
+            else:action='보유 주식 없음 · 매도 생략'
+        equity=cash+quantity*price
+        account=dict(equity=str(equity),cash=str(cash),quantity=str(quantity),return_pct=str((equity/initial-1)*100),trades=trades,action=action)
+        path.append(dict(point,account=account))
+        annotated.extend(dict(e,account=account) for e in daily)
+    return dict(points=path,events=annotated,simulation=dict(initial=str(initial),currency=currency,execution='signal_day_close',fractional=True,fees=0))
+
+
 def replay(app, strategy_id, symbol=None, mode='history', today=None):
     if type(strategy_id) is not int or not 0 < strategy_id < 2**63 or mode not in ('history','records'):
         raise ValueError('차트로 볼 등록 룰을 선택하세요.')
@@ -57,4 +81,5 @@ def replay(app, strategy_id, symbol=None, mode='history', today=None):
             if action=='sell' and band_hit:summaries.append('등록한 평단가 '+str(average)+' 기준 상승·하락 한도 도달')
             result['events'].append(dict(id=bar['day']+'-'+action,day=bar['day'],price=str(bar['price']),kind='signal_'+action,
                                          label=LABELS['signal_'+action],summary=' / '.join(summaries)))
+    result.update(portfolio_path(result['points'],result['events'],result['currency']))
     return result

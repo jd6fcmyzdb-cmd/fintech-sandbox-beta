@@ -1,6 +1,7 @@
 from contextlib import closing
 from copy import deepcopy
 from datetime import date, timedelta, datetime
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -10,12 +11,29 @@ import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'app'))
 from server import App
-from rule_replay import replay
+from rule_replay import replay, portfolio_path
 from test_trade_rules import trade_params
 from test_signals import bars
 import signals
 
 class ReplayTests(unittest.TestCase):
+    def test_virtual_assets_follow_signals_with_no_duplicate_buys_or_empty_sells(self):
+        points=[dict(day=str(i),price=str(p)) for i,p in enumerate([100,110,120,90])]
+        events=[dict(day=str(i),kind=k,id=str(i)) for i,k in enumerate(['signal_buy','signal_buy','signal_sell','signal_sell'])]
+        result=portfolio_path(points,events,'KRW')
+        accounts=[p['account'] for p in result['points']]
+        self.assertEqual([Decimal(a['equity']) for a in accounts],list(map(Decimal,['1000000','1100000','1200000','1200000'])))
+        self.assertEqual([a['trades'] for a in accounts],[1,1,2,2])
+        self.assertEqual(Decimal(accounts[-1]['return_pct']),Decimal(20))
+        self.assertIn('추가 매수 생략',result['events'][1]['account']['action'])
+        self.assertEqual(Decimal(accounts[-1]['quantity']),0)
+        usd=portfolio_path(points,events,'USD');self.assertEqual(Decimal(usd['points'][-1]['account']['equity']),1200)
+        conflict=portfolio_path(points,[dict(day='0',kind='signal_buy'),dict(day='0',kind='signal_sell')],'KRW')
+        self.assertTrue(all(Decimal(p['account']['equity'])==1000000 for p in conflict['points']))
+        self.assertEqual(conflict['points'][-1]['account']['trades'],0)
+        loss=portfolio_path(points,[dict(day='0',kind='signal_buy'),dict(day='3',kind='signal_sell')],'KRW')
+        self.assertEqual(Decimal(loss['points'][-1]['account']['return_pct']),-10)
+
     def test_saved_rule_only_no_lookahead_and_no_record_mutations(self):
         with tempfile.TemporaryDirectory() as directory:
             app=App(Path(directory)/'a.sqlite3');app.save_symbols([dict(symbol='005930')])
