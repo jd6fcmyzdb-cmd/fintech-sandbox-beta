@@ -1,0 +1,60 @@
+"""Read-only historical signal replay. Never creates trades or sends notifications."""
+from contextlib import closing
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+import json
+from catalog import BY_SYMBOL, supported_symbol
+import signals
+
+LABELS = {'signal_buy':'매수 신호 발생', 'signal_sell':'매도 신호 발생', 'fill_buy':'가상 매수', 'fill_sell':'가상 매도'}
+
+
+def replay(app, strategy_id, symbol=None, mode='history', today=None):
+    if type(strategy_id) is not int or not 0 < strategy_id < 2**63 or mode not in ('history','records'):
+        raise ValueError('차트로 볼 등록 룰을 선택하세요.')
+    with closing(app.db()) as db:
+        strategy=db.execute('SELECT config FROM paper_strategies WHERE id=?',(strategy_id,)).fetchone()
+        if not strategy:raise ValueError('내 계정에 등록된 룰만 볼 수 있어요.')
+        config=json.loads(strategy['config'])
+        symbols=[r[0] for r in db.execute('SELECT symbol FROM paper_positions WHERE strategy_id=? ORDER BY symbol',(strategy_id,))]
+        symbol=supported_symbol(symbol or (symbols[0] if symbols else None))
+        if symbol not in symbols:raise ValueError('이 룰에 등록한 종목을 선택하세요.')
+        records=[dict(r) for r in db.execute("SELECT id,kind,observed,created,details FROM paper_events WHERE strategy_id=? AND symbol=? AND kind IN ('signal_buy','signal_sell','fill_buy','fill_sell') ORDER BY observed,id",(strategy_id,symbol))] if mode=='records' else []
+    today=today or datetime.now(ZoneInfo('Asia/Seoul')).date()
+    cutoff=(today-timedelta(days=365)).isoformat()
+    bars=[dict(b) for b in app.market.daily_history(symbol)[-750:] if b['day']<=today.isoformat()]
+    # Keep warm-up bars outside the display window and the original OHLCV data.
+    points=[dict(day=b['day'],price=str(b['price'])) for b in bars if b['day']>=cutoff]
+    result=dict(strategy_id=strategy_id,symbol=symbol,name=BY_SYMBOL[symbol]['name'],currency=BY_SYMBOL[symbol]['currency'],
+                rule_name=config.get('name') or '내 투자룰',mode=mode,points=points,events=[],requested_start=cutoff,
+                start=points[0]['day'] if points else None,end=points[-1]['day'] if points else None,
+                warmup_missing=0,interval='1d',partial=not points or not bars or bars[0]['day']>(today-timedelta(days=358)).isoformat())
+    if mode=='records':
+        zone=ZoneInfo('Asia/Seoul' if BY_SYMBOL[symbol]['region']=='KR' else 'America/New_York')
+        for r in records:
+            d=json.loads(r['details']);day=datetime.fromtimestamp(r['observed'],zone).date().isoformat()
+            if day<cutoff or day>today.isoformat():continue
+            result['events'].append(dict(id=str(r['id']),day=day,kind=r['kind'],label=LABELS[r['kind']],
+                price=d.get('execution_price') or d.get('snapshot',{}).get('price'),observed=r['observed'],created=r['created'],
+                summary=d.get('summary') or LABELS[r['kind']]))
+        return result
+    if config['model']!='trade_rule':raise ValueError('과거 신호 재생은 매수·매도 룰에서 이용해 주세요.')
+    params=signals.validate_trade(config['params'])
+    average=Decimal(config['reference_average']) if config.get('reference_average') else None
+    prior_band=False
+    for i,bar in enumerate(bars):
+        band,reading=signals.return_match(params['sell'],Decimal(str(bar['price'])),average)
+        if bar['day']<cutoff:
+            prior_band=band;continue
+        buy,sell,readings=signals.trade_decision(params,dict(day=bar['day']),bars[:i+1])
+        if buy is None or sell is None:result['warmup_missing']+=1
+        band_hit=bool(band and not prior_band);prior_band=band
+        for action,hit in [('buy',buy),('sell',sell or band_hit)]:
+            if not hit:continue
+            summaries=[]
+            if (buy if action=='buy' else sell):summaries.append(signals.describe_trade({**params,action:{**params[action],'returns':dict(signals.RETURN_DEFAULT)}},action))
+            if action=='sell' and band_hit:summaries.append('등록한 평단가 '+str(average)+' 기준 상승·하락 한도 도달')
+            result['events'].append(dict(id=bar['day']+'-'+action,day=bar['day'],price=str(bar['price']),kind='signal_'+action,
+                                         label=LABELS['signal_'+action],summary=' / '.join(summaries)))
+    return result

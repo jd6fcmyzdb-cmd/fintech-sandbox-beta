@@ -36,6 +36,7 @@ from reporting import alert_message, korea_time, WEEKLY_ID_BASE
 from capture_ai import CaptureAI, CaptureLimit, CONSENT_VERSION
 from workers import Worker
 from chart_context import chart_context
+from rule_replay import replay as rule_replay
 
 ROOT = Path(__file__).resolve().parent
 OCR_BASE = '/assets/ocr/6.0.1/'
@@ -689,13 +690,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
         if path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
-        elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/capture.js', '/push_recovery.js', '/charts.js',
+        elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/capture.js', '/push_recovery.js', '/charts.js', '/rule_replay.js',
                             '/apple-touch-icon-v2.png', '/icon-192-v2.png', '/icon-512-v2.png'):
             mime = {'/sw.js': 'text/javascript; charset=utf-8',
                     '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml',
                     '/capture.js': 'text/javascript; charset=utf-8',
                     '/push_recovery.js': 'text/javascript; charset=utf-8',
                     '/charts.js': 'text/javascript; charset=utf-8',
+                    '/rule_replay.js': 'text/javascript; charset=utf-8',
                     '/apple-touch-icon-v2.png': 'image/png', '/icon-192-v2.png': 'image/png',
                     '/icon-512-v2.png': 'image/png'}
             self.send_data(200, (ROOT / path[1:]).read_bytes(), mime[path])
@@ -829,6 +831,17 @@ class Handler(BaseHTTPRequestHandler):
                 app.save_rule(data)
             elif self.path == '/api/rules/batch':
                 return self.reply(app.save_rule_batch(data))
+            elif self.path == '/api/paper/replay':
+                if not isinstance(self.server.market,SharedMarket):
+                    return self.reply({'error':'저장된 실제 일봉이 연결되지 않았어요.'},503)
+                if not self.server.limits.allow(('replay-user',user['id']),4,60):
+                    return self.reply({'error':'차트 계산은 분당 4회까지 가능해요. 잠시 후 다시 확인하세요.'},429)
+                if not self.server.replay_slot.acquire(blocking=False):
+                    return self.reply({'error':'다른 차트를 계산 중이에요. 잠시 후 다시 시도하세요.'},429)
+                try:
+                    return self.reply(rule_replay(app,data.get('id'),data.get('symbol'),data.get('mode','history')))
+                finally:
+                    self.server.replay_slot.release()
             elif self.path == '/api/paper/start':
                 if app.demo or not isinstance(self.server.market, SharedMarket):
                     raise ValueError('실제 시세 캐시가 연결된 앱에서 가상 투자를 시작할 수 있습니다.')
@@ -932,6 +945,7 @@ class SandboxServer(ThreadingHTTPServer):
         self.push = Push(self.accounts, auto_subject=self.public_origin
                          if os.getenv('SANDBOX_AUTO_PUSH') == '1' else '')
         self.auth_slots = threading.BoundedSemaphore(2)
+        self.replay_slot = threading.BoundedSemaphore(1)
         self.connections = threading.BoundedSemaphore(32)
         self.limits = RateLimiter()
         self.portfolios = {}

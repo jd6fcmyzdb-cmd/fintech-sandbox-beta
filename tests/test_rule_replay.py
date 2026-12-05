@@ -1,0 +1,76 @@
+from contextlib import closing
+from copy import deepcopy
+from datetime import date, timedelta, datetime
+from pathlib import Path
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+import json
+import sys
+import tempfile
+import unittest
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'app'))
+from server import App
+from rule_replay import replay
+from test_trade_rules import trade_params
+from test_signals import bars
+import signals
+
+class ReplayTests(unittest.TestCase):
+    def test_saved_rule_only_no_lookahead_and_no_record_mutations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app=App(Path(directory)/'a.sqlite3');app.save_symbols([dict(symbol='005930')])
+            params=trade_params()
+            rule=app.paper.start(dict(name='검증',model='trade_rule',params=params,symbols=['005930']))['id']
+            rows=bars([100]*25+[90,120,90,125],'2026-12-04')
+            app.market=SimpleNamespace(daily_history=lambda symbol:rows)
+            before=app.paper.state(rule)
+            result=replay(app,rule,today=date(2026,12,5))
+            expected=[]
+            for i,row in enumerate(rows):
+                buy,sell,_=signals.trade_decision(signals.validate_trade(params),dict(day=row['day']),rows[:i+1])
+                if buy:expected.append((row['day'],'signal_buy'))
+                if sell:expected.append((row['day'],'signal_sell'))
+            self.assertEqual([(e['day'],e['kind']) for e in result['events']],expected)
+            self.assertTrue(result['partial']);self.assertGreater(result['warmup_missing'],0)
+            self.assertEqual(app.paper.state(rule),before)
+            prefix=deepcopy(rows[:-1]);app.market.daily_history=lambda symbol:prefix
+            earlier=replay(app,rule,today=date(2026,12,5))
+            self.assertEqual(earlier['events'],[e for e in result['events'] if e['day']<=prefix[-1]['day']])
+            with self.assertRaises(ValueError):replay(app,rule,symbol='AAPL')
+            other=App(Path(directory)/'other.sqlite3');other.market=app.market
+            with self.assertRaises(ValueError):replay(other,rule)
+
+    def test_return_band_crossing_warmup_and_actual_records_are_separate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app=App(Path(directory)/'a.sqlite3');app.save_symbols([dict(symbol='005930')])
+            params=trade_params();params['sell']['rsi']['enabled']=False
+            params['sell']['returns']=dict(enabled=True,take_profit=10,stop_loss=5,profit_enabled=True,loss_enabled=True)
+            rule=app.paper.start(dict(model='trade_rule',params=params,symbols=['005930'],reference_average='100'))['id']
+            rows=bars([100]*25+[110,111,100,95,94],'2026-12-04')
+            app.market=SimpleNamespace(daily_history=lambda symbol:rows)
+            result=replay(app,rule,today=date(2026,12,5))
+            sells=[e for e in result['events'] if e['kind']=='signal_sell']
+            self.assertEqual([e['price'] for e in sells],['110','95'])
+            stamp=datetime(2026,12,4,15,30,tzinfo=ZoneInfo('Asia/Seoul')).timestamp()
+            with closing(app.db()) as db,db:
+                app.paper.event(db,rule,'005930','signal_sell',stamp,dict(snapshot=dict(price='95'),summary='실제 관측 조건'),stamp+10)
+            records=replay(app,rule,mode='records',today=date(2026,12,5))
+            self.assertEqual(len(records['events']),1);self.assertEqual(records['events'][0]['summary'],'실제 관측 조건')
+            self.assertEqual(records['events'][0]['observed'],stamp)
+            app.market.daily_history=lambda symbol:[]
+            empty=replay(app,rule,today=date(2026,12,5));self.assertEqual(empty['points'],[])
+            self.assertEqual(app.paper.state(rule)['event_total'],1)
+
+    def test_one_year_window_keeps_earlier_warmup_and_excludes_future(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app=App(Path(directory)/'a.sqlite3');app.save_symbols([dict(symbol='005930')])
+            params=trade_params();params['buy']['rsi']['enabled']=False;params['buy']['ma_cross']=dict(enabled=True,fast=20,slow=250)
+            rule=app.paper.start(dict(model='trade_rule',params=params,symbols=['005930']))['id']
+            rows=bars([100+i%70 for i in range(600)],'2026-12-08')
+            app.market=SimpleNamespace(daily_history=lambda symbol:rows)
+            result=replay(app,rule,today=date(2026,12,5))
+            self.assertGreaterEqual(result['start'],'2025-12-05');self.assertLessEqual(result['end'],'2026-12-05')
+            self.assertFalse(result['partial']);self.assertEqual(result['warmup_missing'],0)
+            self.assertTrue(all(e['day']<=result['end'] for e in result['events']))
+
+if __name__=='__main__':unittest.main()

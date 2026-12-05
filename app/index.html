@@ -693,6 +693,7 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 #workspace[data-compact-rules=true]>.metrics,#workspace[data-compact-rules=true]>.page-heading{display:none}#paper-panel[data-workspace=list]>.panel-heading .section-kicker,#paper-panel[data-workspace=detail]>.panel-heading .section-kicker,#paper-active-overview>p{display:none}
 .personal-template-buttons{display:contents}.personal-template{border-style:dashed!important;overflow-wrap:anywhere}
 #signal-metric-picker{min-width:0;border:1px solid #d7dfed;border-radius:14px;padding:18px;margin:18px 0;background:#f7f9ff}#signal-metric-picker legend{font-weight:800;padding:0 8px}.metric-choice-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.metric-choice{display:flex;align-items:center;justify-content:center;gap:9px;padding:12px;border:1px solid #d7dfed;border-radius:10px;background:white;font-weight:700;min-width:0}.metric-choice:has(input:checked){background:#eaf0ff;border-color:#536bce}.metric-choice input{width:20px;height:20px;min-height:20px;flex:none}.signal-editor-grid{grid-template-columns:minmax(0,1fr)}.selected-metric-title{font-size:18px;text-align:center;margin:0 0 12px}#signal-selection-count{font-weight:800;color:#274a9d;margin-bottom:0}#reference-average-control{max-width:none} @media(max-width:600px){.metric-choice-list{grid-template-columns:minmax(0,1fr)}#signal-metric-picker{padding:12px}.metric-choice{justify-content:flex-start}}
+#rule-replay-dialog{width:min(960px,calc(100vw - 24px));max-width:960px;max-height:90dvh;overflow:auto;border:0;border-radius:22px;padding:24px;color:#182c49;box-shadow:0 22px 90px #101c4855}#rule-replay-dialog::backdrop{background:rgba(16,26,49,.58)}.replay-heading{position:sticky;top:-24px;z-index:2;background:white;padding:10px 0;display:flex;align-items:center;justify-content:space-between;gap:12px}.replay-heading h2{font-size:23px;margin:0}#replay-close{flex:none;width:42px;height:42px;min-height:42px;padding:0;background:#edf1fa;color:#243b61;font-size:28px}#replay-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.replay-scrub{flex:1;min-width:160px;font-size:12px}.replay-scrub input{width:100%}#replay-chart{width:100%;height:430px;min-width:0}#replay-chart svg{display:block;width:100%;height:430px}#replay-position,#replay-complete{font-weight:800;color:#2e459c}#replay-detail{padding:12px;border-radius:12px;background:#f0f4ff;overflow-wrap:anywhere;font-size:13px;line-height:1.8;max-height:150px;overflow:auto}#replay-events{list-style:none;margin:12px 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:220px;overflow:auto}.replay-event{width:100%;font-size:12px;padding:9px;min-height:40px;background:#e9f6f1;color:#14624e;border:1px solid #c9e9db}.replay-event.sell{background:#fff0f3;color:#a53550;border-color:#f0ccd5}#replay-events>li{display:block;padding:0;margin:0;border:0;min-height:0;background:transparent}#replay-events .pending{opacity:.45}#replay-events .selected button{outline:2px solid #4054bd}#replay-note{font-size:12px;line-height:1.8;color:#4e5f78}.replay-record-actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.replay-record-actions button{font-size:13px}@media(max-width:600px){#rule-replay-dialog{padding:14px;border-radius:16px}.replay-heading{top:-14px}.replay-heading h2{font-size:18px}#replay-events{grid-template-columns:minmax(0,1fr)}#replay-toolbar button{font-size:12px;padding:9px}.replay-record-actions{display:grid}}
 </style>
 </head>
 <body>
@@ -763,14 +764,17 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 <footer class="workspace-footer"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><div>투자 판단은 내가, 조건 확인은 Fintech Sandbox가. 자동으로 주문하지 않습니다.<p id="mode"></p></div></footer>
 </div>
 </main>
+<dialog id="rule-replay-dialog" aria-labelledby="replay-title"><div class="replay-heading"><h2 id="replay-title">과거 1년 알림 미리 보기</h2><button id="replay-close" type="button" aria-label="차트 닫기">×</button></div><p id="replay-status" role="status"></p><div id="replay-toolbar" hidden><button id="replay-toggle" type="button" class="secondary">일시 정지</button><button id="replay-finish" type="button" class="secondary">전체 결과 보기</button><label class="replay-scrub">시점 이동<input id="replay-progress" type="range" min="0" max="1" value="0" step="1"></label></div><button id="replay-retry" type="button" class="secondary" hidden>다시 불러오기</button><div id="replay-chart"></div><p id="replay-position" role="status"></p><p id="replay-complete" hidden></p><p id="replay-detail" aria-live="polite">말풍선 또는 날짜를 누르면 조건 설명이 표시돼요.</p><details id="replay-event-details" open><summary>전체 신호·거래 날짜</summary><ul id="replay-events"></ul></details><p id="replay-note"></p></dialog>
 <script src="/capture.js"></script>
 <script src="/push_recovery.js"></script>
 <script src="/charts.js"></script>
+<script src="/rule_replay.js"></script>
 <script>
 const byId = id => document.getElementById(id);
 const types = {above: '목표가 이상', below: '목표가 이하', stop: '산 가격보다 내려감', profit: '산 가격보다 올라감', indicators: '여러 주가 상태'};
 const deliveryLabels = {app: '앱 기록', pending: '이메일 대기', sending: '이메일 전송 중', sent: '이메일 발송', failed: '이메일 발송 실패'};
 let state;
+let ruleReplay=null;
 let ruleMode='paper';
 let paperWorkspaceView='list',simulationOffer=null;
 let latestAlert = null;
@@ -858,7 +862,7 @@ function updateInstallGuide() {
 updateInstallGuide();
 
 function showAccount(username) {
-  if (username !== currentUser) { accountGeneration++; lastVisitRenewal=0; loadCaptureConsent(username); }
+  if (username !== currentUser) { ruleReplay?.close(); accountGeneration++; lastVisitRenewal=0; loadCaptureConsent(username); }
   currentUser = username;
   document.body.classList.toggle('signed-in', Boolean(username));
   byId('sidebar').hidden = !username;
@@ -2116,7 +2120,7 @@ byId('simulation-source').addEventListener('change',updateSimulationSource);
 form('paper-form',async()=>{
   if(!byId('custom-rule-creator').hidden)return savePersonalRule();
   if(!selectedRuleSymbols.size)throw new Error('위에서 종목 하나를 선택해 주세요.');
-  const result=await api('paper/start',paperInput());paperViewSequence++;paperAdding=false;paperDetail=null;paperEventRows=[];updatePaperModel();await refresh();await loadPaperDetail(result.id);showSimulationOffer(result.id);
+  const result=await api('paper/start',paperInput());paperViewSequence++;paperAdding=false;paperDetail=null;paperEventRows=[];updatePaperModel();await refresh();await loadPaperDetail(result.id);showSimulationOffer(result.id);ruleReplay.open(result.id,simulationOffer?.symbol,'history');
   return '매수·매도 룰을 등록했어요. 가상 매매도 함께 시작할 수 있어요.';
 });
 form('simulation-form',async()=>{
@@ -2158,6 +2162,12 @@ function renderSignalDetail(root,data,moment){
   else if(c.params.rise.enabled && c.params.fall.enabled)totals.append(textNode('strong','상승 신호 '+(progress.signal_buy || 0)+'건'),textNode('strong','하락 신호 '+(progress.signal_sell || 0)+'건'));
   else totals.append(textNode('strong','조건 포착 '+(progress[c.params.rise.enabled?'signal_buy':'signal_sell'] || 0)+'건'));
   root.append(totals);
+  const replayActions=textNode('div','','replay-record-actions');
+  for(const position of data.positions || []){
+    const button=textNode('button',(position.name || position.symbol)+' · 신호·가상 매매 차트','secondary');button.type='button';button.onclick=()=>ruleReplay.open(strategy.id,position.symbol,'records');replayActions.append(button);
+  }
+  if(trade&&!simulate){const button=textNode('button','과거 1년 알림 다시 보기','secondary');button.type='button';button.onclick=()=>ruleReplay.open(strategy.id,data.positions?.[0]?.symbol,'history');replayActions.append(button);}
+  root.append(replayActions);
   root.append(moreDetails('signal-config-'+strategy.id,'등록한 조건',...Object.entries(c.params).filter(([side,config])=>config.enabled).map(([side,config])=>textNode('p',(trade?(side==='buy'?'매수 조건: ':'매도 조건: '):'')+signalSummary(config,trade?config.direction:side,trade?recordAverage(data):null,data.positions?.[0]?.symbol))),textNode('small','등록 시각 '+moment(strategy.created)+' · 신호 시각은 거래소 장 마감 기준입니다.')));
   if(trade && !simulate){const copy=textNode('button','이 룰을 시뮬레이터로 불러오기','secondary');copy.type='button';copy.onclick=()=>chooseSimulationSource(strategy.id);root.append(copy);}
   if(trade && c.params.sell.returns?.enabled){const average=recordAverage(data),symbol=data.positions?.[0]?.symbol;root.append(textNode('p',average?'현재 수익·손실 기준 · '+signalSummary({...c.params.sell,price_ma:{enabled:false},rsi:{enabled:false},ma_cross:{enabled:false},volume:{enabled:false},adx:{enabled:false}},c.params.sell.direction,average,symbol):'가상 매수 후 실제 가상 체결가로 수익·손실 목표 가격을 계산해요.','signal-summary'));}
@@ -2266,7 +2276,7 @@ function renderPaper(){
       if(p.next_session_open)positionDetail.append(textNode('small','이 신호의 다음 정규장 시작 · '+moment(p.next_session_open)));
       positionDetail.append(textNode('small','신호 유효 기한 · '+moment(p.pending.expires)+' · 그때까지 유효 시세가 없으면 거래하지 않아요.'));
     }
-    const chartButton=textNode('button','내 매수·매도 기준선 보기','secondary');chartButton.type='button';chartButton.onclick=()=>openStockChart(p.symbol,{strategy_id:data.strategy.id});item.append(positionDetail,chartButton);
+    const chartButton=textNode('button','신호·가상 매매 차트 보기','secondary');chartButton.type='button';chartButton.onclick=()=>ruleReplay.open(data.strategy.id,p.symbol,'records');item.append(positionDetail,chartButton);
     root.append(item);
   }
   const recordGroup=moreDetails('paper-records-'+data.strategy.id,'신호·가상 매매 기록 '+data.event_total+'건');root.append(recordGroup);
@@ -2288,7 +2298,7 @@ function renderPaper(){
     if(d.signal_as_of)details.append(textNode('p','조건을 확인한 날짜·시각 '+moment(d.signal_as_of)));
     if(d.quote_as_of)details.append(textNode('p','가상 매매에 사용한 시세 '+moment(d.quote_as_of)+' · 서버 수신 '+moment(d.received_at)));
     if(d.note)details.append(textNode('p',d.note));
-    if(e.symbol && ['signal_buy','signal_sell','fill_buy','fill_sell'].includes(e.kind)){const chartButton=textNode('button','차트에서 이 기록 보기','quiet');chartButton.type='button';chartButton.onclick=()=>openStockChart(e.symbol,{strategy_id:data.strategy.id,event_id:'paper-'+e.id});row.append(chartButton);}
+    if(e.symbol && ['signal_buy','signal_sell','fill_buy','fill_sell'].includes(e.kind)){const chartButton=textNode('button','차트에서 이 기록 보기','quiet');chartButton.type='button';chartButton.onclick=()=>ruleReplay.open(data.strategy.id,e.symbol,'records');row.append(chartButton);}
     row.append(details);recordGroup.append(row);
   }
   recordGroup.append(textNode('small','표시 '+paperEventRows.length+'건 / 전체 '+data.event_total+'건 · 이 기록은 계정에 계속 보관해요.'));
@@ -2436,6 +2446,7 @@ byId('logout').onclick = event => run(event.currentTarget, async () => {
 byId('workspace-retry').onclick = event => run(event.currentTarget, async () => {
   await loadCatalog(); await refresh(); return '내 투자 정보를 불러왔습니다.';
 });
+ruleReplay=RuleReplay.mount(request=>api('paper/replay',request),()=>accountGeneration);
 const stockCharts=StockCharts.mount(symbol=>api('chart',{symbol}));
 function openStockChart(symbol,focus){setView('market',true);return stockCharts.open(symbol,focus);}
 api('session').then(async ({username}) => {
