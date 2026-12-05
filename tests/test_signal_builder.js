@@ -87,3 +87,11 @@ assert.doesNotMatch(html,/aria-pressed',String\(data.strategy\?\.id===strategy.i
 assert.match(html,/수정 후 재등록/);assert.match(html,/single-monitored-stock/);
 
 assert.match(html,/selectedRuleSymbols=new Set\(\[symbol\]\);syncReferenceStock\(\);updateRuleSelection\(\);/);
+
+const missingContext=vm.createContext({});vm.runInContext(html.slice(html.indexOf('function missingTradeSides('),html.indexOf('function requireBothTradeSides('))+';globalThis.check=missingTradeSides;',missingContext);
+const validSides={buy:{enabled:true,price_ma:{enabled:true}},sell:{enabled:true,rsi:{enabled:true}}};
+assert.deepEqual(Array.from(missingContext.check(validSides)),[]);
+validSides.sell.rsi.enabled=false;assert.deepEqual(Array.from(missingContext.check(validSides)),['sell']);
+validSides.buy.price_ma.enabled=false;validSides.buy.volume={enabled:true};assert.deepEqual(Array.from(missingContext.check(validSides)),['buy','sell']);
+validSides.sell.returns={enabled:true,profit_enabled:true,loss_enabled:false};assert.deepEqual(Array.from(missingContext.check(validSides)),['buy']);
+assert.match(html,/if\(!requireBothTradeSides\(\)\)return ''/);assert.match(html,/id="trade-required-dialog"/);

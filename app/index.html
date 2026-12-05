@@ -697,6 +697,7 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 .trade-editor{padding:18px 0;border-top:1px solid #e1e6f0;margin-top:20px}.trade-editor>h3{text-align:center;font-size:20px}#replay-assets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;background:#f2f5ff;border:1px solid #d6dff6;border-radius:14px;padding:16px;margin:14px 0}#replay-assets span{display:block;font-size:12px;font-weight:700;color:#50617a}#replay-assets strong{display:block;font-size:22px;color:#253d8d;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#replay-assets p{grid-column:1/-1;font-size:12px;margin:0;color:#465b78}#replay-assets .negative{color:#bd3855}#replay-complete{padding:15px;border:1px solid #b9decf;border-radius:12px;background:#e8f7ef;color:#16634c;font-size:17px;font-weight:800}#replay-sound[aria-pressed=true]{background:#e7ecff;color:#2d429d}@media(max-width:600px){#replay-assets{gap:8px;padding:12px}#replay-assets strong{font-size:16px}#replay-assets span{font-size:11px}}
 .paper-active-strategy{border:2px solid #8e9fb8;background:#fff;padding:16px}.panel,.signal-control,.signal-summary,.metric,.paper-summary-card,.custom-rule-creator{border-color:#9aabc3}.metric-choice{border-color:#8c9eb9}.metric-choice:has(input:checked){border:2px solid #425dc1;padding:11px}.split-control{padding:18px;border:2px solid #9aabc3;border-radius:14px;background:#f7f9ff;margin-top:18px;text-align:center}.split-control label{font-size:17px;font-weight:800}.split-control output{display:block;font-weight:800;color:#294c9a}.split-control input{width:100%}.split-control small{display:block;line-height:1.8}.paper-result-heading{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:center;margin:0 0 16px;padding:0 0 16px;border-top:0;border-bottom:2px solid #a0aec3}.paper-result-heading h3{margin:0;text-align:center}.paper-result-heading>button,.paper-result-heading .paper-result-actions{justify-self:center}.paper-result-actions{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}.paper-result-actions button{min-height:44px;margin:0}.signal-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;margin:16px 0}.signal-totals>strong{display:flex;align-items:center;justify-content:center;min-height:70px;padding:14px;background:#f2f5fd;border:2px solid #9aabc3;border-radius:12px;margin:0;text-align:center;font-size:17px}.single-monitored-stock{margin:16px 0}.single-monitored-stock .signal-history-row{border:2px solid #9aabc3;border-radius:12px}@media(max-width:600px){.signal-totals{gap:8px}.signal-totals>strong{font-size:14px;padding:10px;min-height:66px}.paper-result-actions{width:100%}.paper-result-actions button{flex:1;min-width:120px}}
 .rule-management-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}.rule-management-actions button{width:100%;min-height:48px;margin:0}.compact-details{border-color:#9aabc3}.secondary{border-color:#96a7bf}
+#trade-required-dialog{width:min(440px,calc(100vw - 32px));max-height:85dvh;overflow:auto;border:2px solid #8b9fc1;border-radius:18px;padding:28px;text-align:center;color:#203653;box-shadow:0 18px 70px #12224a44}#trade-required-dialog::backdrop{background:#12213c88}#trade-required-dialog h2{font-size:22px;line-height:1.5;margin:12px 0}#trade-required-dialog p{line-height:1.8;color:#3e5372}#trade-required-close{display:block;margin-left:auto;width:36px;height:36px;min-height:36px;padding:0;background:#edf1fa;color:#263e62;font-size:24px}#trade-required-confirm{width:100%;margin-top:12px}
 </style>
 </head>
 <body>
@@ -767,6 +768,7 @@ button{font-weight:700}.panel,.auth-card{box-shadow:var(--shadow)}
 <footer class="workspace-footer"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><div>투자 판단은 내가, 조건 확인은 Fintech Sandbox가. 자동으로 주문하지 않습니다.<p id="mode"></p></div></footer>
 </div>
 </main>
+<dialog id="trade-required-dialog" aria-labelledby="trade-required-title" aria-describedby="trade-required-message"><button id="trade-required-close" type="button" aria-label="안내 닫기">×</button><h2 id="trade-required-title">매수·매도 조건을 모두 설정해 주세요</h2><p id="trade-required-message"></p><button id="trade-required-confirm" type="button">빠진 조건 설정하기</button></dialog>
 <dialog id="rule-replay-dialog" aria-labelledby="replay-title"><div class="replay-heading"><h2 id="replay-title">과거 1년 알림 미리 보기</h2><button id="replay-close" type="button" aria-label="차트 닫기">×</button></div><p id="replay-status" role="status"></p><div id="replay-toolbar" hidden><button id="replay-toggle" type="button" class="secondary">일시 정지</button><button id="replay-finish" type="button" class="secondary">전체 결과 보기</button><button id="replay-sound" type="button" class="secondary" aria-pressed="false">♪ BGM 켜기</button><label class="replay-scrub">시점 이동<input id="replay-progress" type="range" min="0" max="1" value="0" step="1"></label></div><button id="replay-retry" type="button" class="secondary" hidden>다시 불러오기</button><p id="replay-complete" role="status" hidden></p><section id="replay-assets" aria-label="과거 가상 매매 자산" hidden><div><span>기본 투자금</span><strong id="replay-initial"></strong></div><div><span>현재 총자산</span><strong id="replay-equity"></strong></div><div><span>가상 수익률</span><strong id="replay-return"></strong></div><p id="replay-account-detail"></p></section><div id="replay-chart"></div><p id="replay-position" role="status"></p><p id="replay-detail" aria-live="polite">말풍선 또는 날짜를 누르면 조건 설명이 표시돼요.</p><details id="replay-event-details" open><summary>전체 신호·거래 날짜</summary><ul id="replay-events"></ul></details><p id="replay-note"></p></dialog>
 <script src="/capture.js"></script>
 <script src="/push_recovery.js"></script>
@@ -865,7 +867,7 @@ function updateInstallGuide() {
 updateInstallGuide();
 
 function showAccount(username) {
-  if (username !== currentUser) { ruleReplay?.close(); accountGeneration++; lastVisitRenewal=0; loadCaptureConsent(username); }
+  if (username !== currentUser) { ruleReplay?.close(); byId('trade-required-dialog')?.close?.(); accountGeneration++; lastVisitRenewal=0; loadCaptureConsent(username); }
   currentUser = username;
   document.body.classList.toggle('signed-in', Boolean(username));
   byId('sidebar').hidden = !username;
@@ -2027,6 +2029,19 @@ function updateMetricVisibility(config){
   byId('signal-selection-empty').hidden=count>0||returns;
   byId('signal-selection-count').textContent='선택한 지표 '+count+'개'+(returns?' · 평단가 기준 매도 알림 사용':'');
 }
+function missingTradeSides(params){
+  return ['buy','sell'].filter(side=>{
+    const c=params?.[side];if(!c||c.enabled!==true)return true;
+    return !['price_ma','rsi','ma_cross','adx'].some(metric=>c[metric]?.enabled)&&!(side==='sell'&&c.returns?.enabled&&(c.returns.profit_enabled||c.returns.loss_enabled));
+  });
+}
+function requireBothTradeSides(){
+  const missing=missingTradeSides(tradeDraft);if(!missing.length)return true;
+  const dialog=byId('trade-required-dialog');dialog.dataset.side=missing[0];
+  byId('trade-required-message').textContent=missing.map(side=>side==='buy'?'매수 조건':'매도 조건').join('과 ')+'이 비어 있어요. 매수 조건과 매도 조건을 모두 설정한 뒤 다시 등록해 주세요.';
+  byId('signal-validation').textContent='매수 조건과 매도 조건을 모두 설정해 주세요.';
+  if(!dialog.open)dialog.showModal();byId('trade-required-confirm').focus();return false;
+}
 function updatePaperSelection(){
   if(!tradeDraft)return;
   saveTradeSide();
@@ -2061,10 +2076,10 @@ function updatePaperSelection(){
   document.querySelectorAll('[data-trade-side]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tradeSide===tradeSide)));
   byId('signal-sentence').textContent=(tradeSide==='buy'?'매수 조건: ':'매도 조건: ')+signalSummary(c,direction,referenceAverage(),byId('trade-symbol').value);
   byId('signal-validation').textContent=errors.join(' ');
-  byId('custom-template-save').disabled=Boolean(errors.length)||!state;
+  byId('custom-template-save').disabled=(Boolean(errors.length)&&!missingTradeSides(tradeDraft).length)||!state;
   if(creating)byId('custom-template-status').textContent=errors.length?errors.join(' '):'새 투자룰 작성 중 · 매수·매도 조건을 바꾸고 저장하세요. 종목과 평단가는 저장하지 않아요.';
   byId('paper-start').hidden=creating;
-  byId('paper-start').disabled=Boolean(errors.length)||count>=limit||!selectedRuleSymbols.size||!state||state.mode==='test';
+  byId('paper-start').disabled=(Boolean(errors.length)&&!missingTradeSides(tradeDraft).length)||count>=limit||!selectedRuleSymbols.size||!state||state.mode==='test';
   byId('paper-start').textContent='이 종목의 매수·매도 룰 등록';
   byId('paper-start-note').textContent=count>=limit?'등록 가능한 알림 룰 개수에 도달했어요.':'등록 이후 새로 충족한 매수·매도 조건을 각각 알려요. 실제 주문은 하지 않아요.';
   byId('paper-selected-note').textContent=selectedRuleSymbols.size?'선택한 종목 하나에만 적용해요.':'위에서 종목 하나를 선택해 주세요.';
@@ -2126,7 +2141,7 @@ byId('simulation-offer-yes').onclick=event=>run(event.currentTarget,async()=>{
   }finally{byId('simulation-offer-no').disabled=false;}
 });
 async function savePersonalRule(){
-  saveTradeSide();const name=byId('custom-template-name').value.trim() || byId('paper-name').value.trim();
+  saveTradeSide();if(!requireBothTradeSides())return '';const name=byId('custom-template-name').value.trim() || byId('paper-name').value.trim();
   if(!name)throw new Error('저장할 템플릿 이름을 입력하세요.');
   const saved=await api('paper/templates',{name,params:JSON.parse(JSON.stringify(tradeDraft))});await refresh();loadCustomTemplate(saved.id);closeCustomRuleCreator();byId('custom-template-status').textContent='예시 투자룰에 내 템플릿을 추가했어요. 이름 버튼을 눌러 언제든 불러올 수 있어요.';return '내 투자룰을 저장했어요.';
 }
@@ -2140,7 +2155,8 @@ byId('simulation-source').addEventListener('change',updateSimulationSource);
 form('paper-form',async()=>{
   if(!byId('custom-rule-creator').hidden)return savePersonalRule();
   if(!selectedRuleSymbols.size)throw new Error('위에서 종목 하나를 선택해 주세요.');
-  const result=await api('paper/start',paperInput());paperViewSequence++;paperAdding=false;paperDetail=null;paperEventRows=[];updatePaperModel();await refresh();await loadPaperDetail(result.id);showSimulationOffer(result.id);ruleReplay.open(result.id,simulationOffer?.symbol,'history');
+  const input=paperInput();if(!requireBothTradeSides())return '';
+  const result=await api('paper/start',input);paperViewSequence++;paperAdding=false;paperDetail=null;paperEventRows=[];updatePaperModel();await refresh();await loadPaperDetail(result.id);showSimulationOffer(result.id);ruleReplay.open(result.id,simulationOffer?.symbol,'history');
   return '매수·매도 룰을 등록했어요. 가상 매매도 함께 시작할 수 있어요.';
 });
 form('simulation-form',async()=>{
@@ -2148,6 +2164,8 @@ form('simulation-form',async()=>{
   const result=await api('paper/simulate-rule',{id,krw_budget:byId('paper-krw').value,usd_budget:byId('paper-usd').value});paperDetail=null;paperEventRows=[];await refresh();await loadPaperDetail(result.id);
   return '같은 룰로 가상 매매를 시작했어요. 원본 룰과 기존 기록은 유지합니다.';
 });
+byId('trade-required-close').onclick=()=>byId('trade-required-dialog').close();
+byId('trade-required-confirm').onclick=()=>{const dialog=byId('trade-required-dialog'),side=dialog.dataset.side;dialog.close();switchTradeSide(side);byId('signal-use-price_ma').focus();};
 byId('paper-new').onclick=()=>{updatePaperModel();};
 async function loadPaperDetail(id){
   const generation=accountGeneration,view=++paperViewSequence;
