@@ -332,3 +332,6 @@ DB 조회는 인증된 사용자 영역에만 접근하며 프론트엔드가 �
 새 룰 작성은 종목 선택 → 예시/개인 투자룰 선택 → 간단한 조건 요약 확인·등록 흐름입니다. 지표 슬라이더와 방향·이름 수정은 기본적으로 접힌 ‘세부 조건 수정’ 안에 있습니다. 개인 투자룰을 새로 작성할 때에는 세부 편집기를 열어줍니다. 상승/하락 비율과 목표 가격은 평단가 아래에서 계속 확인할 수 있습니다.
 
 룰 등록 직후 ‘이 룰로 가상 매매도 시작할까요?’를 표시합니다. 동의하면 방금 저장한 서버 룰 ID로 기존 소유권 검증 복사 API를 호출하여 동일 종목·동일 조건으로 새 시뮬레이션을 만듭니다. 거절하면 원본 알림 룰만 유지합니다. 이전 전략·체결·손익에 대한 UPDATE/DELETE나 스키마 변경은 없습니다. 기존 기록 보존 회귀 테스트와 실제 85213 계정의 수정 전 JSON 사본을 비교합니다.
+
+### Inline personal templates and directional examples
+Saved personal templates now appear as name buttons alongside built-in examples, scoped to the signed-in account. The rise example combines SMA20/SMA60, RSI >=55 and ADX >=25 with +DI dominance on entry; the fall example applies the mirrored RSI <=45 and -DI combination on exit. The opposite side uses the SMA20 recovery/breakdown condition. These editable examples are not empirically optimized or a guarantee of returns. Existing saved rule and trade records are unchanged.
