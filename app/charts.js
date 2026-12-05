@@ -55,6 +55,7 @@
       if(!shown.length){const item=document.createElement('li');item.textContent='이 기간·날짜에 표시할 실제 기록이 없어요.';box.append(item);}
     }
     function draw(){
+      if(el('stock-chart-output').hidden)return;
       const series=displaySeries(data?.series || [],data?.events || []),rows=periodRows(series,el('chart-period').value),metric=el('chart-metric').value;
       const width=Math.max(280,canvas.clientWidth || 720),height=330,dpr=Math.min(2,window.devicePixelRatio || 1);
       canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
@@ -86,7 +87,7 @@
       canvas.setAttribute('aria-label',data.name+' '+labels[metric]+' '+rows[0].day+'부터 '+rows[rows.length-1].day+'까지. 날짜별 값은 아래 설명에서 확인하세요.');
     }
     async function open(symbol,focus){
-      const run=++sequence;hover=null;data=null;el('chart-records').open=!!focus?.event_id;el('chart-status').textContent='일봉을 불러오는 중이에요.';el('stock-chart-title').textContent='종목 차트';draw();
+      el('stock-chart-output').hidden=false;const run=++sequence;hover=null;data=null;el('chart-records').open=!!focus?.event_id;el('chart-status').textContent='일봉을 불러오는 중이에요.';el('stock-chart-title').textContent='종목 차트';draw();
       try{
         const saved=cache.get(symbol),result=!focus && saved && Date.now()-saved.at<30000?saved.data:await fetchChart(symbol);
         if(run!==sequence)return;
@@ -99,14 +100,14 @@
       }catch(error){if(run===sequence){el('chart-status').textContent=error.message;draw();}}
     }
     el('chart-load').onclick=()=>open(el('chart-symbol').value,{});
-    el('chart-symbol').onchange=()=>open(el('chart-symbol').value);
+    el('chart-symbol').onchange=()=>{sequence++;data=null;hover=null;el('stock-chart-output').hidden=true;el('chart-status').textContent='차트 보기를 누르면 선택한 종목의 차트가 표시돼요.';};
     for(const id of ['chart-period','chart-metric'])el(id).onchange=()=>{hover=null;draw();};
     el('chart-show-events').onchange=draw;
     canvas.onpointermove=event=>{const rect=canvas.getBoundingClientRect(),rows=periodRows(displaySeries(data?.series || [],data?.events || []),el('chart-period').value);if(!rows.length)return;hover=Math.round((event.clientX-rect.left-78)/(rect.width-98)*(rows.length-1));draw();};
     canvas.onpointerleave=()=>{hover=null;draw();};
     canvas.onkeydown=event=>{const rows=periodRows(displaySeries(data?.series || [],data?.events || []),el('chart-period').value);if(!rows.length || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();hover=event.key==='Home'?0:event.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,(hover??rows.length-1)+(event.key==='ArrowLeft'?-1:1)));draw();};
     window.addEventListener('resize',draw);
-    return {open,draw,reset(){sequence++;data=null;hover=null;selectedEvent=null;selectedLines.clear();el('chart-lines').replaceChildren();el('chart-records').open=false;cache.clear();draw();}};
+    return {open,draw,reset(){sequence++;data=null;hover=null;selectedEvent=null;selectedLines.clear();el('chart-lines').replaceChildren();el('chart-records').open=false;cache.clear();el('stock-chart-output').hidden=true;}};
   }
   const api={mount,periodRows,lineValues,eventPoints,displaySeries};if(typeof module!=='undefined' && module.exports)module.exports=api;else root.StockCharts=api;
 })(typeof window==='undefined'?{}:window);

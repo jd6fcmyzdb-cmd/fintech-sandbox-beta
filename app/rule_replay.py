@@ -50,7 +50,7 @@ def replay(app, strategy_id, symbol=None, mode='history', today=None):
     # Keep warm-up bars outside the display window and the original OHLCV data.
     points=[dict(day=b['day'],price=str(b['price'])) for b in bars if b['day']>=cutoff]
     result=dict(strategy_id=strategy_id,symbol=symbol,name=BY_SYMBOL[symbol]['name'],currency=BY_SYMBOL[symbol]['currency'],
-                rule_name=config.get('name') or '내 투자룰',mode=mode,points=points,events=[],requested_start=cutoff,
+                symbols=[dict(symbol=s,name=BY_SYMBOL[s]['name']) for s in symbols],rule_name=config.get('name') or '내 투자룰',mode=mode,points=points,events=[],requested_start=cutoff,
                 start=points[0]['day'] if points else None,end=points[-1]['day'] if points else None,
                 warmup_missing=0,interval='1d',partial=not points or not bars or bars[0]['day']>(today-timedelta(days=358)).isoformat())
     if mode=='records':

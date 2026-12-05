@@ -27,6 +27,25 @@ def trade_params():
 
 
 class TradeRuleTests(unittest.TestCase):
+    def test_multiple_stocks_share_one_identity_and_disable_reference_average_rules(self):
+        from catalog import CATALOG
+        with tempfile.TemporaryDirectory() as directory:
+            app=App(Path(directory)/'multi.sqlite3')
+            app.save_symbols([dict(symbol=row['symbol']) for row in CATALOG])
+            self.assertEqual(len(app.state()['holdings']),100)
+            selected=['005930','000660','AAPL'];params=trade_params()
+            rule=app.paper.start(dict(model='trade_rule',params=params,symbols=selected,reference_average='100'))['id']
+            saved=app.paper.state(rule)
+            self.assertEqual({p['symbol'] for p in saved['positions']},set(selected))
+            self.assertIsNone(saved['strategy']['config']['reference_average'])
+            self.assertEqual(saved['active_rule_count'],1)
+            sim=app.paper.simulate_rule(dict(id=rule))['id']
+            self.assertEqual({p['symbol'] for p in app.paper.state(sim)['positions']},set(selected))
+            params['sell']['returns']=dict(enabled=True,take_profit=10,stop_loss=5,profit_enabled=True,loss_enabled=True)
+            with self.assertRaisesRegex(ValueError,'종목을 하나만'):
+                app.paper.start(dict(model='trade_rule',params=params,symbols=selected,reference_average='100'))
+            self.assertEqual(app.paper.state(rule)['strategy'],saved['strategy'])
+
     def test_split_fills_survive_restart_and_match_replay_without_changing_original(self):
         from rule_replay import portfolio_path
         with tempfile.TemporaryDirectory() as directory:

@@ -175,16 +175,16 @@ class App:
                        "value=threshold WHERE kind IN ('stop','profit')")
 
     def save_symbols(self, rows):
-        if not isinstance(rows, list) or not 1 <= len(rows) <= 50:
-            raise ValueError('종목을 1~50개 확인해 주세요.')
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 100:
+            raise ValueError('종목을 1~100개 확인해 주세요.')
         symbols = [supported_symbol(row.get('symbol')) if isinstance(row, dict) else supported_symbol(None) for row in rows]
         if len(symbols) != len(set(symbols)):
             raise ValueError('같은 종목이 중복되었습니다.')
         with closing(self.db()) as db, db:
             db.execute('BEGIN IMMEDIATE')
             existing = {row[0] for row in db.execute('SELECT symbol FROM holdings')}
-            if len(existing | set(symbols)) > 50:
-                raise ValueError('등록 종목은 계정당 최대 50개입니다.')
+            if len(existing | set(symbols)) > 100:
+                raise ValueError('등록 종목은 계정당 최대 100개입니다.')
             # Ignore legacy browser payload amounts; never reintroduce removed data.
             db.executemany('INSERT INTO holdings(symbol,name,average,quantity,average_currency,average_estimated) '
                            "VALUES(?,?,NULL,NULL,'',0) ON CONFLICT(symbol) DO UPDATE SET "

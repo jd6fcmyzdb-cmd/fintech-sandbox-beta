@@ -12,7 +12,7 @@ from indicators import calculate_series
 from market_schedule import schedule, next_settlement
 from rule_status import rule_status
 
-INTERVAL = 600
+INTERVAL = 3600
 REQUEST_GAP = 10
 
 
@@ -31,7 +31,7 @@ def session_open(symbol, now):
 
 def next_quote_time(symbol, now):
     info = schedule(symbol, now)
-    # Spread each region's 25 opening requests over its first four minutes.
+    # Stagger each region's opening requests; never burst all tickers together.
     region_rows = [row for row in CATALOG if row['region'] == BY_SYMBOL[symbol]['region']]
     offset = next(index for index, row in enumerate(region_rows) if row['symbol'] == symbol) * REQUEST_GAP
     if info['state'] == 'open' and now + INTERVAL < info['closes_at']:
@@ -97,7 +97,8 @@ class SharedMarket:
                 for name, definition in fields:
                     if name not in columns:
                         db.execute('ALTER TABLE ' + table + ' ADD COLUMN ' + name + ' ' + definition)
-            staggered = [item for pair in zip(CATALOG[:25], CATALOG[25:]) for item in pair]
+            regions=[[row for row in CATALOG if row['region']==region] for region in ('KR','US')]
+            staggered = [item for pair in zip(*regions) for item in pair]
             for index, row in enumerate(staggered):
                 db.execute('INSERT INTO market_symbols(symbol,name,region,ticker,next_quote,next_history) '
                            'VALUES(?,?,?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET '
@@ -284,6 +285,7 @@ class SharedMarket:
             status = ('waiting' if row['price'] is None else 'error' if row['error'] else
                       'closing' if eligible and market['state'] == 'closed' else
                       market['state'] if market['state'] != 'open' else
+                      'scheduled' if not eligible and row['eligible'] and now-row['received_at']<INTERVAL+60 and row['timestamp']>=market['opens_at'] else
                       'stale' if now - row['timestamp'] > 1800 or row['timestamp'] < market['opens_at'] else
                       'ready' if eligible else 'unconfirmed')
             quotes.append(dict(symbol=symbol, mode='market', price=row['price'], timestamp=row['timestamp'],

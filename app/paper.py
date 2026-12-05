@@ -187,10 +187,12 @@ class Paper:
         if source_rule_id is not None:
             config['source_rule_id'] = source_rule_id
         symbols = data.get('symbols')
-        if not isinstance(symbols,list) or not 1 <= len(symbols) <= 50:
-            raise ValueError('신호 전략을 적용할 종목을 1~50개 체크하세요.')
-        if config['model']=='trade_rule' and len(symbols)!=1 and source_rule_id is None:
-            raise ValueError('매수·매도 룰은 종목 하나씩 등록하세요. 다른 종목에서는 템플릿을 불러올 수 있어요.')
+        if not isinstance(symbols,list) or not 1 <= len(symbols) <= 100:
+            raise ValueError('신호 전략을 적용할 종목을 1~100개 체크하세요.')
+        if config['model']=='trade_rule' and len(symbols)>1:
+            if config['params']['sell']['returns']['enabled']:
+                raise ValueError('평단가 기준 조건은 종목을 하나만 선택했을 때 사용할 수 있어요.')
+            config['reference_average']=None
         symbols = [supported_symbol(s) for s in symbols]
         if len(set(symbols)) != len(symbols):
             raise ValueError('중복 없이 종목을 선택하세요.')

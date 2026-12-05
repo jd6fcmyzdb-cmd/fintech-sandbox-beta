@@ -300,7 +300,7 @@ class PostgresTests(unittest.TestCase):
             db.execute('UPDATE market_symbols SET next_history=? WHERE symbol=?', (stamp, '005930'))
         market.step(now=stamp + 10)
         restarted = SharedMarket(self.accounts, feed, now=stamp + 11)
-        self.assertEqual(len(restarted.catalog()), 50)
+        self.assertEqual(len(restarted.catalog()), 100)
         self.assertEqual(restarted.quote('005930', now=stamp + 11)['price'], '100')
         with patch('shared_market.time.time', return_value=stamp):
             self.assertEqual(restarted.history('005930'), (('2026-11-20', '95'),))

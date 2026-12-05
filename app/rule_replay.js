@@ -106,11 +106,11 @@
       playing=true;last=0;delay=0;updateSound();if(sound)void music.start().catch(()=>{});el('replay-complete').hidden=true;frame=requestAnimationFrame(tick);
     }
     async function load(){
-      const seq=++token,account=generation();stop();data=null;position=0;selected=null;chart.hidden=true;chart.replaceChildren();list.replaceChildren();
+      const seq=++token,account=generation();stop();data=null;position=0;selected=null;el('replay-assets').hidden=true;chart.hidden=true;chart.replaceChildren();list.replaceChildren();
       el('replay-status').textContent='등록한 룰로 실제 저장 일봉을 확인하고 있어요…';el('replay-position').textContent='';el('replay-detail').textContent='';el('replay-complete').hidden=true;el('replay-toolbar').hidden=true;el('replay-retry').hidden=true;
       try{
         const result=await fetchData(request);if(seq!==token||account!==generation()||!dialog.open)return;
-        data=result;el('replay-title').textContent=result.name+' · '+(result.mode==='records'?'실제 운용 기록':'과거 1년 알림 미리 보기');
+        data=result;el('replay-stock').replaceChildren(...(result.symbols || [{symbol:result.symbol,name:result.name}]).map(stock=>new Option(stock.name,stock.symbol)));el('replay-stock').value=result.symbol;el('replay-title').textContent=result.name+' · '+(result.mode==='records'?'실제 운용 기록':'과거 1년 알림 미리 보기');
         el('replay-status').textContent=result.points.length?result.start+' ~ '+result.end+' · 저장된 '+result.points.length+'거래일'+(result.partial?' · 1년 전체 데이터가 없어 확인 가능한 기간만 표시해요.':'')+(result.warmup_missing?' · '+result.warmup_missing+'일은 지표 계산에 필요한 데이터가 부족해요.':''):'저장된 최근 1년 일봉이 아직 없어요. 룰 등록은 완료됐으며 서버가 일봉을 준비한 뒤 다시 볼 수 있어요.';
         el('replay-note').textContent=result.mode==='records'?'실제 저장된 신호·가상 거래 기록입니다. 차트 선은 일봉이고 표식은 기록의 실제 가격입니다. 날짜 목록에서 관측 시각을 확인하세요. 캐릭터는 마지막 저장 일봉에 위치합니다.':'과거 일봉 종가로 다시 계산한 알림 예시입니다. 실제 장중 알림 시점·횟수와 다를 수 있어요. 가상 자산은 신호 당일 종가에 설정한 분할 횟수대로 매매한 결과이며, 소수점 매매·비용 0으로 계산해요. 각 분할 회차는 새로운 신호가 올 때 실행하고, 매수·매도 동시 신호는 거래하지 않아요. 평단가 기준은 현재 등록값을 과거 전체에 고정 적용하며 실제 주문·푸시·거래 기록을 만들지 않습니다.';
         if(!result.points.length)return;
@@ -131,6 +131,7 @@
       if(sound&&playing){try{if(!await music.start()){sound=false;music.setEnabled(false);updateSound();}}catch{sound=false;music.setEnabled(false);updateSound();}}
     };
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&dialog.open)stop();});
+    el('replay-stock').onchange=()=>{request={...request,symbol:el('replay-stock').value};void load();};
     el('replay-retry').onclick=()=>void load();
     new ResizeObserver(()=>{if(dialog.open&&data)render();}).observe(chart);
     return {open,close};

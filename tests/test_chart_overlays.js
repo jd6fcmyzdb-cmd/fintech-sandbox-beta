@@ -11,3 +11,9 @@ assert.equal(extended.at(-1).price,null);assert.equal(extended.at(-1).pendingDai
 assert.equal(eventPoints(live,extended,'price')[0].value,'155');assert.equal(eventPoints(live,extended,'price')[0].drawable,true);
 assert.equal(eventPoints(live,extended,'rsi')[0].drawable,false);assert.equal(lineValues({period:2},extended).at(-1),null);
 console.log('Chart overlays: current thresholds, trailing-only SMA, exact event prices, daily fallback and missing data passed');
+
+const html=require('node:fs').readFileSync('app/index.html','utf8');
+assert.match(html,/<div id="stock-chart-output" hidden>/);
+const code=require('node:fs').readFileSync('app/charts.js','utf8');
+assert.match(code,/if\(el\('stock-chart-output'\).hidden\)return/);
+assert.match(code,/el\('stock-chart-output'\).hidden=false/);

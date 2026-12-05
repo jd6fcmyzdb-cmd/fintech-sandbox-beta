@@ -86,7 +86,7 @@ assert.equal(Number(byId('trade-parts').value),3);assert.equal(context.build().p
 assert.doesNotMatch(html,/aria-pressed',String\(data.strategy\?\.id===strategy.id\)/);
 assert.match(html,/수정 후 재등록/);assert.match(html,/single-monitored-stock/);
 
-assert.match(html,/selectedRuleSymbols=new Set\(\[symbol\]\);syncReferenceStock\(\);updateRuleSelection\(\);/);
+assert.match(html,/selectedRuleSymbols=new Set\(symbols\);syncRuleStocks\(\);/);
 
 const missingContext=vm.createContext({});vm.runInContext(html.slice(html.indexOf('function missingTradeSides('),html.indexOf('function requireBothTradeSides('))+';globalThis.check=missingTradeSides;',missingContext);
 const validSides={buy:{enabled:true,price_ma:{enabled:true}},sell:{enabled:true,rsi:{enabled:true}}};

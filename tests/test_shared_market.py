@@ -33,11 +33,11 @@ class SharedMarketTests(unittest.TestCase):
             db.execute('UPDATE market_symbols SET next_quote=?,next_history=?', (BASE + 100000, BASE + 100000))
             db.execute('UPDATE market_symbols SET next_quote=? WHERE symbol=?', (BASE, '005930'))
 
-    def test_curated_catalog_is_exactly_25_per_market_and_rejects_other_tickers(self):
-        self.assertEqual(len(CATALOG), 50)
-        self.assertEqual(len({stock['symbol'] for stock in CATALOG}), 50)
-        self.assertEqual(sum(stock['region'] == 'KR' for stock in CATALOG), 25)
-        self.assertEqual(sum(stock['region'] == 'US' for stock in CATALOG), 25)
+    def test_curated_catalog_is_exactly_50_per_market_and_rejects_other_tickers(self):
+        self.assertEqual(len(CATALOG), 100)
+        self.assertEqual(len({stock['symbol'] for stock in CATALOG}), 100)
+        self.assertEqual(sum(stock['region'] == 'KR' for stock in CATALOG), 50)
+        self.assertEqual(sum(stock['region'] == 'US' for stock in CATALOG), 50)
         self.assertEqual(supported_symbol('brk-b'), 'BRK.B')
         app = App(Path(self.directory.name) / 'portfolio.sqlite3')
         with self.assertRaises(ValueError):
@@ -62,16 +62,16 @@ class SharedMarketTests(unittest.TestCase):
         self.assertIsNone(restarted.step(now=BASE + 1))
         self.feed.quote.assert_called_once()
 
-    def test_concurrent_workers_claim_only_once_and_all_50_are_polled(self):
+    def test_concurrent_workers_claim_only_once_and_all_100_are_polled(self):
         with ThreadPoolExecutor(4) as executor:
             list(executor.map(lambda _: self.market.step(now=BASE), range(4)))
         self.feed.quote.assert_called_once()
-        for index in range(1, 50):
+        for index in range(1, 100):
             stamp = BASE + index * 10
             self.feed.quote.return_value = dict(price='100', timestamp=stamp, received_at=stamp, eligible=True)
             self.market.step(now=stamp)
-        self.assertEqual(self.feed.quote.call_count, 50)
-        self.assertEqual(sum(stock['price'] is not None for stock in self.market.catalog()), 50)
+        self.assertEqual(self.feed.quote.call_count, 100)
+        self.assertEqual(sum(stock['price'] is not None for stock in self.market.catalog()), 100)
 
     def test_daily_history_is_persisted_and_never_fetched_by_preview(self):
         self.only_samsung_due()
@@ -89,8 +89,9 @@ class SharedMarketTests(unittest.TestCase):
         self.only_samsung_due()
         self.market.step(now=BASE)
         self.feed.quote.side_effect = ValueError('private provider detail')
-        self.market.step(now=BASE + 600)
-        self.assertEqual(self.market.quote('005930', now=BASE + 601)['price'], '100')
+        self.assertIsNone(self.market.step(now=BASE + 600))
+        self.market.step(now=BASE + 3600)
+        self.assertEqual(self.market.quote('005930', now=BASE + 3601)['price'], '100')
         self.assertFalse(self.market.quote('005930', now=BASE + 1801)['eligible'])
         stock = next(stock for stock in self.market.catalog() if stock['symbol'] == '005930')
         self.assertNotIn('private', stock['error'])
@@ -107,6 +108,9 @@ class SharedMarketTests(unittest.TestCase):
         self.assertEqual(ready['status'], 'ready')
         self.assertEqual(ready['market']['state'], 'open')
         with patch('shared_market.time.time', return_value=BASE+1801):
+            self.assertEqual(self.market.view(['005930'])['quotes'][0]['status'], 'scheduled')
+            self.assertFalse(self.market.view(['005930'])['quotes'][0]['eligible'])
+        with patch('shared_market.time.time', return_value=BASE+3661):
             self.assertEqual(self.market.view(['005930'])['quotes'][0]['status'], 'stale')
         with closing(self.accounts.connect()) as db, db:
             db.execute('UPDATE market_symbols SET error=? WHERE symbol=?', ('fixture failure', '005930'))
@@ -196,7 +200,7 @@ class SharedMarketTests(unittest.TestCase):
         self.assertFalse(session_open('TSLA', BASE))
         us_open = datetime(2026, 11, 23, 14, 30, tzinfo=timezone.utc).timestamp()
         self.assertTrue(session_open('TSLA', us_open))
-        self.assertEqual(next_quote_time('TSLA', us_open), us_open + 600)
+        self.assertEqual(next_quote_time('TSLA', us_open), us_open + 3600)
         self.assertEqual(next_history_time('005930', BASE),
                          datetime(2026, 11, 23, 7, 15, tzinfo=timezone.utc).timestamp())
 
