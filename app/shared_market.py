@@ -290,7 +290,7 @@ class SharedMarket:
                       'ready' if eligible else 'unconfirmed')
             quotes.append(dict(symbol=symbol, mode='market', price=row['price'], timestamp=row['timestamp'],
                                received_at=row['received_at'], eligible=int(eligible), source=self.source,
-                               status=status, market=market, next_quote_at=row['next_quote'],
+                               status=status, market=market, next_quote_at=row['next_quote'], next_indicator_at=row['next_history'],
                                error=row['error'], delay_seconds=max(0, now-row['timestamp']) if row['timestamp'] else None))
             if not eligible:
                 skipped.append(symbol)

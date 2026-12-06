@@ -153,6 +153,12 @@ class TradeRuleTests(unittest.TestCase):
                 app.paper.daily('005930',dict(day=day,price=rows[-1]['price'],received_at=close+1800),rows,now=close+1800)
                 events=app.paper.state(rule)['events']
                 self.assertEqual([e['kind'] for e in events],['signal_'+active])
+                monitor=app.paper.state(rule)['positions'][0]['monitor']['daily']
+                self.assertEqual(monitor['checked_at'],close+1800)
+                self.assertEqual(monitor['observed_at'],close)
+                self.assertTrue(monitor[active]);self.assertFalse(monitor[other])
+                restored=App(Path(directory)/'fixture.sqlite3')
+                self.assertEqual(restored.paper.state(rule)['positions'][0]['monitor']['daily'],monitor)
         params=trade_params()
         params['buy']['enabled']=params['sell']['enabled']=False
         with self.assertRaisesRegex(ValueError,'하나 이상'):signals.validate_trade(params)

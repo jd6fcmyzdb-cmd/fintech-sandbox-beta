@@ -91,3 +91,7 @@ assert.match(html,/수정 후 재등록/);assert.match(html,/single-monitored-st
 assert.match(html,/selectedRuleSymbols=new Set\(symbols\);syncRuleStocks\(\);/);
 
 assert.doesNotMatch(html,/trade-required-dialog|requireBothTradeSides/);
+
+context.reset();context.switchSide('buy');context.apply('rsi');assert.match(context.build().name,/RSI 30 이하/);
+context.switchSide('sell');context.apply('rsi');assert.match(context.build().name,/RSI 70 이상/);
+console.log('Side-specific template titles describe the actual applied RSI threshold');

@@ -125,6 +125,24 @@ class PushTests(unittest.TestCase):
             send.assert_called_once()
         self.assertEqual(self.jobs()[0]['status'], 'accepted')
 
+    def test_synthetic_buy_sell_rule_flow_queues_all_devices_and_recovers(self):
+        import json
+        from rule_diagnostics import verify_rule_flow
+        _,second=self.accounts.authenticate('alice','only-for-tests-2026')
+        self.push.register(self.user['id'],second,dict(self.subscription,endpoint=self.subscription['endpoint']+'-second'))
+        report=verify_rule_flow(App)
+        self.assertEqual(report['events'],2)
+        self.assertTrue(all(r['records']==1 and r['restart_deduplicated'] for r in report['checks']))
+        for i,row in enumerate(report['checks']):
+            for _ in range(2):self.push.queue(self.user,-100-i,time.time(),'[테스트] '+row['side'],'TEST-KR synthetic',kind='test')
+        self.assertEqual(len(self.jobs()),4)
+        restarted=Push(self.accounts)
+        with patch.object(restarted,'send',return_value='accepted') as send:
+            restarted.deliver();restarted.deliver()
+            self.assertEqual(send.call_count,4)
+        self.assertTrue(all(job['status']=='accepted' for job in self.jobs()))
+        self.assertTrue(all(json.loads(job['payload'])['kind']=='test' for job in self.jobs()))
+
     def test_retry_and_expired_subscription(self):
         self.queue()
         with patch.object(self.push, 'send', return_value='pending') as send:

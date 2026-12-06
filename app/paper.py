@@ -297,6 +297,13 @@ class Paper:
                 count+=1
         return count
 
+    def monitor(self,db,strategy,symbol,channel,observed,now,buy=False,sell=False,reason=''):
+        key='rule-monitor:'+str(strategy)+':'+symbol
+        row=db.execute('SELECT value FROM app_settings WHERE name=?',(key,)).fetchone()
+        value=json.loads(row['value']) if row else {}
+        value[channel]=dict(checked_at=now,observed_at=observed,buy=buy,sell=sell,reason=reason)
+        db.execute('INSERT INTO app_settings(name,value) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value',(key,json.dumps(value)))
+
     def daily(self,symbol,snapshot,bars,now=None):
         now=time.time() if now is None else now
         close,expires=session_bounds(symbol,snapshot['day'])
@@ -314,6 +321,7 @@ class Paper:
                     continue
                 config=json.loads(strategy['config'])
                 buy,sell,readings=decision(config,snapshot,bars)
+                self.monitor(db,strategy['id'],symbol,'daily',close,now,buy,sell,readings.get('reason',''))
                 if is_alert_rule(config):
                     for side, hit in (('buy', buy), ('sell', sell)):
                         kind = 'signal_'+side
@@ -382,6 +390,8 @@ class Paper:
                     hit,reading=signals.return_match(config['params']['sell'],price,average)
                     key='return-band:'+str(strategy['id'])+':'+symbol
                     prior=db.execute('SELECT value FROM app_settings WHERE name=?',(key,)).fetchone()
+                    if config['params']['sell']['returns']['enabled']:
+                        self.monitor(db,strategy['id'],symbol,'returns',observed,now,sell=bool(hit and not (prior and prior['value']=='1')),reason='' if average else '가상 매수 후 평균 매수가를 계산해요.')
                     if hit and not (prior and prior['value']=='1') and not pending:
                         band=config['params']['sell']['returns'];currency=BY_SYMBOL[symbol]['currency']
                         profit=band['profit_enabled'] and price>=Decimal(reading['take_profit_price'])
@@ -452,6 +462,9 @@ class Paper:
             positions=[dict(r) for r in db.execute('SELECT * FROM paper_positions WHERE strategy_id=?',(strategy['id'],))]
             events=[dict(r) for r in db.execute('SELECT * FROM paper_events WHERE strategy_id=?'+(' AND id<?' if before else '')+' ORDER BY id DESC LIMIT 101',
                 (strategy['id'],before) if before else (strategy['id'],))]
+            for p in positions:
+                record=db.execute('SELECT value FROM app_settings WHERE name=?',('rule-monitor:'+str(strategy['id'])+':'+p['symbol'],)).fetchone()
+                p['monitor']=json.loads(record['value']) if record else {}
             total=db.execute('SELECT count(*) FROM paper_events WHERE strategy_id=?',(strategy['id'],)).fetchone()[0]
             progress={row['kind']:row['count'] for row in db.execute(
                 'SELECT kind,count(*) AS count FROM paper_events WHERE strategy_id=? GROUP BY kind',(strategy['id'],))}

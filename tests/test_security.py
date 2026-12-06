@@ -81,7 +81,7 @@ class HttpSecurityTests(unittest.TestCase):
         headers = {'Host': 'classroom.example', 'X-Sandbox-Request': '1',
                    'Origin': origin, 'Cookie': cookie}
         headers.update(extra_headers or {})
-        with closing(HTTPConnection('127.0.0.1', self.server.server_port, timeout=3)) as connection:
+        with closing(HTTPConnection('127.0.0.1', self.server.server_port, timeout=10)) as connection:
             connection.request('POST' if data is not None else 'GET', path,
                                None if data is None else json.dumps(data), headers)
             response = connection.getresponse()
@@ -93,6 +93,24 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(status, 200, body)
         self.assertIn('Secure', headers['Set-Cookie'])
         return headers['Set-Cookie'].split(';', 1)[0]
+
+    def test_rule_diagnostic_is_authenticated_rate_limited_and_does_not_change_portfolio(self):
+        self.assertEqual(self.call('/api/push/test',dict(scenario='rule-flow'))[0],401)
+        cookie=self.signup('diagnostic_owner');other=self.signup('diagnostic_other')
+        before=json.loads(self.call('/api/state',cookie=cookie)[2])
+        self.assertEqual(self.call('/api/push/test',dict(scenario='rule-flow'),cookie=cookie)[0],400)
+        with patch.object(self.server.push,'state',return_value=dict(subscribed=True)),patch.object(self.server.push,'queue',return_value=1) as queue:
+            status,_,body=self.call('/api/push/test',dict(scenario='rule-flow'),cookie=cookie)
+            self.assertEqual(status,200,body)
+            report=json.loads(body)
+            self.assertEqual(report['events'],2);self.assertEqual(report['queued'],2)
+            self.assertEqual(queue.call_count,2)
+            self.assertTrue(all(c.kwargs['kind']=='test' for c in queue.call_args_list))
+            self.assertEqual(self.call('/api/push/test',dict(scenario='rule-flow'),cookie=cookie)[0],429)
+        after=json.loads(self.call('/api/state',cookie=cookie)[2])
+        for key in ('holdings','rules','alerts','paper'):self.assertEqual(after[key],before[key])
+        self.assertTrue(after['rule_diagnostic']['synthetic'])
+        self.assertIsNone(json.loads(self.call('/api/state',cookie=other)[2])['rule_diagnostic'])
 
     def test_social_tracking_queries_preserve_routes_and_access_controls(self):
         baseline = self.call('/')

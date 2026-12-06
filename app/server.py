@@ -37,6 +37,7 @@ from capture_ai import CaptureAI, CaptureLimit, CONSENT_VERSION
 from workers import Worker
 from chart_context import chart_context
 from rule_replay import replay as rule_replay
+from rule_diagnostics import verify_rule_flow
 
 ROOT = Path(__file__).resolve().parent
 OCR_BASE = '/assets/ocr/6.0.1/'
@@ -730,6 +731,9 @@ class Handler(BaseHTTPRequestHandler):
             result['interval'] = INTERVAL
             result['push'] = self.server.push.state(user['id'], self.token())
             result['push']['alerts'] = self.server.push.alert_states(user['id'], [row['id'] for row in result['alerts']])
+            report=self.server.accounts.setting('rule-diagnostic-'+str(user['id']))
+            if report:report['delivery']=self.server.push.alert_states(user['id'],report.get('alert_ids',[]))
+            result['rule_diagnostic']=report
             result['capture_ai'] = self.server.vision.state(user['id'])
             result['account'] = dict(expires=user['expires'],weekly_report=self.server.accounts.setting(f"weekly-report-{user['id']}"))
             result['monitoring'] = {worker.name: worker.state() for worker in self.server.workers}
@@ -901,6 +905,16 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('이 기기에서 먼저 푸시 알림을 켜주세요.')
                 if not self.server.limits.allow(('push-test', user['id']), 1, 60):
                     return self.reply({'error': '테스트 알림은 1분에 한 번 보낼 수 있습니다.'}, 429)
+                if data.get('scenario')=='rule-flow':
+                    report=verify_rule_flow(App);queued=0;report['alert_ids']=[]
+                    for check in report['checks']:
+                        side='매수' if check['side']=='buy' else '매도'
+                        alert_id=-time.time_ns();report['alert_ids'].append(alert_id)
+                        queued+=self.server.push.queue(user,alert_id,time.time(),'[테스트 종목] '+side+' 조건이 충족되었어요',
+                            'TEST-KR · 가상 시세 '+str(check['price'])+' · RSI '+str(check['rsi'])+'\n단방향 룰 판단 → 기록 → 중복 방지 검증 완료\n실제 종목·시세·매매 기록과 무관한 테스트입니다.',kind='test',url='/#alerts')
+                    report['queued']=queued
+                    self.server.accounts.save_setting('rule-diagnostic-'+str(user['id']),report)
+                    return self.reply(report)
                 self.server.push.queue(user, -time.time_ns(), time.time(), 'Fintech Sandbox 연결 확인',
                                        '휴대폰 수신 확인용 테스트입니다.\n요청 시각 '+korea_time(time.time()),
                                        session_digest=sha256(self.token().encode()).digest(),kind='test')

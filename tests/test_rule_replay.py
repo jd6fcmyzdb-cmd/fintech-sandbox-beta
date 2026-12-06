@@ -79,6 +79,16 @@ class ReplayTests(unittest.TestCase):
             empty=replay(app,rule,today=date(2026,12,5));self.assertEqual(empty['points'],[])
             self.assertEqual(app.paper.state(rule)['event_total'],1)
 
+    def test_drawdown_and_completed_cycles_track_equity_not_price_alone(self):
+        points=[dict(day=str(i),price=str(p)) for i,p in enumerate([100,120,90,110,70])]
+        events=[dict(day='0',kind='signal_buy'),dict(day='3',kind='signal_sell')]
+        result=portfolio_path(points,events,'KRW')
+        final=result['points'][-1]['account']
+        self.assertEqual(Decimal(final['max_drawdown_pct']),-25)
+        self.assertEqual(final['completed_cycles'],1)
+        self.assertEqual(final['trades'],2)
+        self.assertEqual(Decimal(final['equity']),1100000)
+
     def test_one_sided_replay_has_signals_without_virtual_asset_results(self):
         for active in ('buy','sell'):
             with self.subTest(active=active),tempfile.TemporaryDirectory() as directory:
