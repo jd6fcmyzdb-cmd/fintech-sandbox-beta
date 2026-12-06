@@ -26,3 +26,9 @@ console.log('Replay chart: compact persistent callouts retain every signal, map 
  delete globalThis.AudioContext;
  console.log('Background music: gesture preparation, one audio source, actual playback state and cleanup passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+const {crossedEvents}=require('../app/rule_replay.js');
+const seen=new Set();let fresh=crossedEvents(points,events,7,seen);assert.equal(fresh.length,16);fresh.forEach(e=>seen.add(e.id));
+assert.equal(crossedEvents(points,events,7,seen).length,0);assert.equal(crossedEvents(points,events,3,seen).length,0);
+assert.equal(crossedEvents(points,events,249,seen).length,484);
+console.log('Presentation progress: emits crossed events once across pause, rewind and finish');

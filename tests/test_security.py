@@ -112,6 +112,26 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertTrue(after['rule_diagnostic']['synthetic'])
         self.assertIsNone(json.loads(self.call('/api/state',cookie=other)[2])['rule_diagnostic'])
 
+    def test_presentation_progress_cannot_use_another_accounts_run_or_fake_event(self):
+        import presentation
+        from types import SimpleNamespace
+        from test_trade_rules import trade_params
+        from test_signals import bars
+        self.assertEqual(self.call('/api/paper/presentation',dict(action='start'))[0],401)
+        cookie=self.signup('presenter');other=self.signup('audience')
+        user=self.server.accounts.session(cookie.split('=',1)[1])
+        app=self.server.portfolio(user['id']);app.save_symbols([dict(symbol='005930')])
+        rule=app.paper.start(dict(model='trade_rule',params=trade_params(),symbols=['005930']))['id']
+        app.market=SimpleNamespace(daily_history=lambda symbol:bars([100]*25+[90,120],'2026-12-04'))
+        result=presentation.prepare(app,rule,'005930',4);run=result['presentation']['id']
+        self.server.accounts.save_setting('presentation-'+str(user['id']),result)
+        self.assertEqual(self.call('/api/paper/presentation',dict(action='report',run=run),cookie=other)[0],400)
+        self.assertEqual(self.call('/api/paper/presentation',dict(action='signal',run=run,events=['fake']),cookie=cookie)[0],400)
+        self.assertEqual(self.call('/api/paper/presentation',dict(action='signal',run=run,events=result['presentation']['selected_event_ids']),cookie=cookie)[0],200)
+        status,_,body=self.call('/api/paper/presentation',dict(action='report',run=run),cookie=cookie)
+        self.assertEqual(status,200,body);self.assertEqual(json.loads(body)['total'],len(result['events']))
+        self.assertEqual(app.paper.state(rule)['event_total'],0)
+
     def test_social_tracking_queries_preserve_routes_and_access_controls(self):
         baseline = self.call('/')
         for query in ('utm_source=ig&utm_medium=social&utm_content=link_in_bio',

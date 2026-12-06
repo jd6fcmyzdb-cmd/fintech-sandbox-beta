@@ -146,6 +146,26 @@ class PushTests(unittest.TestCase):
         self.assertEqual(self.push.alert_states(self.user['id'],[-100,-101],include_tests=True),{'-100':{'accepted':2},'-101':{'accepted':2}})
         self.assertEqual(self.push.alert_states(self.user['id']+1,[-100,-101],include_tests=True),{})
 
+    def test_presentation_replay_sends_real_queued_push_once_per_event(self):
+        from types import SimpleNamespace
+        import presentation
+        from test_trade_rules import trade_params
+        from test_signals import bars
+        app=App(Path(self.directory.name)/'demo.sqlite3');app.save_symbols([dict(symbol='005930')])
+        rule=app.paper.start(dict(model='trade_rule',params=trade_params(),symbols=['005930']))['id']
+        app.market=SimpleNamespace(daily_history=lambda symbol:bars([100]*25+[90,120,90,125],'2026-12-04'))
+        result=presentation.prepare(app,rule,'005930',4)
+        self.accounts.save_setting('presentation-'+str(self.user['id']),result)
+        args=(self.accounts,self.push,self.user,result['presentation']['id'],result['presentation']['selected_event_ids'])
+        presentation.send(*args);presentation.send(*args)
+        self.assertEqual(len(self.jobs()),len(result['presentation']['selected_event_ids']))
+        with patch.object(self.push,'send',return_value='accepted') as send:
+            self.push.deliver();self.push.deliver()
+            self.assertEqual(send.call_count,len(self.jobs()))
+        report=presentation.report(self.accounts,self.push,self.user['id'],result['presentation']['id'])
+        self.assertEqual(report['delivery']['accepted'],len(self.jobs()))
+        self.assertEqual(app.paper.state(rule)['event_total'],0)
+
     def test_retry_and_expired_subscription(self):
         self.queue()
         with patch.object(self.push, 'send', return_value='pending') as send:

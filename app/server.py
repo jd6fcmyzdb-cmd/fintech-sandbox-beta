@@ -38,6 +38,7 @@ from workers import Worker
 from chart_context import chart_context
 from rule_replay import replay as rule_replay
 from rule_diagnostics import verify_rule_flow
+import presentation
 
 ROOT = Path(__file__).resolve().parent
 OCR_BASE = '/assets/ocr/6.0.1/'
@@ -846,6 +847,20 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(rule_replay(app,data.get('id'),data.get('symbol'),data.get('mode','history')))
                 finally:
                     self.server.replay_slot.release()
+            elif self.path == '/api/paper/presentation':
+                action=data.get('action')
+                if action=='start':
+                    if not isinstance(self.server.market,SharedMarket):raise ValueError('저장된 실제 시세가 필요해요.')
+                    if not self.server.push.state(user['id'],self.token())['subscribed']:raise ValueError('먼저 이 기기의 푸시 알림을 켜주세요.')
+                    if not self.server.limits.allow(('presentation',user['id']),1,60):return self.reply({'error':'새 발표 시연은 1분에 한 번 실행할 수 있어요.'},429)
+                    if not self.server.replay_slot.acquire(blocking=False):return self.reply({'error':'다른 차트를 계산 중이에요. 잠시 후 다시 실행하세요.'},429)
+                    try:result=presentation.prepare(app,data.get('id'),data.get('symbol'),data.get('limit',20))
+                    finally:self.server.replay_slot.release()
+                    self.server.accounts.save_setting('presentation-'+str(user['id']),result)
+                    return self.reply(result)
+                if action=='signal':return self.reply(presentation.send(self.server.accounts,self.server.push,user,data.get('run'),data.get('events')))
+                if action=='report':return self.reply(presentation.report(self.server.accounts,self.server.push,user['id'],data.get('run')))
+                raise ValueError('시연 실행 방식을 선택하세요.')
             elif self.path == '/api/paper/start':
                 if app.demo or not isinstance(self.server.market, SharedMarket):
                     raise ValueError('실제 시세 캐시가 연결된 앱에서 가상 투자를 시작할 수 있습니다.')

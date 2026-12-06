@@ -33,16 +33,18 @@
     async function prepare(){const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Audio)return false;const audio=context ||= new Audio();await audio.resume();return context===audio&&audio.state==='running';}
     return {start,stop,prepare,isPlaying:()=>Boolean(source),setEnabled(value){enabled=value;if(!value)stop();},dispose(){enabled=false;stop();if(context){void context.close();context=null;}}};
   }
+  function crossedEvents(points,events,through,seen){return events.filter(e=>eventIndex(points,e)<=through&&!seen.has(e.id));}
   function mount(fetchData,generation){
     const el=id=>document.getElementById(id),dialog=el('rule-replay-dialog'),chart=el('replay-chart'),list=el('replay-events');
     let token=0,data=null,request=null,frame=0,position=0,playing=false,last=0,delay=0,selected=null,sound=false;
+    let demoHooks=null,demoSeen=new Set();
     const music=createMusic();
     const amount=value=>Number(value).toLocaleString('ko-KR',{maximumFractionDigits:data?.currency==='KRW'?0:2})+' '+(data?.currency||'');
     function eventDetail(event){return event.account?' · '+event.account.action+' · 총자산 '+amount(event.account.equity):'';}
     function updateSound(){el('replay-sound').setAttribute('aria-pressed',String(sound));el('replay-sound').textContent=sound?'♪ BGM 끄기':'♪ BGM 켜기';el('replay-sound').dataset.playing=String(sound&&playing&&music.isPlaying());}
     const svgNode=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n;};
     function stop(){cancelAnimationFrame(frame);frame=0;playing=false;music.stop();updateSound();el('replay-toggle').textContent=data&&position>=data.points.length-1?'처음부터 재생':'계속 재생';}
-    function close(keepAudio=false){token++;stop();sound=false;if(!keepAudio)music.dispose();updateSound();el('replay-assets').hidden=true;el('replay-equity').textContent='';el('replay-initial').textContent='';el('replay-return').textContent='';el('replay-account-detail').textContent='';data=null;chart.replaceChildren();list.replaceChildren();el('replay-detail').textContent='';el('replay-status').textContent='';el('replay-position').textContent='';el('replay-note').textContent='';el('replay-title').textContent='알림 차트';if(dialog.open)dialog.close();}
+    function close(keepAudio=false){el('presentation-report').hidden=true;demoHooks=null;demoSeen=new Set();token++;stop();sound=false;if(!keepAudio)music.dispose();updateSound();el('replay-assets').hidden=true;el('replay-equity').textContent='';el('replay-initial').textContent='';el('replay-return').textContent='';el('replay-account-detail').textContent='';data=null;chart.replaceChildren();list.replaceChildren();el('replay-detail').textContent='';el('replay-status').textContent='';el('replay-position').textContent='';el('replay-note').textContent='';el('replay-title').textContent='알림 차트';if(dialog.open)dialog.close();}
     function showEvent(event){
       selected=event.id;el('replay-detail').textContent=event.day+' · '+event.label+(event.price?' · '+Number(event.price).toLocaleString('ko-KR')+' '+data.currency:'')+' · '+event.summary+eventDetail(event)+
         (event.observed?' · 관측 '+new Date(event.observed*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'');
@@ -63,6 +65,7 @@
       const x=i=>left+i/Math.max(1,points.length-1)*(right-left),y=p=>bottom-(p-min+pad)/(max-min+2*pad)*(bottom-top);
       chart.replaceChildren();const svg=svgNode('svg',{viewBox:'0 0 '+width+' '+height,role:'img','aria-label':data.name+' 가격 차트와 신호 위치'});chart.append(svg);
       for(let i=0;i<3;i++){const price=min+(max-min)*i/2,py=y(price);svg.append(svgNode('line',{x1:left,y1:py,x2:right,y2:py,stroke:'#e1e7f0'}),svgNode('text',{x:3,y:py+4,fill:'#51617b','font-size':10},price.toLocaleString('ko-KR',{maximumFractionDigits:1})));}
+      for(let i=0;i<points.length;i+=Math.max(1,Math.floor(points.length/38))){if(i>through)svg.append(svgNode('rect',{x:x(i)-2,y:y(prices[i])-2,width:4,height:4,fill:'#d7bb69',opacity:.6,'shape-rendering':'crispEdges'}));}
       const visible=points.slice(0,through+1);svg.append(svgNode('polyline',{points:visible.map((p,i)=>x(i)+','+y(Number(p.price))).join(' '),fill:'none',stroke:'#4259d4','stroke-width':3,'stroke-linejoin':'round','stroke-linecap':'round'}));
       let shown=0;
       const groups=clusters(points,data.events,width);
@@ -77,7 +80,12 @@
       }
       const actorX=x(through),actorY=y(prices[through]),mouth=playing&&Math.floor(position*2)%2===0?3:7;
       const actor=svgNode('g',{'aria-label':data.mode==='records'?'마지막 저장 가격 위치':'재생 위치'});
-      actor.append(svgNode('path',{d:'M '+actorX+' '+actorY+' L '+(actorX+12)+' '+(actorY-mouth)+' A 13 13 0 1 0 '+(actorX+12)+' '+(actorY+mouth)+' Z',fill:'#ffc845',stroke:'#b27a00','stroke-width':1.5}),svgNode('circle',{cx:actorX+1,cy:actorY-7,r:2,fill:'#342e22'}));svg.append(actor);
+      const cell=2.5;actor.setAttribute('shape-rendering','crispEdges');
+      for(let py=0;py<13;py++)for(let px=0;px<13;px++){
+        const dx=px-6,dy=py-6,r=Math.hypot(dx,dy);if(r>6.3||dx>1&&Math.abs(dy)<dx*(mouth===3?.35:.8))continue;
+        let fill=r>5.4?'#c88912':py<4?'#ffe979':'#ffcc35';if(px===7&&py===3)fill='#26314c';if(px===3&&py===8)fill='#f2917e';if(px===4&&py===2)fill='#fff5be';
+        actor.append(svgNode('rect',{x:actorX+(px-6.5)*cell,y:actorY+(py-6.5)*cell,width:cell+.05,height:cell+.05,fill}));
+      }svg.append(actor);
       svg.append(svgNode('text',{x:left,y:height-6,fill:'#465a76','font-size':11},points[0].day),svgNode('text',{x:right,y:height-6,'text-anchor':'end',fill:'#465a76','font-size':11},points[points.length-1].day));
       const account=points[through].account;
       el('replay-assets').hidden=!data.simulation;
@@ -86,11 +94,18 @@
         const pct=Number(account.return_pct);el('replay-return').textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';el('replay-return').classList.toggle('negative',pct<0);
         el('replay-account-detail').textContent='현금 '+amount(account.cash)+' · 가상 보유 '+Number(account.quantity).toLocaleString('ko-KR',{maximumFractionDigits:4})+'주 · 거래 '+account.trades+'회 · 완료 매매 '+(account.completed_cycles||0)+'회 · 최대 낙폭 '+Number(account.max_drawdown_pct||0).toFixed(2)+'% · 매수 '+data.simulation.buy_parts+'분할 / 매도 '+data.simulation.sell_parts+'분할'+(account.action?' · '+account.action:'');
       }
+      el('arcade-score').textContent='SIGNALS '+shown+' / '+data.events.length;
       el('replay-position').textContent=points[through].day+' · '+Number(points[through].price).toLocaleString('ko-KR')+' '+data.currency+' · 신호·거래 '+shown+' / '+data.events.length+'건';
       el('replay-progress').value=String(through);el('replay-toggle').textContent=playing?'일시 정지':through>=points.length-1?'처음부터 재생':'계속 재생';
       [...list.children].forEach((li,i)=>{li.classList.toggle('pending',eventIndex(points,data.events[i])>through);li.classList.toggle('selected',data.events[i].id===selected);});
       el('replay-complete').hidden=through<points.length-1;if(through>=points.length-1){el('replay-complete').textContent=data.mode==='records'?'✓ 실제 기록 표시 완료':data.simulation?'✓ 시뮬레이션 완료 · 최종 자산 '+amount(account?.equity||data.simulation.initial)+' · '+Number(account?.return_pct||0).toFixed(2)+'%':'✓ 알림 시뮬레이션 완료 · 신호 '+data.events.length+'건';}
     }
+    function notifyDemo(){
+      if(!data)return;
+      const fresh=crossedEvents(data.points,data.events,Math.floor(position),demoSeen);
+      fresh.forEach(e=>demoSeen.add(e.id));if(fresh.length){const event=fresh.at(-1);el('arcade-toast').textContent='✦ '+event.day+' · '+event.label+(demoHooks?' · 시연 푸시 확인 중':'');demoHooks?.onEvents?.(fresh);}
+    }
+    function completeDemo(){notifyDemo();demoHooks?.onComplete?.();}
     function tick(time){
       if(!playing||!data)return;
       if(last&&time-last<60){frame=requestAnimationFrame(tick);return;}
@@ -100,7 +115,7 @@
         const previous=Math.floor(position);position=Math.min(data.points.length-1,position+elapsed/12000*Math.max(1,data.points.length-1));
         if(data.events.some(e=>eventIndex(data.points,e)>previous&&eventIndex(data.points,e)<=Math.floor(position)))delay=450;
       }
-      render();if(position>=data.points.length-1){stop();return;}frame=requestAnimationFrame(tick);
+      render();notifyDemo();if(position>=data.points.length-1){completeDemo();stop();return;}frame=requestAnimationFrame(tick);
     }
     function play(){
       if(!data?.points.length)return;if(position>=data.points.length-1)position=0;
@@ -108,14 +123,15 @@
     }
     async function load(){
       const seq=++token,account=generation();stop();data=null;position=0;selected=null;el('replay-assets').hidden=true;chart.hidden=true;chart.replaceChildren();list.replaceChildren();
-      el('replay-status').textContent='등록한 룰로 실제 저장 일봉을 확인하고 있어요…';el('replay-position').textContent='';el('replay-detail').textContent='';el('replay-complete').hidden=true;el('replay-toolbar').hidden=true;el('replay-retry').hidden=true;
+      el('arcade-toast').textContent='START! 내 룰을 따라 출발해요.';el('replay-status').textContent='등록한 룰로 실제 저장 일봉을 확인하고 있어요…';el('replay-position').textContent='';el('replay-detail').textContent='';el('replay-complete').hidden=true;el('replay-toolbar').hidden=true;el('replay-retry').hidden=true;
       try{
-        const result=await fetchData(request);if(seq!==token||account!==generation()||!dialog.open)return;
-        data=result;el('replay-stock').replaceChildren(...(result.symbols || [{symbol:result.symbol,name:result.name}]).map(stock=>new Option(stock.name,stock.symbol)));el('replay-stock').value=result.symbol;el('replay-title').textContent=result.name+' · '+(result.mode==='records'?'실제 운용 기록':'과거 1년 알림 미리 보기');
+        const result=request.demo||await fetchData(request);if(seq!==token||account!==generation()||!dialog.open)return;
+        data=result;el('replay-stock').replaceChildren(...(result.symbols || [{symbol:result.symbol,name:result.name}]).map(stock=>new Option(stock.name,stock.symbol)));el('replay-stock').value=result.symbol;el('replay-stock').disabled=Boolean(result.presentation);el('replay-title').textContent=result.name+' · '+(result.mode==='records'?'실제 운용 기록':'과거 1년 알림 미리 보기');
         el('replay-status').textContent=result.points.length?result.start+' ~ '+result.end+' · 저장된 '+result.points.length+'거래일'+(result.partial?' · 1년 전체 데이터가 없어 확인 가능한 기간만 표시해요.':'')+(result.warmup_missing?' · '+result.warmup_missing+'일은 지표 계산에 필요한 데이터가 부족해요.':''):'저장된 최근 1년 일봉이 아직 없어요. 룰 등록은 완료됐으며 서버가 일봉을 준비한 뒤 다시 볼 수 있어요.';
         el('replay-note').textContent=result.mode==='records'?'실제 저장된 신호·가상 거래 기록입니다. 차트 선은 일봉이고 표식은 기록의 실제 가격입니다. 날짜 목록에서 관측 시각을 확인하세요. 캐릭터는 마지막 저장 일봉에 위치합니다.':'과거 일봉 종가로 다시 계산한 알림 예시입니다. 실제 장중 알림 시점·횟수와 다를 수 있어요. 가상 자산은 신호 당일 종가에 설정한 분할 횟수대로 매매한 결과이며, 소수점 매매·비용 0으로 계산해요. 각 분할 회차는 새로운 신호가 올 때 실행하고, 매수·매도 동시 신호는 거래하지 않아요. 평단가 기준은 현재 등록값을 과거 전체에 고정 적용하며 실제 주문·푸시·거래 기록을 만들지 않습니다.';
         if(result.mode==='history'&&!result.simulation)el('replay-note').textContent='한쪽 조건만 설정한 룰의 과거 알림 시점을 표시합니다. 가상 자산은 매수·매도 조건이 모두 있는 룰에서 계산해요. 실제 주문·푸시·거래 기록은 만들지 않습니다.';
         if(result.mode==='history'){const notes=[];if(result.points.length<120)notes.push('표시 기간이 짧아 결과를 일반화하기 어려워요.');if(result.simulation){const final=result.points.at(-1)?.account;if((final?.completed_cycles||0)<3)notes.push('완료한 매수→매도가 3회 미만이라 성과 판단에 부족해요.');}if(result.uses_reference_average)notes.push('주의: 현재 등록한 평단가 '+Number(result.reference_average).toLocaleString('ko-KR')+' '+result.currency+'를 과거 전체에 고정 적용했어요. 당시 실제 보유 원가를 재현한 결과가 아니에요.');el('replay-note').textContent+=' '+notes.join(' ');}
+        if(result.presentation){el('replay-title').textContent=result.name+' · 발표용 알림 시연';el('replay-note').textContent='저장된 과거 일봉으로 등록한 룰을 재생합니다. 전체 신호 '+result.events.length+'건 중 최대 '+result.presentation.limit+'건을 실제 푸시로 전송해요. 알림에는 과거 기준 날짜를 표시하며 현재 매매 신호가 아닙니다. 실제 감시·매매 기록은 바뀌지 않아요. 네트워크와 기기 상태에 따라 푸시 도착은 화면보다 늦을 수 있어요.';}
         if(!result.points.length)return;
         chart.hidden=false;el('replay-toolbar').hidden=false;el('replay-progress').max=String(result.points.length-1);renderList();
         position=result.mode==='records'?result.points.length-1:0;render();
@@ -127,8 +143,8 @@
       if(!dialog.open)dialog.showModal();el('replay-close').focus();void load();
     }
     el('replay-close').onclick=()=>close();dialog.addEventListener('cancel',event=>{event.preventDefault();close();});dialog.addEventListener('close',()=>{stop();});
-    el('replay-toggle').onclick=()=>playing?stop():play();el('replay-finish').onclick=()=>{if(!data)return;stop();position=data.points.length-1;render();};
-    el('replay-progress').oninput=()=>{if(!data)return;stop();position=Number(el('replay-progress').value);el('replay-complete').hidden=true;render();};
+    el('replay-toggle').onclick=()=>playing?stop():play();el('replay-finish').onclick=()=>{if(!data)return;stop();position=data.points.length-1;render();completeDemo();};
+    el('replay-progress').oninput=()=>{if(!data)return;stop();position=Number(el('replay-progress').value);el('replay-complete').hidden=true;render();notifyDemo();};
     el('replay-sound').onclick=async()=>{
       sound=!sound;music.setEnabled(sound);updateSound();
       if(sound&&playing){try{if(!await music.start()){sound=false;music.setEnabled(false);updateSound();}else updateSound();}catch{sound=false;music.setEnabled(false);updateSound();}}
@@ -137,7 +153,7 @@
     el('replay-stock').onchange=()=>{request={...request,symbol:el('replay-stock').value};void load();};
     el('replay-retry').onclick=()=>void load();
     new ResizeObserver(()=>{if(dialog.open&&data)render();}).observe(chart);
-    return {open,close:()=>close(),prime:()=>{void music.prepare().catch(()=>{});}};
+    return {open,openDemo:(result,hooks)=>{close(true);demoHooks=hooks;demoSeen=new Set();sound=true;music.setEnabled(true);void music.prepare().catch(()=>{});request={id:result.strategy_id,symbol:result.symbol,mode:'history',demo:result};dialog.showModal();el('replay-close').focus();void load();},close:()=>close(),prime:()=>{void music.prepare().catch(()=>{});}};
   }
-  const exported={mount,eventIndex,clusters,createMusic};if(typeof module!=='undefined')module.exports=exported;else root.RuleReplay=exported;
+  const exported={mount,eventIndex,clusters,createMusic,crossedEvents};if(typeof module!=='undefined')module.exports=exported;else root.RuleReplay=exported;
 })(typeof globalThis!=='undefined'?globalThis:this);
