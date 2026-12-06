@@ -43,8 +43,8 @@ def send(accounts,push,user,run_id,event_ids):
     lookup={e['id']:e for e in result['events']};queued=0
     for eid in dict.fromkeys(event_ids):
         event=lookup[eid];side='매수' if event['kind']=='signal_buy' else '매도'
-        body=result['rule_name']+' · 과거 기준 '+event['day']+' 장 마감\n가격 '+event['price']+' '+result['currency']+'\n'+event['summary'][:400]+'\n과거 시세를 빠르게 재생한 발표 시연입니다. 현재 매매 신호가 아닙니다.'
-        queued+=push.queue(user,run['push_ids'][eid],run['created'],'[발표 시연] '+result['name']+' · '+side+' 조건 충족',body,kind='presentation',url='/#alerts')
+        body=result['rule_name']+' · 과거 기준 '+event['day']+' 장 마감\n가격 '+event['price']+' '+result['currency']+'\n'+event['summary'][:400]+'\n과거 시세로 확인한 알림 테스트입니다. 현재 매매 신호가 아닙니다.'
+        queued+=push.queue(user,run['push_ids'][eid],run['created'],'[알림 테스트] '+result['name']+' · '+side+' 조건 충족',body,kind='presentation',url='/#alerts')
     return dict(queued=queued)
 
 
