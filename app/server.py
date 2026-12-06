@@ -732,7 +732,7 @@ class Handler(BaseHTTPRequestHandler):
             result['push'] = self.server.push.state(user['id'], self.token())
             result['push']['alerts'] = self.server.push.alert_states(user['id'], [row['id'] for row in result['alerts']])
             report=self.server.accounts.setting('rule-diagnostic-'+str(user['id']))
-            if report:report['delivery']=self.server.push.alert_states(user['id'],report.get('alert_ids',[]))
+            if report:report['delivery']=self.server.push.alert_states(user['id'],report.get('alert_ids',[]),include_tests=True)
             result['rule_diagnostic']=report
             result['capture_ai'] = self.server.vision.state(user['id'])
             result['account'] = dict(expires=user['expires'],weekly_report=self.server.accounts.setting(f"weekly-report-{user['id']}"))

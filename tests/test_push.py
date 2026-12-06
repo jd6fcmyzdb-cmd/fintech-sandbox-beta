@@ -142,6 +142,9 @@ class PushTests(unittest.TestCase):
             self.assertEqual(send.call_count,4)
         self.assertTrue(all(job['status']=='accepted' for job in self.jobs()))
         self.assertTrue(all(json.loads(job['payload'])['kind']=='test' for job in self.jobs()))
+        self.assertEqual(self.push.alert_states(self.user['id'],[-100,-101]),{})
+        self.assertEqual(self.push.alert_states(self.user['id'],[-100,-101],include_tests=True),{'-100':{'accepted':2},'-101':{'accepted':2}})
+        self.assertEqual(self.push.alert_states(self.user['id']+1,[-100,-101],include_tests=True),{})
 
     def test_retry_and_expired_subscription(self):
         self.queue()

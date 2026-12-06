@@ -205,8 +205,8 @@ class Push:
                     last_error=next((row['last_error'] for row in connections if row['last_error'] and (row['active'] or not subscribed)), ''),
                     last_success=max((row['last_success'] for row in connections), default=0), last_test=last_test)
 
-    def alert_states(self, user_id, alert_ids):
-        ids = [value for value in alert_ids[:100] if type(value) is int and value > 0]
+    def alert_states(self, user_id, alert_ids, *, include_tests=False):
+        ids = [value for value in alert_ids[:100] if type(value) is int and (0 < value < 2**63 or include_tests and -2**63 < value < 0)]
         if not ids:
             return {}
         with closing(self.accounts.connect()) as db:
