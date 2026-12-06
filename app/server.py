@@ -692,10 +692,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
         if path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
-        elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/capture.js', '/push_recovery.js', '/charts.js', '/rule_replay.js',
+        elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/quest-scene.svg', '/capture.js', '/push_recovery.js', '/charts.js', '/rule_replay.js',
                             '/apple-touch-icon-v2.png', '/icon-192-v2.png', '/icon-512-v2.png'):
             mime = {'/sw.js': 'text/javascript; charset=utf-8',
                     '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml',
+                    '/quest-scene.svg': 'image/svg+xml',
                     '/capture.js': 'text/javascript; charset=utf-8',
                     '/push_recovery.js': 'text/javascript; charset=utf-8',
                     '/charts.js': 'text/javascript; charset=utf-8',

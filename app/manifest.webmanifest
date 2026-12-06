@@ -6,17 +6,17 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f5f7fb",
-  "theme_color": "#345cf0",
+  "background_color": "#fbf8ef",
+  "theme_color": "#20263e",
   "icons": [
     {
-      "src": "/icon-192-v2.png",
+      "src": "/icon-192-v2.png?v=signal-quest-1",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512-v2.png",
+      "src": "/icon-512-v2.png?v=signal-quest-1",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
