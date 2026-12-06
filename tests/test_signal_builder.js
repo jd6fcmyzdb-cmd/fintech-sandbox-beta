@@ -54,9 +54,9 @@ assert.match(html, /id="trade-symbol"/);assert.doesNotMatch(html,/data-select-st
 // Account-private saved templates are real buttons in the same preset row, with safe text rendering.
 assert.match(html, /id="personal-template-buttons"/);
 assert.doesNotMatch(html,/id="custom-template-select"|id="custom-template-load"/);
-const personalNodes=new Map();const personalById=id=>{if(!personalNodes.has(id))personalNodes.set(id,{dataset:{},setAttribute(){},replaceChildren(...children){this.children=children;},querySelectorAll(){return this.children || [];}});return personalNodes.get(id);};
+const personalNodes=new Map();const personalById=id=>{if(!personalNodes.has(id))personalNodes.set(id,{dataset:{},setAttribute(){},focus(){},scrollIntoView(){},replaceChildren(...children){this.children=children;},querySelectorAll(){return this.children || [];}});return personalNodes.get(id);};
 const savedParams=JSON.parse(rise),templateState={paper:{templates:[{id:'mine-1',name:'<img src=x> 내 룰',params:savedParams}]}};
-const personalContext=vm.createContext({byId:personalById,state:templateState,accountGeneration:1,selectedRuleSymbols:new Set(),document:{createElement(){return {dataset:{}};}},updatePaperSelection(){}});
+const personalContext=vm.createContext({status:()=>{},byId:personalById,state:templateState,accountGeneration:1,selectedRuleSymbols:new Set(),document:{createElement(){return {dataset:{}};}},updatePaperSelection(){}});
 vm.runInContext(source+';globalThis.render=updateCustomTemplates;globalThis.draft=()=>tradeDraft;globalThis.reset=updatePaperModel;globalThis.choose=switchTradeSide;',personalContext);
 personalContext.reset();personalContext.choose('buy');personalContext.render();let buttons=personalById('personal-template-buttons').children;
 assert.equal(buttons.length,1);assert.equal(buttons[0].textContent,'<img src=x> 내 룰');assert.equal(buttons[0].dataset.personalTemplate,'mine-1');
@@ -81,7 +81,7 @@ console.log('Metric picker: selected-only cards, removal, empty state, and depen
 
 assert.match(html,/<section id="trade-advanced"/);
 assert.doesNotMatch(html,/<details id="trade-advanced"|어떤 상태를 확인할까요/);
-assert.match(html,/<select id="signal-direction" hidden/); // Saved preset direction remains intact without a redundant global question.
+assert.match(html,/<label id="wizard-direction" hidden/); // Saved preset direction remains intact without a redundant global question.
 
 context.apply('rsi');byId('trade-parts').value='3';context.switchSide('sell');byId('trade-parts').value='2';context.switchSide('buy');
 assert.equal(Number(byId('trade-parts').value),3);assert.equal(context.build().params.sell.parts,2);
@@ -95,3 +95,9 @@ assert.doesNotMatch(html,/trade-required-dialog|requireBothTradeSides/);
 context.reset();context.switchSide('buy');context.apply('rsi');assert.match(context.build().name,/RSI 30 이하/);
 context.switchSide('sell');context.apply('rsi');assert.match(context.build().name,/RSI 70 이상/);
 console.log('Side-specific template titles describe the actual applied RSI threshold');
+
+const wizardContext=vm.createContext({});vm.runInContext(html.slice(html.indexOf('function wizardPath('),html.indexOf('function wizardFocus('))+';globalThis.path=wizardPath;',wizardContext);
+assert.deepEqual(Array.from(wizardContext.path('buy')),['stocks','purpose','buy-template','buy-edit','review']);
+assert.deepEqual(Array.from(wizardContext.path('sell')),['stocks','purpose','sell-template','sell-edit','review']);
+assert.deepEqual(Array.from(wizardContext.path('both')),['stocks','purpose','buy-template','buy-edit','sell-template','sell-edit','review']);
+console.log('Wizard paths: buy, sell and paired sequential editing preserve distinct steps');
