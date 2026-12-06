@@ -15,11 +15,11 @@ def direction_params(config):
 
 def validate_trade(params):
     if not isinstance(params, dict) or set(params) != {'buy', 'sell'}:
-        raise ValueError('한 규칙에 매수 조건과 매도 조건을 모두 설정하세요.')
+        raise ValueError('매수 또는 매도 조건을 설정하세요.')
     result = {}
     for action in ('buy', 'sell'):
         config = params[action]
-        if not isinstance(config, dict) or config.get('direction') not in ('rise', 'fall') or config.get('enabled') is not True:
+        if not isinstance(config, dict) or config.get('direction') not in ('rise', 'fall') or type(config.get('enabled')) is not bool:
             raise ValueError('매수·매도의 판단 방향과 사용할 조건을 확인하세요.')
         if any(not isinstance(config.get(k),dict) for k in METRICS) or ('adx' in config and not isinstance(config['adx'],dict)):
             raise ValueError('지표 설정 형식을 확인하세요.')
@@ -32,17 +32,25 @@ def validate_trade(params):
         for key,maximum in [('take_profit',200),('stop_loss',99)]:
             if isinstance(band[key],bool) or not isinstance(band[key],(int,float)) or not isfinite(band[key]) or not .1 <= band[key] <= maximum:
                 raise ValueError('수익·손실 비율이 허용 범위를 벗어났어요.')
+        if not config['enabled']:band=dict(band,enabled=False)
         if band['enabled'] and (action=='buy' or not (band['profit_enabled'] or band['loss_enabled'])):
             raise ValueError('수익·손실 알림은 매도 조건에서 하나 이상 선택하세요.')
         technical=any(config.get(k,{}).get('enabled') for k in ('price_ma','rsi','ma_cross','adx'))
-        if not technical and config['volume']['enabled']:
+        if config['enabled'] and not technical and config['volume']['enabled']:
             raise ValueError('거래량만으로 방향을 판단할 수 없어요. 다른 지표를 켜거나 거래량을 꺼 주세요.')
         check=direction_params(config)
+        if not config['enabled']:
+            check[direction]['enabled']=False
+            other='fall' if direction=='rise' else 'rise'
+            check[other]['enabled']=True;check[other]['price_ma']=dict(config['price_ma'],enabled=True)
         if band['enabled'] and not technical:
             check[direction]['price_ma']=dict(config['price_ma'],enabled=True)
         clean=validate(check)[direction]
         if band['enabled'] and not technical:clean['price_ma']['enabled']=False
+        if not config['enabled']:
+            for metric in ('price_ma','rsi','ma_cross','volume','adx'):clean[metric]['enabled']=False
         result[action] = dict(clean,direction=direction,returns=dict(band),parts=parts)
+    if not any(c['enabled'] for c in result.values()):raise ValueError('매수 또는 매도 조건을 하나 이상 설정하세요.')
     if result['buy'] == result['sell']:
         raise ValueError('매수와 매도에 서로 다른 조건을 설정하세요.')
     return result
@@ -52,7 +60,7 @@ def trade_decision(params, snapshot, bars):
     hits, readings = [], {}
     for action in ('buy', 'sell'):
         config = params[action]
-        if not any(config.get(k,{}).get('enabled') for k in ('price_ma','rsi','ma_cross','adx')):
+        if not config['enabled'] or not any(config.get(k,{}).get('enabled') for k in ('price_ma','rsi','ma_cross','adx')):
             hits.append(False);readings[action]={};continue
         buy, sell, detail = decision(direction_params(config), snapshot, bars)
         hits.append(buy if config['direction'] == 'rise' else sell)
@@ -64,6 +72,7 @@ def trade_decision(params, snapshot, bars):
 
 def describe_trade(params, action):
     config = params[action]
+    if not config['enabled']:return '사용하지 않음'
     technical=any(config.get(k,{}).get('enabled') for k in ('price_ma','rsi','ma_cross','adx'))
     text=describe(direction_params(config), config['direction']) if technical else ''
     band=config.get('returns',RETURN_DEFAULT)

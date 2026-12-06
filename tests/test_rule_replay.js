@@ -20,9 +20,9 @@ console.log('Replay chart: compact persistent callouts retain every signal, map 
   createBufferSource(){return {connect(){},disconnect(){},start(){started++;},stop(){stopped++;}};}
   async close(){closed++;}
  };
- const music=createMusic();assert.equal(await music.start(),false);
- music.setEnabled(true);assert.equal(await music.start(),true);assert.equal(await music.start(),false);assert.equal(started,1);
- music.stop();assert.equal(stopped,1);await music.start();assert.equal(started,2);music.dispose();assert.equal(stopped,2);assert.equal(closed,1);
+ const music=createMusic();assert.equal(await music.prepare(),true);assert.equal(started,0);assert.equal(music.isPlaying(),false);assert.equal(await music.start(),false);
+ music.setEnabled(true);assert.equal(await music.start(),true);assert.equal(await music.start(),false);assert.equal(started,1);assert.equal(music.isPlaying(),true);
+ music.stop();assert.equal(stopped,1);assert.equal(music.isPlaying(),false);await music.start();assert.equal(started,2);music.dispose();assert.equal(stopped,2);assert.equal(closed,1);
  delete globalThis.AudioContext;
- console.log('Original background music: opt-in, one audio source, pause and close cleanup passed');
+ console.log('Background music: gesture preparation, one audio source, actual playback state and cleanup passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

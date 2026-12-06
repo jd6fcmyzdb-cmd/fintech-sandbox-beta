@@ -124,6 +124,39 @@ class TradeRuleTests(unittest.TestCase):
             self.assertEqual([e['kind'] for e in virtual['events']],['fill_sell','signal_sell','fill_buy','signal_buy'])
             self.assertEqual(Decimal(virtual['events'][1]['details']['readings']['average']),Decimal('95'))
             self.assertAlmostEqual(float(virtual['currencies']['KRW']['return_pct']),(105/95-1)*100)
+    def test_optional_sides_register_notify_and_save_but_cannot_simulate(self):
+        for active in ('buy','sell'):
+            with self.subTest(active=active), tempfile.TemporaryDirectory() as directory:
+                app=App(Path(directory)/'fixture.sqlite3');app.save_symbols([dict(symbol='005930')])
+                params=trade_params();other='sell' if active=='buy' else 'buy'
+                params[other]['enabled']=False
+                clean=signals.validate_trade(params)
+                self.assertFalse(clean[other]['rsi']['enabled'])
+                self.assertEqual(signals.describe_trade(clean,other),'사용하지 않음')
+                for prices,expected in [([100]*25+[90],active=='buy'),([100]*25+[90,120],active=='sell')]:
+                    rows=bars(prices)
+                    hits=signals.trade_decision(clean,dict(day=rows[-1]['day']),rows)
+                    self.assertEqual(hits[0 if active=='buy' else 1],expected)
+                    self.assertFalse(hits[1 if active=='buy' else 0])
+                close,_=session_bounds('005930','2026-11-30')
+                with patch('paper.time.time',return_value=close-10000):
+                    rule=app.paper.start(dict(model='trade_rule',params=params,symbols=['005930']))['id']
+                before=app.paper.state(rule)
+                app.paper.save_template(dict(name='단일 조건',params=params))
+                self.assertEqual(len(app.paper.templates()),1)
+                with self.assertRaisesRegex(ValueError,'모두 설정'):
+                    app.paper.simulate_rule(dict(id=rule))
+                after=app.paper.state(rule)
+                for key in ('strategy','positions','events','event_total'):self.assertEqual(after[key],before[key])
+                day='2026-11-30';close,_=session_bounds('005930',day)
+                rows=bars([100]*25+[90] if active=='buy' else [100]*25+[90,120],day)
+                app.paper.daily('005930',dict(day=day,price=rows[-1]['price'],received_at=close+1800),rows,now=close+1800)
+                events=app.paper.state(rule)['events']
+                self.assertEqual([e['kind'] for e in events],['signal_'+active])
+        params=trade_params()
+        params['buy']['enabled']=params['sell']['enabled']=False
+        with self.assertRaisesRegex(ValueError,'하나 이상'):signals.validate_trade(params)
+
     def test_action_is_independent_of_rising_or_falling_direction(self):
         p=signals.validate_trade(trade_params())
         down=bars([100]*25+[90])

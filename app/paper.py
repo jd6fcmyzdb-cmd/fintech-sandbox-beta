@@ -48,7 +48,7 @@ def validate(data):
         if type(simulate) is not bool:
             raise ValueError('가상 매매 사용 여부를 확인하세요.')
         if simulate and not all(c['enabled'] for c in clean.values()):
-            raise ValueError('가상 매매를 함께 보려면 상승과 하락 신호를 모두 켜 주세요.')
+            raise ValueError('가상 매매에는 매수 조건과 매도 조건을 모두 설정해 주세요.')
     elif model == 'rsi':
         if set(params) != {'buy','sell'}:
             raise ValueError('살 때와 팔 때의 주가 온도을 확인하세요.')

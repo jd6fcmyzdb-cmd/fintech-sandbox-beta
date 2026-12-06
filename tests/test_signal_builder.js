@@ -7,22 +7,23 @@ const context=vm.createContext({byId,selectedRuleSymbols:new Set(['005930']),upd
 vm.runInContext(source+';globalThis.apply=applyTradeTemplate;globalThis.build=paperInput;globalThis.reset=updatePaperModel;globalThis.switchSide=switchTradeSide;',context);
 context.reset();assert.equal(byId('paper-name').value,'');let data=context.build();
 assert.equal(data.model,'trade_rule');assert.equal(data.simulate,false);assert.equal(data.symbols.length,1);
-assert.equal(data.params.buy.direction,'rise');assert.equal(data.params.sell.direction,'fall');
+assert.equal(data.params.buy.enabled,false);assert.equal(data.params.sell.enabled,false);
+context.apply('trend');assert.equal(context.build().params.buy.enabled,false); // Explicit side choice first.
 for(const key of ['trend','downtrend','rsi','average','volume']){
-  context.apply(key);data=context.build();
-  assert.equal(data.params.buy.enabled,true);assert.equal(data.params.sell.enabled,true);
-  assert.equal(data.params.buy.direction,key==='rsi'?'fall':'rise');assert.equal(data.params.sell.direction,key==='rsi'?'rise':'fall');
-  const buyFull=['trend','volume'].includes(key),sellFull=['downtrend','volume'].includes(key);
-  assert.equal(data.params.buy.rsi.enabled,buyFull||key==='rsi');assert.equal(data.params.sell.rsi.enabled,sellFull||key==='rsi');
-  assert.equal(data.params.buy.rsi.value,key==='rsi'?30:55);assert.equal(data.params.sell.rsi.value,key==='rsi'?70:45);
-  assert.equal(data.params.buy.adx.enabled,buyFull);assert.equal(data.params.sell.adx.enabled,sellFull);
-  assert.equal(data.params.buy.volume.enabled,key==='volume');
-  assert.equal(data.params.buy.ma_cross.fast,20);assert.equal(data.params.buy.ma_cross.slow,60);
-  assert.equal(byId('signal-direction').value,key==='downtrend'?'fall':key==='rsi'?'fall':'rise');
+ context.reset();context.switchSide('buy');context.apply(key);data=context.build();
+ assert.equal(data.params.buy.enabled,true);assert.equal(data.params.sell.enabled,false);
+ const savedBuy=JSON.stringify(data.params.buy);context.switchSide('sell');context.apply(key);data=context.build();
+ assert.equal(JSON.stringify(data.params.buy),savedBuy);assert.equal(data.params.sell.enabled,true);
+ const buyDirection=key==='downtrend'||key==='rsi'?'fall':'rise',sellDirection=key==='trend'?'rise':key==='rsi'?'rise':'fall';
+ assert.equal(data.params.buy.direction,buyDirection);assert.equal(data.params.sell.direction,sellDirection);
+ for(const side of ['buy','sell']){
+  const c=data.params[side];assert.equal(c.rsi.enabled,key!=='average');assert.equal(c.adx.enabled,['trend','downtrend','volume'].includes(key));
+  assert.equal(c.rsi.value,key==='rsi'?(side==='buy'?30:70):(c.direction==='rise'?55:45));assert.equal(c.volume.enabled,key==='volume');
+ }
 }
-context.apply('trend');const rise=JSON.stringify(context.build().params);
+context.reset();context.switchSide('buy');context.apply('trend');const rise=JSON.stringify(context.build().params);
 context.apply('downtrend');assert.notEqual(JSON.stringify(context.build().params),rise);
-context.apply('rsi');byId('paper-name').value='내 매수 매도 규칙';byId('signal-rsi-value').value='38';context.switchSide('sell');
+context.reset();context.switchSide('buy');context.apply('rsi');byId('paper-name').value='내 매수 매도 규칙';byId('signal-rsi-value').value='38';context.switchSide('sell');context.apply('rsi');
 assert.equal(Number(byId('signal-rsi-value').value),70);byId('signal-rsi-value').value='79';context.switchSide('buy');
 assert.equal(Number(byId('signal-rsi-value').value),38);data=context.build();
 assert.equal(data.name,'내 매수 매도 규칙');assert.equal(data.params.buy.rsi.value,38);assert.equal(data.params.sell.rsi.value,79);
@@ -31,7 +32,7 @@ byId('return-use').checked=true;byId('return-profit').value='12.3';byId('return-
 const form=html.slice(html.indexOf('<form id="paper-form"'),html.indexOf('</form>',html.indexOf('<form id="paper-form"')));
 assert.equal((form.match(/data-signal-range=/g)||[]).length,6);
 assert.equal((html.match(/data-trade-template="/g)||[]).length,5);
-assert.equal((form.match(/data-trade-side="/g)||[]).length,2);
+assert.equal((html.match(/data-trade-side="/g)||[]).length,2);
 assert.doesNotMatch(form,/paper-simulate|data-signal-side/);assert.match(form,/단기 SMA/);assert.match(form,/장기 SMA/);assert.match(form,/ADX · DI/);
 assert.match(html,/id="simulation-form"/);assert.match(html,/paper\/simulate-rule/);
 const ordinary=html.slice(html.indexOf('const rulePresets ='),html.indexOf('function renderRuleStocks()'));
@@ -53,16 +54,17 @@ assert.match(html, /id="trade-symbol"/);assert.doesNotMatch(html,/data-select-st
 // Account-private saved templates are real buttons in the same preset row, with safe text rendering.
 assert.match(html, /id="personal-template-buttons"/);
 assert.doesNotMatch(html,/id="custom-template-select"|id="custom-template-load"/);
-const personalNodes=new Map();const personalById=id=>{if(!personalNodes.has(id))personalNodes.set(id,{dataset:{},setAttribute(){},replaceChildren(...children){this.children=children;}});return personalNodes.get(id);};
+const personalNodes=new Map();const personalById=id=>{if(!personalNodes.has(id))personalNodes.set(id,{dataset:{},setAttribute(){},replaceChildren(...children){this.children=children;},querySelectorAll(){return this.children || [];}});return personalNodes.get(id);};
 const savedParams=JSON.parse(rise),templateState={paper:{templates:[{id:'mine-1',name:'<img src=x> 내 룰',params:savedParams}]}};
-const personalContext=vm.createContext({byId:personalById,state:templateState,accountGeneration:1,document:{createElement(){return {dataset:{}};}},loadSignalEditor(){},updatePaperSelection(){}});
-vm.runInContext('let tradeDraft,tradeSide;'+html.slice(html.indexOf('function updateCustomTemplates(){'),html.indexOf('function signalEditorInput(){'))+';globalThis.render=updateCustomTemplates;globalThis.draft=()=>tradeDraft;',personalContext);
-personalContext.render();let buttons=personalById('personal-template-buttons').children;
+const personalContext=vm.createContext({byId:personalById,state:templateState,accountGeneration:1,selectedRuleSymbols:new Set(),document:{createElement(){return {dataset:{}};}},updatePaperSelection(){}});
+vm.runInContext(source+';globalThis.render=updateCustomTemplates;globalThis.draft=()=>tradeDraft;globalThis.reset=updatePaperModel;globalThis.choose=switchTradeSide;',personalContext);
+personalContext.reset();personalContext.choose('buy');personalContext.render();let buttons=personalById('personal-template-buttons').children;
 assert.equal(buttons.length,1);assert.equal(buttons[0].textContent,'<img src=x> 내 룰');assert.equal(buttons[0].dataset.personalTemplate,'mine-1');
-buttons[0].onclick();assert.equal(personalById('paper-name').value,'<img src=x> 내 룰');assert.deepEqual(JSON.parse(JSON.stringify(personalContext.draft())),savedParams);
+buttons[0].onclick();assert.ok(personalById('paper-name').value.includes('<img src=x> 내 룰'));assert.deepEqual(JSON.parse(JSON.stringify(personalContext.draft().buy)),savedParams.buy);
+assert.equal(personalContext.draft().sell.enabled,false);
 personalContext.draft().buy.rsi.value=99;assert.equal(savedParams.buy.rsi.value,55);
 templateState.paper.templates=[];personalContext.render();assert.equal(personalById('personal-template-buttons').children.length,0);
-console.log('Distinct rise/fall presets and account-private inline template buttons passed');
+console.log('Independent per-side templates and account-private safe template buttons passed');
 
 const visibilityNodes=new Map(),visibilityById=id=>{if(!visibilityNodes.has(id))visibilityNodes.set(id,{hidden:false,checked:false,textContent:''});return visibilityNodes.get(id);};
 const visibilityContext=vm.createContext({byId:visibilityById,signalFields:{price_ma:[],rsi:[],ma_cross:[],volume:[],adx:[]}});
@@ -88,10 +90,4 @@ assert.match(html,/수정 후 재등록/);assert.match(html,/single-monitored-st
 
 assert.match(html,/selectedRuleSymbols=new Set\(symbols\);syncRuleStocks\(\);/);
 
-const missingContext=vm.createContext({});vm.runInContext(html.slice(html.indexOf('function missingTradeSides('),html.indexOf('function requireBothTradeSides('))+';globalThis.check=missingTradeSides;',missingContext);
-const validSides={buy:{enabled:true,price_ma:{enabled:true}},sell:{enabled:true,rsi:{enabled:true}}};
-assert.deepEqual(Array.from(missingContext.check(validSides)),[]);
-validSides.sell.rsi.enabled=false;assert.deepEqual(Array.from(missingContext.check(validSides)),['sell']);
-validSides.buy.price_ma.enabled=false;validSides.buy.volume={enabled:true};assert.deepEqual(Array.from(missingContext.check(validSides)),['buy','sell']);
-validSides.sell.returns={enabled:true,profit_enabled:true,loss_enabled:false};assert.deepEqual(Array.from(missingContext.check(validSides)),['buy']);
-assert.match(html,/if\(!requireBothTradeSides\(\)\)return ''/);assert.match(html,/id="trade-required-dialog"/);
+assert.doesNotMatch(html,/trade-required-dialog|requireBothTradeSides/);

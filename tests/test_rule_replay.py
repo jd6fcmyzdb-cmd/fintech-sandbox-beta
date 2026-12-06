@@ -79,6 +79,20 @@ class ReplayTests(unittest.TestCase):
             empty=replay(app,rule,today=date(2026,12,5));self.assertEqual(empty['points'],[])
             self.assertEqual(app.paper.state(rule)['event_total'],1)
 
+    def test_one_sided_replay_has_signals_without_virtual_asset_results(self):
+        for active in ('buy','sell'):
+            with self.subTest(active=active),tempfile.TemporaryDirectory() as directory:
+                app=App(Path(directory)/'a.sqlite3');app.save_symbols([dict(symbol='005930')])
+                params=trade_params();params['sell' if active=='buy' else 'buy']['enabled']=False
+                rule=app.paper.start(dict(model='trade_rule',params=params,symbols=['005930']))['id']
+                app.market=SimpleNamespace(daily_history=lambda symbol:bars([100]*25+[90,120,90,125],'2026-12-04'))
+                result=replay(app,rule,today=date(2026,12,5))
+                self.assertTrue(result['events'])
+                self.assertTrue(all(e['kind']=='signal_'+active for e in result['events']))
+                self.assertNotIn('simulation',result)
+                self.assertTrue(all('account' not in p for p in result['points']))
+                self.assertEqual(app.paper.state(rule)['event_total'],0)
+
     def test_one_year_window_keeps_earlier_warmup_and_excludes_future(self):
         with tempfile.TemporaryDirectory() as directory:
             app=App(Path(directory)/'a.sqlite3');app.save_symbols([dict(symbol='005930')])

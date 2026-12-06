@@ -80,5 +80,5 @@ def replay(app, strategy_id, symbol=None, mode='history', today=None):
             if action=='sell' and band_hit:summaries.append('등록한 평단가 '+str(average)+' 기준 상승·하락 한도 도달')
             result['events'].append(dict(id=bar['day']+'-'+action,day=bar['day'],price=str(bar['price']),kind='signal_'+action,
                                          label=LABELS['signal_'+action],summary=' / '.join(summaries)))
-    result.update(portfolio_path(result['points'],result['events'],result['currency'],params))
+    if all(c['enabled'] for c in params.values()):result.update(portfolio_path(result['points'],result['events'],result['currency'],params))
     return result

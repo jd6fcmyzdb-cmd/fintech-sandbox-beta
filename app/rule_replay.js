@@ -30,7 +30,8 @@
       }
       if(!enabled||source||ticket!==version||context!==audio)return false;source=audio.createBufferSource();source.buffer=buffer;source.loop=true;source.connect(audio.destination);source.start();return true;
     }
-    return {start,stop,setEnabled(value){enabled=value;if(!value)stop();},dispose(){enabled=false;stop();if(context){void context.close();context=null;}}};
+    async function prepare(){const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Audio)return false;const audio=context ||= new Audio();await audio.resume();return context===audio&&audio.state==='running';}
+    return {start,stop,prepare,isPlaying:()=>Boolean(source),setEnabled(value){enabled=value;if(!value)stop();},dispose(){enabled=false;stop();if(context){void context.close();context=null;}}};
   }
   function mount(fetchData,generation){
     const el=id=>document.getElementById(id),dialog=el('rule-replay-dialog'),chart=el('replay-chart'),list=el('replay-events');
@@ -38,10 +39,10 @@
     const music=createMusic();
     const amount=value=>Number(value).toLocaleString('ko-KR',{maximumFractionDigits:data?.currency==='KRW'?0:2})+' '+(data?.currency||'');
     function eventDetail(event){return event.account?' · '+event.account.action+' · 총자산 '+amount(event.account.equity):'';}
-    function updateSound(){el('replay-sound').setAttribute('aria-pressed',String(sound));el('replay-sound').textContent=sound?'♪ BGM 끄기':'♪ BGM 켜기';el('replay-sound').dataset.playing=String(sound&&playing);}
+    function updateSound(){el('replay-sound').setAttribute('aria-pressed',String(sound));el('replay-sound').textContent=sound?'♪ BGM 끄기':'♪ BGM 켜기';el('replay-sound').dataset.playing=String(sound&&playing&&music.isPlaying());}
     const svgNode=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n;};
     function stop(){cancelAnimationFrame(frame);frame=0;playing=false;music.stop();updateSound();el('replay-toggle').textContent=data&&position>=data.points.length-1?'처음부터 재생':'계속 재생';}
-    function close(){token++;stop();sound=false;music.dispose();updateSound();el('replay-assets').hidden=true;el('replay-equity').textContent='';el('replay-initial').textContent='';el('replay-return').textContent='';el('replay-account-detail').textContent='';data=null;chart.replaceChildren();list.replaceChildren();el('replay-detail').textContent='';el('replay-status').textContent='';el('replay-position').textContent='';el('replay-note').textContent='';el('replay-title').textContent='알림 차트';if(dialog.open)dialog.close();}
+    function close(keepAudio=false){token++;stop();sound=false;if(!keepAudio)music.dispose();updateSound();el('replay-assets').hidden=true;el('replay-equity').textContent='';el('replay-initial').textContent='';el('replay-return').textContent='';el('replay-account-detail').textContent='';data=null;chart.replaceChildren();list.replaceChildren();el('replay-detail').textContent='';el('replay-status').textContent='';el('replay-position').textContent='';el('replay-note').textContent='';el('replay-title').textContent='알림 차트';if(dialog.open)dialog.close();}
     function showEvent(event){
       selected=event.id;el('replay-detail').textContent=event.day+' · '+event.label+(event.price?' · '+Number(event.price).toLocaleString('ko-KR')+' '+data.currency:'')+' · '+event.summary+eventDetail(event)+
         (event.observed?' · 관측 '+new Date(event.observed*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'');
@@ -88,7 +89,7 @@
       el('replay-position').textContent=points[through].day+' · '+Number(points[through].price).toLocaleString('ko-KR')+' '+data.currency+' · 신호·거래 '+shown+' / '+data.events.length+'건';
       el('replay-progress').value=String(through);el('replay-toggle').textContent=playing?'일시 정지':through>=points.length-1?'처음부터 재생':'계속 재생';
       [...list.children].forEach((li,i)=>{li.classList.toggle('pending',eventIndex(points,data.events[i])>through);li.classList.toggle('selected',data.events[i].id===selected);});
-      el('replay-complete').hidden=through<points.length-1;if(through>=points.length-1){el('replay-complete').textContent=data.mode==='records'?'✓ 실제 기록 표시 완료':'✓ 시뮬레이션 완료 · 최종 자산 '+amount(account?.equity||data.simulation?.initial||0)+' · '+Number(account?.return_pct||0).toFixed(2)+'%';}
+      el('replay-complete').hidden=through<points.length-1;if(through>=points.length-1){el('replay-complete').textContent=data.mode==='records'?'✓ 실제 기록 표시 완료':data.simulation?'✓ 시뮬레이션 완료 · 최종 자산 '+amount(account?.equity||data.simulation.initial)+' · '+Number(account?.return_pct||0).toFixed(2)+'%':'✓ 알림 시뮬레이션 완료 · 신호 '+data.events.length+'건';}
     }
     function tick(time){
       if(!playing||!data)return;
@@ -103,7 +104,7 @@
     }
     function play(){
       if(!data?.points.length)return;if(position>=data.points.length-1)position=0;
-      playing=true;last=0;delay=0;updateSound();if(sound)void music.start().catch(()=>{});el('replay-complete').hidden=true;frame=requestAnimationFrame(tick);
+      playing=true;last=0;delay=0;updateSound();if(sound)void music.start().then(updateSound).catch(()=>{});el('replay-complete').hidden=true;frame=requestAnimationFrame(tick);
     }
     async function load(){
       const seq=++token,account=generation();stop();data=null;position=0;selected=null;el('replay-assets').hidden=true;chart.hidden=true;chart.replaceChildren();list.replaceChildren();
@@ -113,6 +114,7 @@
         data=result;el('replay-stock').replaceChildren(...(result.symbols || [{symbol:result.symbol,name:result.name}]).map(stock=>new Option(stock.name,stock.symbol)));el('replay-stock').value=result.symbol;el('replay-title').textContent=result.name+' · '+(result.mode==='records'?'실제 운용 기록':'과거 1년 알림 미리 보기');
         el('replay-status').textContent=result.points.length?result.start+' ~ '+result.end+' · 저장된 '+result.points.length+'거래일'+(result.partial?' · 1년 전체 데이터가 없어 확인 가능한 기간만 표시해요.':'')+(result.warmup_missing?' · '+result.warmup_missing+'일은 지표 계산에 필요한 데이터가 부족해요.':''):'저장된 최근 1년 일봉이 아직 없어요. 룰 등록은 완료됐으며 서버가 일봉을 준비한 뒤 다시 볼 수 있어요.';
         el('replay-note').textContent=result.mode==='records'?'실제 저장된 신호·가상 거래 기록입니다. 차트 선은 일봉이고 표식은 기록의 실제 가격입니다. 날짜 목록에서 관측 시각을 확인하세요. 캐릭터는 마지막 저장 일봉에 위치합니다.':'과거 일봉 종가로 다시 계산한 알림 예시입니다. 실제 장중 알림 시점·횟수와 다를 수 있어요. 가상 자산은 신호 당일 종가에 설정한 분할 횟수대로 매매한 결과이며, 소수점 매매·비용 0으로 계산해요. 각 분할 회차는 새로운 신호가 올 때 실행하고, 매수·매도 동시 신호는 거래하지 않아요. 평단가 기준은 현재 등록값을 과거 전체에 고정 적용하며 실제 주문·푸시·거래 기록을 만들지 않습니다.';
+        if(result.mode==='history'&&!result.simulation)el('replay-note').textContent='한쪽 조건만 설정한 룰의 과거 알림 시점을 표시합니다. 가상 자산은 매수·매도 조건이 모두 있는 룰에서 계산해요. 실제 주문·푸시·거래 기록은 만들지 않습니다.';
         if(!result.points.length)return;
         chart.hidden=false;el('replay-toolbar').hidden=false;el('replay-progress').max=String(result.points.length-1);renderList();
         position=result.mode==='records'?result.points.length-1:0;render();
@@ -120,21 +122,21 @@
       }catch(error){if(seq===token&&account===generation()&&dialog.open){el('replay-status').textContent='차트를 불러오지 못했어요. 룰 등록과 알림 감시는 유지됩니다. '+error.message;el('replay-retry').hidden=false;}}
     }
     function open(id,symbol,mode='history'){
-      close();request={id,symbol,mode};el('replay-title').textContent=mode==='records'?'실제 운용 기록 차트':'과거 1년 알림 미리 보기';
+      close(true);sound=true;music.setEnabled(true);updateSound();void music.prepare().catch(()=>{});request={id,symbol,mode};el('replay-title').textContent=mode==='records'?'실제 운용 기록 차트':'과거 1년 알림 미리 보기';
       if(!dialog.open)dialog.showModal();el('replay-close').focus();void load();
     }
-    el('replay-close').onclick=close;dialog.addEventListener('cancel',event=>{event.preventDefault();close();});dialog.addEventListener('close',()=>{stop();});
+    el('replay-close').onclick=()=>close();dialog.addEventListener('cancel',event=>{event.preventDefault();close();});dialog.addEventListener('close',()=>{stop();});
     el('replay-toggle').onclick=()=>playing?stop():play();el('replay-finish').onclick=()=>{if(!data)return;stop();position=data.points.length-1;render();};
     el('replay-progress').oninput=()=>{if(!data)return;stop();position=Number(el('replay-progress').value);el('replay-complete').hidden=true;render();};
     el('replay-sound').onclick=async()=>{
       sound=!sound;music.setEnabled(sound);updateSound();
-      if(sound&&playing){try{if(!await music.start()){sound=false;music.setEnabled(false);updateSound();}}catch{sound=false;music.setEnabled(false);updateSound();}}
+      if(sound&&playing){try{if(!await music.start()){sound=false;music.setEnabled(false);updateSound();}else updateSound();}catch{sound=false;music.setEnabled(false);updateSound();}}
     };
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&dialog.open)stop();});
     el('replay-stock').onchange=()=>{request={...request,symbol:el('replay-stock').value};void load();};
     el('replay-retry').onclick=()=>void load();
     new ResizeObserver(()=>{if(dialog.open&&data)render();}).observe(chart);
-    return {open,close};
+    return {open,close:()=>close(),prime:()=>{void music.prepare().catch(()=>{});}};
   }
   const exported={mount,eventIndex,clusters,createMusic};if(typeof module!=='undefined')module.exports=exported;else root.RuleReplay=exported;
 })(typeof globalThis!=='undefined'?globalThis:this);
