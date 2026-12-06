@@ -112,6 +112,19 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertTrue(after['rule_diagnostic']['synthetic'])
         self.assertIsNone(json.loads(self.call('/api/state',cookie=other)[2])['rule_diagnostic'])
 
+    def test_rule_feedback_requires_auth_origin_and_owned_rule(self):
+        from uuid import uuid4
+        from test_trade_rules import trade_params
+        payload=dict(id=str(uuid4()),rule_id=1,symbol='005930',rating='good',feature_request='차트 위젯')
+        self.assertEqual(self.call('/api/rule-feedback',payload)[0],401)
+        owner=self.signup('feedback_owner');other=self.signup('feedback_other')
+        user=self.server.accounts.session(owner.split('=',1)[1]);app=self.server.portfolio(user['id'])
+        app.save_symbols([dict(symbol='005930')]);payload['rule_id']=app.paper.start(dict(model='trade_rule',params=trade_params(),symbols=['005930']))['id']
+        self.assertEqual(self.call('/api/rule-feedback',payload,cookie=other)[0],400)
+        self.assertEqual(self.call('/api/rule-feedback',payload,cookie=owner,origin='https://evil.example')[0],403)
+        for _ in range(2):self.assertEqual(self.call('/api/rule-feedback',payload,cookie=owner)[0],200)
+        with closing(app.db()) as db:self.assertEqual(db.execute('SELECT count(*) FROM rule_feedback').fetchone()[0],1)
+
     def test_presentation_progress_cannot_use_another_accounts_run_or_fake_event(self):
         import presentation
         from types import SimpleNamespace

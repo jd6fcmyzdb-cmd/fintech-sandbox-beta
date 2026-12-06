@@ -34,10 +34,10 @@
     return {start,stop,prepare,isPlaying:()=>Boolean(source),setEnabled(value){enabled=value;if(!value)stop();},dispose(){enabled=false;stop();if(context){void context.close();context=null;}}};
   }
   function crossedEvents(points,events,through,seen){return events.filter(e=>eventIndex(points,e)<=through&&!seen.has(e.id));}
-  function mount(fetchData,generation){
+  function mount(fetchData,generation,onComplete){
     const el=id=>document.getElementById(id),dialog=el('rule-replay-dialog'),chart=el('replay-chart'),list=el('replay-events');
     let token=0,data=null,request=null,frame=0,position=0,playing=false,last=0,delay=0,selected=null,sound=false;
-    let demoHooks=null,demoSeen=new Set();
+    let demoHooks=null,demoSeen=new Set(),completionNotified=false;
     const music=createMusic();
     const amount=value=>Number(value).toLocaleString('ko-KR',{maximumFractionDigits:data?.currency==='KRW'?0:2})+' '+(data?.currency||'');
     function eventDetail(event){return event.account?' · '+event.account.action+' · 총자산 '+amount(event.account.equity):'';}
@@ -105,7 +105,7 @@
       const fresh=crossedEvents(data.points,data.events,Math.floor(position),demoSeen);
       fresh.forEach(e=>demoSeen.add(e.id));if(fresh.length){const event=fresh.at(-1);el('arcade-toast').textContent='✦ '+event.day+' · '+event.label+(data.presentation?' · 테스트 푸시 확인 중':'');demoHooks?.onEvents?.(fresh);}
     }
-    function completeDemo(){notifyDemo();demoHooks?.onComplete?.();}
+    function completeDemo(){notifyDemo();demoHooks?.onComplete?.();if(!completionNotified&&data?.mode==='history'&&!data.draft&&data.strategy_id){completionNotified=true;onComplete?.(data);}}
     function tick(time){
       if(!playing||!data)return;
       if(last&&time-last<60){frame=requestAnimationFrame(tick);return;}
@@ -122,7 +122,7 @@
       playing=true;last=0;delay=0;updateSound();if(sound)void music.start().then(updateSound).catch(()=>{});el('replay-complete').hidden=true;frame=requestAnimationFrame(tick);
     }
     async function load(){
-      const seq=++token,account=generation();stop();data=null;position=0;selected=null;el('replay-assets').hidden=true;chart.hidden=true;chart.replaceChildren();list.replaceChildren();
+      const seq=++token,account=generation();stop();completionNotified=false;data=null;position=0;selected=null;el('replay-assets').hidden=true;chart.hidden=true;chart.replaceChildren();list.replaceChildren();
       el('arcade-toast').textContent='START! 내 룰을 따라 출발해요.';el('replay-status').textContent='등록한 룰로 실제 저장 일봉을 확인하고 있어요…';el('replay-position').textContent='';el('replay-detail').textContent='';el('replay-complete').hidden=true;el('replay-toolbar').hidden=true;el('replay-retry').hidden=true;
       try{
         const result=request.demo||await fetchData(request);if(seq!==token||account!==generation()||!dialog.open)return;

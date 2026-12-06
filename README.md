@@ -408,3 +408,12 @@ The whole app now shares a navy, cream and yellow arcade visual system: a pixel 
 Decorative assets are served through a fixed SVG allowlist entry. Theme CSS stays in the existing hashed inline style, retaining the current CSP policy. No external fonts, image services or tracking requests are added. Browser review covered desktop and 320/390px layouts, draft preview/return, mobile navigation and the replay modal; JavaScript suites and the HTML/security-header test pass.
 
 Choice cards now reserve at least 12–16px of horizontal content inset, with separate checkbox gaps; selects reserve right space for their native arrow. Narrow 320px screens use a single column for stock/metric choices to keep long labels away from borders. Template descriptions and action labels have explicit multiline padding.
+
+
+### Manual portfolio picker and completed-test feedback (2026-12-07)
+
+Portfolio import now prominently offers “지원 종목에서 선택” alongside capture. The dialog searches supported names, aliases and codes, filters domestic/US stocks, retains multiple selections across filters and labels existing holdings as registered. Saving merges new symbol-only entries through the existing authenticated holdings route; existing holdings, rules and trading records remain. No quote API request is initiated by selecting stocks.
+
+Completing a registered rule’s historical replay opens a dismissible satisfaction dialog: 별로예요 / 보통이에요 / 좋아요 and an optional feature request (up to 1,000 characters). Draft previews and actual-record charts do not prompt. A completion guard prevents repeated prompts on rewind/finish within the same loaded test; a new test can be evaluated again. Closing or “다음에 할게요” submits nothing.
+
+The authenticated, origin-protected and rate-limited `/api/rule-feedback` validates owned rule/stock, rating and UUID, then stores an account-scoped `rule_feedback` record with server time. Identical retries are idempotent; changing an already submitted payload is rejected. The table is included in the existing backup allowlist, and rule removal preserves responses. Feedback contains no capture, quantity, average cost or return data. Local UI testing confirmed mixed-market registration, response persistence, 320px layout, no repeated survey, and no draft-preview survey. Python suite: 184 tests, 20 integration skips; all JavaScript suites pass.

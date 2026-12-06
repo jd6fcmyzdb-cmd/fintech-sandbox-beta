@@ -39,6 +39,7 @@ from chart_context import chart_context
 from rule_replay import replay as rule_replay, preview as rule_preview
 from rule_diagnostics import verify_rule_flow
 import presentation
+from feedback import Feedback
 
 ROOT = Path(__file__).resolve().parent
 OCR_BASE = '/assets/ocr/6.0.1/'
@@ -157,6 +158,7 @@ class App:
             for row in db.execute("SELECT symbol FROM holdings WHERE average_currency=''").fetchall():
                 db.execute('UPDATE holdings SET average_currency=? WHERE symbol=?', (BY_SYMBOL[row['symbol']]['currency'], row['symbol']))
         self.paper = Paper(self.database)
+        self.feedback = Feedback(self.database)
 
     @property
     def mode(self):
@@ -820,6 +822,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply({'error': '시세 조회는 분당 6회까지 가능합니다.'}, 429)
             if self.path == '/api/holdings':
                 app.save_symbols(data['rows'])
+            elif self.path == '/api/rule-feedback':
+                if not self.server.limits.allow(('feedback',user['id']),20,3600):return self.reply({'error':'설문은 시간당 20회까지 보낼 수 있어요.'},429)
+                return self.reply(app.feedback.save(data))
             elif self.path == '/api/chart':
                 symbol=supported_symbol(data.get('symbol'))
                 if not isinstance(self.server.market,SharedMarket):

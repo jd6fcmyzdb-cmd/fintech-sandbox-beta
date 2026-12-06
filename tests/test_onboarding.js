@@ -10,7 +10,7 @@ const byId=id=>{if(!nodes.has(id))nodes.set(id,{hidden:false,dataset:{}});return
 let environment={apple:false,installed:false};
 const preferences=new Map([['capture-ai-consent:gemini-names-v1:fixture','1']]);
 const context=vm.createContext({localStorage:{getItem:key=>preferences.get(key)},byId,pushEnvironment:()=>environment,navigator:{userAgent:'Windows Chrome'},document:{body:{classList:{toggle(){}}}},location:{hash:'#portfolio'},setView(){}});
-vm.runInContext('let state=null,currentUser=null,accountGeneration=0,ruleReplay={close(){globalThis.closedReplays=(globalThis.closedReplays||0)+1;}};'+consentCode+guideCode+accountCode+';globalThis.guide=updateInstallGuide;globalThis.account=showAccount;globalThis.loaded=()=>{state={holdings:[]};};',context);
+vm.runInContext('let manualSelection=new Set(),pendingSurvey=null,state=null,currentUser=null,accountGeneration=0,ruleReplay={close(){globalThis.closedReplays=(globalThis.closedReplays||0)+1;}};'+consentCode+guideCode+accountCode+';globalThis.guide=updateInstallGuide;globalThis.account=showAccount;globalThis.loaded=()=>{state={holdings:[]};};',context);
 context.guide();assert.equal(byId('install-guide').open,false);
 byId('install-guide').open=true;context.guide();assert.equal(byId('install-guide').open,true); // User choice survives refresh.
 for(const [ua,apple] of [['Android Chrome',false],['iPhone Safari',true]]){
