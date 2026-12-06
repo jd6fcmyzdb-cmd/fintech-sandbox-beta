@@ -237,6 +237,12 @@ class Push:
                   user['id'], created, time.time(), int(session_digest is not None), session_digest))
             return len(cursor.fetchall())
 
+    def cancel_paper_events(self,user_id,event_ids):
+        with closing(self.accounts.connect()) as db,db:
+            for offset in range(0,len(event_ids),100):
+                ids=[1_000_000_000_000+e for e in event_ids[offset:offset+100]]
+                if ids:db.execute("UPDATE push_jobs SET status='cancelled' WHERE status IN ('pending','sending') AND subscription_id IN (SELECT id FROM push_subscriptions WHERE user_id=?) AND alert_id IN ("+','.join('?' for _ in ids)+')',(user_id,*ids))
+
     def confirm_test(self, user_id, token, job_id):
         with closing(self.accounts.connect()) as db, db:
             row = db.execute("SELECT j.id FROM push_jobs j JOIN push_subscriptions p ON p.id=j.subscription_id "

@@ -132,6 +132,28 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(status,200,body);self.assertEqual(json.loads(body)['total'],len(result['events']))
         self.assertEqual(app.paper.state(rule)['event_total'],0)
 
+    def test_rule_and_template_trash_are_recoverable_and_account_scoped(self):
+        from test_trade_rules import trade_params
+        self.assertEqual(self.call('/api/paper/delete',dict(id=1))[0],401)
+        alice=self.signup('library_alice');bob=self.signup('library_bob')
+        user=self.server.accounts.session(alice.split('=',1)[1]);app=self.server.portfolio(user['id'])
+        app.save_symbols([dict(symbol='005930')])
+        rule=app.paper.start(dict(model='trade_rule',params=trade_params(),symbols=['005930']))['id']
+        template=app.paper.save_template(dict(name='내 예시',params=trade_params()))
+        self.assertEqual(self.call('/api/paper/delete',dict(id=rule),cookie=bob)[0],400)
+        self.assertEqual(self.call('/api/paper/templates/delete',dict(id=template['id']),cookie=bob)[0],400)
+        self.assertEqual(self.call('/api/paper/delete',dict(id=rule),cookie=alice)[0],200)
+        state=json.loads(self.call('/api/state',cookie=alice)[2])
+        self.assertIsNone(state['paper']['strategy']);self.assertEqual(state['paper']['trash'][0]['id'],rule)
+        self.assertEqual(self.call('/api/paper/restore',dict(id=rule),cookie=bob)[0],400)
+        self.assertEqual(self.call('/api/paper/restore',dict(id=rule),cookie=alice)[0],200)
+        self.assertFalse(app.paper.state(rule)['strategy']['active_slot'])
+        self.assertEqual(self.call('/api/paper/templates/delete',dict(id='trend'),cookie=alice)[0],200)
+        self.assertEqual(self.call('/api/paper/templates/delete',dict(id=template['id']),cookie=alice)[0],200)
+        self.assertEqual(app.paper.templates(),[])
+        self.assertEqual(self.call('/api/paper/templates/restore',dict(id=template['id']),cookie=alice)[0],200)
+        self.assertEqual(len(app.paper.templates()),1)
+
     def test_social_tracking_queries_preserve_routes_and_access_controls(self):
         baseline = self.call('/')
         for query in ('utm_source=ig&utm_medium=social&utm_content=link_in_bio',

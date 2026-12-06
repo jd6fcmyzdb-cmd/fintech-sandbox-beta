@@ -15,6 +15,8 @@ from tranches import execute as execute_tranche
 PUSH_BASE = 1_000_000_000_000
 MAX_STRATEGIES = 6
 ACTIVE = '(enabled=1 OR active_slot=1)'
+BUILTIN_TEMPLATES={'trend':'상승 추세 조합','downtrend':'하락 추세 조합','rsi':'RSI 30 / 70','average':'20일 평균선 전환','volume':'거래량 동반 추세'}
+VISIBLE = "NOT EXISTS (SELECT 1 FROM app_settings trash WHERE trash.name='paper-trash:' || CAST(paper_strategies.id AS TEXT))"
 MODELS = {'rsi':'주가 온도로 사고팔기','ma_cross':'짧은 흐름과 긴 흐름 비교하기','price_ma':'가격과 평균 가격 비교하기',
           'signals':'내 상승·하락 신호', 'trade_rule':'내 매수·매도 규칙'}
 
@@ -224,10 +226,37 @@ class Paper:
                     (strategy_id,symbol,budget,budget,'0','0','0',0,'','장이 끝난 뒤 새 가격을 기다려요',''))
         return dict(id=strategy_id)
 
+    def template_trash(self):
+        with closing(self.database.connect()) as db:
+            return [json.loads(r['value']) for r in db.execute("SELECT value FROM app_settings WHERE name LIKE 'template-trash:%' ORDER BY name")]
+
     def templates(self):
+        hidden={r['id'] for r in self.template_trash()}
         with closing(self.database.connect()) as db:
             row=db.execute('SELECT value FROM app_settings WHERE name=?',('trade_templates',)).fetchone()
-        return json.loads(row['value']) if row else []
+        return [r for r in (json.loads(row['value']) if row else []) if r['id'] not in hidden]
+
+    def delete_template(self,template_id):
+        if not isinstance(template_id,str) or not 1<=len(template_id)<=64:raise ValueError('삭제할 투자룰 예시를 선택하세요.')
+        with closing(self.database.connect()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute('SELECT value FROM app_settings WHERE name=?',('trade_templates',)).fetchone()
+            personal=next((r for r in (json.loads(row['value']) if row else []) if r['id']==template_id),None)
+            if template_id not in BUILTIN_TEMPLATES and not personal:raise ValueError('이 계정의 투자룰 예시만 삭제할 수 있어요.')
+            item=dict(id=template_id,name=BUILTIN_TEMPLATES.get(template_id) or personal['name'],builtin=template_id in BUILTIN_TEMPLATES,deleted_at=time.time())
+            db.execute('INSERT INTO app_settings(name,value) VALUES(?,?) ON CONFLICT(name) DO NOTHING',('template-trash:'+template_id,json.dumps(item)))
+
+    def restore_template(self,template_id):
+        if not isinstance(template_id,str) or not 1<=len(template_id)<=64:raise ValueError('복원할 예시를 선택하세요.')
+        with closing(self.database.connect()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            key='template-trash:'+template_id
+            if not db.execute('SELECT 1 FROM app_settings WHERE name=?',(key,)).fetchone():raise ValueError('이 계정의 휴지통에서 선택하세요.')
+            row=db.execute('SELECT value FROM app_settings WHERE name=?',('trade_templates',)).fetchone()
+            hidden={json.loads(r['value'])['id'] for r in db.execute("SELECT value FROM app_settings WHERE name LIKE 'template-trash:%'")}
+            active=[r for r in (json.loads(row['value']) if row else []) if r['id'] not in hidden]
+            if template_id not in BUILTIN_TEMPLATES and len(active)>=20:raise ValueError('내 투자룰은 20개까지 사용할 수 있어요. 다른 항목을 정리한 뒤 복원하세요.')
+            db.execute('DELETE FROM app_settings WHERE name=?',(key,))
 
     def save_template(self,data):
         name=data.get('name')
@@ -238,7 +267,8 @@ class Paper:
             db.execute('BEGIN IMMEDIATE')
             row=db.execute('SELECT value FROM app_settings WHERE name=?',('trade_templates',)).fetchone()
             rows=json.loads(row['value']) if row else []
-            if len(rows)>=20:raise ValueError('사용자 템플릿은 계정당 최대 20개입니다.')
+            hidden={json.loads(r['value'])['id'] for r in db.execute("SELECT value FROM app_settings WHERE name LIKE 'template-trash:%'")}
+            if sum(r['id'] not in hidden for r in rows)>=20:raise ValueError('사용자 템플릿은 계정당 최대 20개입니다.')
             item=dict(id=str(uuid.uuid4()),name=name.strip(),params=params,created=time.time())
             rows.append(item)
             db.execute('INSERT INTO app_settings(name,value) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value',('trade_templates',json.dumps(rows,allow_nan=False)))
@@ -249,7 +279,7 @@ class Paper:
         if type(rule_id) is not int or rule_id < 1:
             raise ValueError('시뮬레이터로 불러올 규칙을 선택하세요.')
         with closing(self.database.connect()) as db:
-            row=db.execute('SELECT config FROM paper_strategies WHERE id=?',(rule_id,)).fetchone()
+            row=db.execute('SELECT config FROM paper_strategies WHERE id=? AND '+VISIBLE,(rule_id,)).fetchone()
             if not row:
                 raise ValueError('이 계정에 저장된 규칙을 선택하세요.')
             config=json.loads(row['config'])
@@ -277,6 +307,29 @@ class Paper:
             db.execute('UPDATE paper_strategies SET active_slot=NULL,enabled=0,stopped=? WHERE id=?',(now,strategy_id))
             db.execute("UPDATE paper_positions SET pending='',status='시험 중지 · 보유 주식은 마지막 확인한 가격으로 계산해요' WHERE strategy_id=?",(strategy_id,))
             self.event(db,strategy_id,'','stop',now,dict(note='아직 거래하지 않은 신호를 취소했어요. 가상 보유 주식과 기존 기록은 남겨두었어요.'),now)
+
+    def delete(self,strategy_id):
+        if type(strategy_id) is not int or not 0<strategy_id<2**63:raise ValueError('삭제할 룰 또는 시뮬레이터를 선택하세요.')
+        with closing(self.database.connect()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute('SELECT * FROM paper_strategies WHERE id=?',(strategy_id,)).fetchone()
+            if not row:raise ValueError('이 계정에 등록된 항목만 삭제할 수 있어요.')
+            key='paper-trash:'+str(strategy_id);now=time.time()
+            if not db.execute('SELECT 1 FROM app_settings WHERE name=?',(key,)).fetchone():
+                db.execute('INSERT INTO app_settings(name,value) VALUES(?,?)',(key,json.dumps(dict(deleted_at=now))))
+                db.execute('UPDATE paper_strategies SET enabled=0,active_slot=NULL,stopped=COALESCE(stopped,?) WHERE id=?',(now,strategy_id))
+                db.execute("UPDATE paper_positions SET pending='',status='휴지통에 보관 중 · 감시 중지' WHERE strategy_id=?",(strategy_id,))
+            return [r[0] for r in db.execute('SELECT id FROM paper_events WHERE strategy_id=?',(strategy_id,))]
+
+    def restore(self,strategy_id):
+        if type(strategy_id) is not int or not 0<strategy_id<2**63:raise ValueError('복원할 항목을 선택하세요.')
+        with closing(self.database.connect()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            if not db.execute('SELECT 1 FROM paper_strategies WHERE id=?',(strategy_id,)).fetchone():raise ValueError('이 계정의 항목만 복원할 수 있어요.')
+            key='paper-trash:'+str(strategy_id)
+            if not db.execute('SELECT 1 FROM app_settings WHERE name=?',(key,)).fetchone():raise ValueError('휴지통에 있는 항목을 선택하세요.')
+            db.execute('DELETE FROM app_settings WHERE name=?',(key,))
+            db.execute("UPDATE paper_positions SET status='복원됨 · 감시는 중지 상태예요' WHERE strategy_id=?",(strategy_id,))
 
     def symbols(self):
         with closing(self.database.connect()) as db:
@@ -448,17 +501,20 @@ class Paper:
         if before is not None and (type(before) is not int or before<1 or before>=2**63):
             raise ValueError('상황 기록의 페이지를 확인하세요.')
         with closing(self.database.connect()) as db:
-            history=[dict(r) for r in db.execute('SELECT id,created,stopped,active_slot,enabled,config FROM paper_strategies ORDER BY id DESC LIMIT 20')]
+            history=[dict(r) for r in db.execute('SELECT id,created,stopped,active_slot,enabled,config FROM paper_strategies WHERE '+VISIBLE+' ORDER BY id DESC LIMIT 20')]
+            trash=[]
+            for row in db.execute("SELECT s.id,s.config,t.value FROM paper_strategies s JOIN app_settings t ON t.name='paper-trash:' || CAST(s.id AS TEXT) ORDER BY s.id DESC LIMIT 100"):
+                config=json.loads(row['config']);trash.append(dict(id=row['id'],name=config.get('name') or MODELS[config['model']],simulate=not is_alert_rule(config),deleted_at=json.loads(row['value'])['deleted_at']))
             active=[dict(r) for r in db.execute('SELECT * FROM paper_strategies WHERE '+ACTIVE+' ORDER BY id DESC')]
             all_positions=[dict(r) for r in db.execute('SELECT p.* FROM paper_positions p JOIN paper_strategies s ON s.id=p.strategy_id WHERE (s.enabled=1 OR s.active_slot=1)')]
             if strategy_id is not None and (type(strategy_id) is not int or strategy_id<1):
                 raise ValueError('가상 투자 기록을 선택하세요.')
-            strategy=(db.execute('SELECT * FROM paper_strategies WHERE id=?',(strategy_id,)).fetchone() if strategy_id else
-                      db.execute('SELECT * FROM paper_strategies ORDER BY CASE WHEN '+ACTIVE+' THEN 0 ELSE 1 END,id DESC LIMIT 1').fetchone())
+            strategy=(db.execute('SELECT * FROM paper_strategies WHERE id=? AND '+VISIBLE,(strategy_id,)).fetchone() if strategy_id else
+                      db.execute('SELECT * FROM paper_strategies WHERE '+VISIBLE+' ORDER BY CASE WHEN '+ACTIVE+' THEN 0 ELSE 1 END,id DESC LIMIT 1').fetchone())
             if not strategy:
                 if strategy_id:
                     raise ValueError('이 계정의 가상 투자 기록이 아닙니다.')
-                return dict(strategy=None,history=[],active=[],active_count=0,max_active=MAX_STRATEGIES,active_rule_count=0,active_simulation_count=0,templates=self.templates())
+                return dict(strategy=None,trash=trash,history=[],active=[],active_count=0,max_active=MAX_STRATEGIES,active_rule_count=0,active_simulation_count=0,templates=self.templates(),template_trash=self.template_trash())
             positions=[dict(r) for r in db.execute('SELECT * FROM paper_positions WHERE strategy_id=?',(strategy['id'],))]
             events=[dict(r) for r in db.execute('SELECT * FROM paper_events WHERE strategy_id=?'+(' AND id<?' if before else '')+' ORDER BY id DESC LIMIT 101',
                 (strategy['id'],before) if before else (strategy['id'],))]
@@ -482,11 +538,11 @@ class Paper:
             for h in history:
                 h['symbols']=[r[0] for r in db.execute('SELECT symbol FROM paper_positions WHERE strategy_id=? ORDER BY symbol',(h['id'],))]
                 pack_strategy(h)
-        return dict(strategy=strategy,positions=positions,events=events,event_total=total,next_before=events[-1]['id'] if more else None,
+        return dict(strategy=strategy,trash=trash,positions=positions,events=events,event_total=total,next_before=events[-1]['id'] if more else None,
             currencies=groups,history=history,active=active,active_count=len(active),max_active=MAX_STRATEGIES,progress=progress,
-            active_rule_count=sum(is_alert_rule(r['config']) for r in active),active_simulation_count=sum(not is_alert_rule(r['config']) for r in active),templates=self.templates())
+            active_rule_count=sum(is_alert_rule(r['config']) for r in active),active_simulation_count=sum(not is_alert_rule(r['config']) for r in active),templates=self.templates(),template_trash=self.template_trash())
 
     def notifications(self,now=None):
         now=time.time() if now is None else now
         with closing(self.database.connect()) as db:
-            return [dict(r) for r in db.execute("SELECT e.*,s.config AS strategy_config FROM paper_events e JOIN paper_strategies s ON s.id=e.strategy_id WHERE e.kind IN ('signal_buy','signal_sell','fill_buy','fill_sell') AND e.created>=? AND e.created<=? ORDER BY e.id",(now-900,now))]
+            return [dict(r) for r in db.execute("SELECT e.*,s.config AS strategy_config FROM paper_events e JOIN paper_strategies s ON s.id=e.strategy_id WHERE e.kind IN ('signal_buy','signal_sell','fill_buy','fill_sell') AND NOT EXISTS (SELECT 1 FROM app_settings t WHERE t.name='paper-trash:' || CAST(s.id AS TEXT)) AND e.created>=? AND e.created<=? ORDER BY e.id",(now-900,now))]

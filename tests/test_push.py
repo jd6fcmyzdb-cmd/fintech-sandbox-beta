@@ -166,6 +166,17 @@ class PushTests(unittest.TestCase):
         self.assertEqual(report['delivery']['accepted'],len(self.jobs()))
         self.assertEqual(app.paper.state(rule)['event_total'],0)
 
+    def test_delete_cancels_only_owned_pending_paper_jobs(self):
+        from paper import PUSH_BASE
+        self.push.queue(self.user,PUSH_BASE+1,time.time(),'paper','fixture',kind='paper')
+        self.push.queue(self.user,PUSH_BASE+2,time.time(),'paper','fixture',kind='paper')
+        self.push.cancel_paper_events(self.user['id']+1,[1])
+        self.assertTrue(all(r['status']=='pending' for r in self.jobs()))
+        self.push.cancel_paper_events(self.user['id'],[1])
+        self.assertEqual([r['status'] for r in self.jobs()],['cancelled','pending'])
+        with patch.object(self.push,'send',return_value='accepted') as send:
+            self.push.deliver();self.assertEqual(send.call_count,1)
+
     def test_retry_and_expired_subscription(self):
         self.queue()
         with patch.object(self.push, 'send', return_value='pending') as send:

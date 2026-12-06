@@ -1,7 +1,7 @@
 """Account-private historical presentation runs. No live rule or trade writes."""
 from secrets import token_urlsafe
 import time
-from rule_replay import replay
+from rule_replay import replay, preview
 
 
 def choose_events(events,limit):
@@ -17,9 +17,9 @@ def choose_events(events,limit):
     return sorted(selected.values(),key=lambda e:(e['day'],e['id']))
 
 
-def prepare(app,rule_id,symbol,limit=20):
+def prepare(app,rule_id,symbol,limit=20,draft=None):
     if type(limit) is not int or limit not in (4,8,20):raise ValueError('시연 푸시 개수를 선택하세요.')
-    result=replay(app,rule_id,symbol,'history')
+    result=preview(app,draft,symbol) if draft is not None else replay(app,rule_id,symbol,'history')
     if not result['points']:raise ValueError('저장된 과거 일봉이 아직 없어요. 다른 종목을 선택하세요.')
     selected=choose_events(result['events'],limit)
     now=time.time();base=time.time_ns()

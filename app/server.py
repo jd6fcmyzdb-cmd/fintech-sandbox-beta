@@ -36,7 +36,7 @@ from reporting import alert_message, korea_time, WEEKLY_ID_BASE
 from capture_ai import CaptureAI, CaptureLimit, CONSENT_VERSION
 from workers import Worker
 from chart_context import chart_context
-from rule_replay import replay as rule_replay
+from rule_replay import replay as rule_replay, preview as rule_preview
 from rule_diagnostics import verify_rule_flow
 import presentation
 
@@ -847,6 +847,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(rule_replay(app,data.get('id'),data.get('symbol'),data.get('mode','history')))
                 finally:
                     self.server.replay_slot.release()
+            elif self.path == '/api/paper/draft-replay':
+                if not isinstance(self.server.market,SharedMarket):raise ValueError('저장된 실제 시세가 필요해요.')
+                if not self.server.limits.allow(('replay-user',user['id']),4,60):return self.reply({'error':'과거 테스트는 분당 4회까지 실행할 수 있어요.'},429)
+                if not self.server.replay_slot.acquire(blocking=False):return self.reply({'error':'다른 테스트를 계산 중이에요. 잠시 후 다시 실행하세요.'},429)
+                try:return self.reply(rule_preview(app,data.get('draft'),data.get('symbol')))
+                finally:self.server.replay_slot.release()
             elif self.path == '/api/paper/presentation':
                 action=data.get('action')
                 if action=='start':
@@ -854,7 +860,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not self.server.push.state(user['id'],self.token())['subscribed']:raise ValueError('먼저 이 기기의 푸시 알림을 켜주세요.')
                     if not self.server.limits.allow(('presentation',user['id']),1,60):return self.reply({'error':'새 발표 시연은 1분에 한 번 실행할 수 있어요.'},429)
                     if not self.server.replay_slot.acquire(blocking=False):return self.reply({'error':'다른 차트를 계산 중이에요. 잠시 후 다시 실행하세요.'},429)
-                    try:result=presentation.prepare(app,data.get('id'),data.get('symbol'),data.get('limit',20))
+                    try:result=presentation.prepare(app,data.get('id'),data.get('symbol'),data.get('limit',20),draft=data.get('draft'))
                     finally:self.server.replay_slot.release()
                     self.server.accounts.save_setting('presentation-'+str(user['id']),result)
                     return self.reply(result)
@@ -865,8 +871,17 @@ class Handler(BaseHTTPRequestHandler):
                 if app.demo or not isinstance(self.server.market, SharedMarket):
                     raise ValueError('실제 시세 캐시가 연결된 앱에서 가상 투자를 시작할 수 있습니다.')
                 return self.reply(app.paper.start(data))
+            elif self.path == '/api/paper/delete':
+                events=app.paper.delete(data.get('id'))
+                self.server.push.cancel_paper_events(user['id'],events)
+            elif self.path == '/api/paper/restore':
+                app.paper.restore(data.get('id'))
             elif self.path == '/api/paper/stop':
                 app.paper.stop(data.get('id'))
+            elif self.path == '/api/paper/templates/delete':
+                app.paper.delete_template(data.get('id'))
+            elif self.path == '/api/paper/templates/restore':
+                app.paper.restore_template(data.get('id'))
             elif self.path == '/api/paper/templates':
                 return self.reply(app.paper.save_template(data))
             elif self.path == '/api/paper/simulate-rule':
