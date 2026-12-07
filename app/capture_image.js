@@ -15,7 +15,7 @@
    if(!image)return;
    try{
     const box=cropBox(image.width,image.height,['left','right','top','bottom'].map(k=>el('capture-crop-'+k).value));
-    const ratio=Math.min(1,1800/Math.max(box.width,box.height));canvas.width=Math.round(box.width*ratio);canvas.height=Math.round(box.height*ratio);
+    const ratio=Math.min(1,1800/Math.max(box.width,box.height),Math.sqrt(2_900_000/(box.width*box.height)));canvas.width=Math.round(box.width*ratio);canvas.height=Math.round(box.height*ratio);
     const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,box.x,box.y,box.width,box.height,0,0,canvas.width,canvas.height);
     ctx.fillStyle='#000';for(const mask of masks)ctx.fillRect(mask.x*canvas.width,mask.y*canvas.height,mask.w*canvas.width,mask.h*canvas.height);
     el('capture-image-error').textContent='';
