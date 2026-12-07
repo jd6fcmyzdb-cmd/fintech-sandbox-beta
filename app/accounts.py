@@ -7,6 +7,7 @@ import re
 import secrets
 import time
 import json
+from uuid import UUID
 from database import Database, INTEGRITY_ERRORS
 
 SESSION_SECONDS = 7 * 24 * 60 * 60
@@ -33,6 +34,10 @@ class Accounts:
                 );
                 CREATE TABLE IF NOT EXISTS app_settings (
                     name TEXT PRIMARY KEY, value TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS app_opens (
+                    id TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id),
+                    created REAL NOT NULL, PRIMARY KEY(user_id,id)
                 );
             """)
 
@@ -103,3 +108,17 @@ class Accounts:
     def user_ids(self):
         with closing(self.connect()) as db:
             return [row[0] for row in db.execute('SELECT id FROM users')]
+
+    def record_open(self, user_id, event_id):
+        """One authenticated foreground visit; retries reuse the same event ID."""
+        if not isinstance(event_id, str):
+            raise ValueError('앱 실행 기록을 확인하세요.')
+        try:
+            if str(UUID(event_id)) != event_id:
+                raise ValueError()
+        except (ValueError, AttributeError):
+            raise ValueError('앱 실행 기록을 확인하세요.') from None
+        with closing(self.connect()) as db, db:
+            db.execute('INSERT INTO app_opens(id,user_id,created) VALUES(?,?,?) '
+                       'ON CONFLICT(user_id,id) DO NOTHING', (event_id,user_id,time.time()))
+        return dict(saved=True)

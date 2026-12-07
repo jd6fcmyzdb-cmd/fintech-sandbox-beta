@@ -112,6 +112,22 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertTrue(after['rule_diagnostic']['synthetic'])
         self.assertIsNone(json.loads(self.call('/api/state',cookie=other)[2])['rule_diagnostic'])
 
+    def test_app_opens_are_authenticated_owned_and_deduplicated(self):
+        from uuid import uuid4
+        event=dict(id=str(uuid4()),user_id=999,username='forged')
+        self.assertEqual(self.call('/api/app-open',event)[0],401)
+        cookie=self.signup('open_owner');other=self.signup('open_other')
+        self.assertEqual(self.call('/api/app-open',event,cookie=cookie,origin='https://evil.example')[0],403)
+        for _ in range(2):self.assertEqual(self.call('/api/app-open',event,cookie=cookie)[0],200)
+        self.assertEqual(self.call('/api/app-open',dict(id='invalid'),cookie=cookie)[0],400)
+        self.assertEqual(self.call('/api/app-open',event,cookie=other)[0],200)
+        with closing(self.server.accounts.connect()) as db:
+            rows=db.execute('SELECT user_id,count(*) FROM app_opens GROUP BY user_id ORDER BY user_id').fetchall()
+            self.assertEqual([tuple(row) for row in rows],[(1,1),(2,1)])
+        # Polling and push subscription checks must not count as visits.
+        self.call('/api/session',cookie=cookie);self.call('/api/state',cookie=cookie)
+        with closing(self.server.accounts.connect()) as db:self.assertEqual(db.execute('SELECT count(*) FROM app_opens').fetchone()[0],2)
+
     def test_rule_feedback_requires_auth_origin_and_owned_rule(self):
         from uuid import uuid4
         from test_trade_rules import trade_params

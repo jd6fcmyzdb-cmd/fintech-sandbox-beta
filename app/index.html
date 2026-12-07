@@ -947,7 +947,7 @@ body .wizard-purpose-grid strong,body .template-tile strong{max-width:100%;overf
 </div>
 <div><section id="account" class="auth-card"><p class="eyebrow">나만의 투자 알림</p><h2>나의 투자 원칙을 시작해요</h2><p>로그인하고 내 포트폴리오를 연결하세요.</p>
 <form id="account-form"><label>아이디<input id="username" placeholder="영문·숫자·밑줄 3~24자" autocomplete="username" pattern="[A-Za-z0-9_]{3,24}" maxlength="24" required></label><label>비밀번호<input id="password" placeholder="8자 이상 입력하세요" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label><div class="auth-buttons"><button value="login">로그인<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button><button value="signup" class="secondary">회원가입</button></div></form>
-<div class="auth-help">처음이신가요? 아이디와 비밀번호를 입력한 뒤 회원가입을 눌러주세요.<br>현재 비밀번호 자동 복구는 지원하지 않으니 안전하게 보관해 주세요.</div><details class="compact-details"><summary>더보기 · 계정과 데이터 안내</summary><p>회원가입에는 아이디와 비밀번호만 사용해요. 비밀번호 원문 대신 검증용 해시를 저장합니다.</p><p>서버에는 등록한 종목·규칙·검증·알림·가상 거래 기록과 기기 푸시 연결 정보를 보관해요.</p><p>사진과 전체 OCR은 기기에서 처리합니다. AI 보정을 선택하고 동의할 때만 확인한 종목명 후보를 Google Gemini로 보내며, 무료 AI 입력은 공급사 서비스 개선에 쓰일 수 있어요.</p><p>현재 앱 내 회원 탈퇴·데이터 삭제·비밀번호 분실 복구는 지원하지 않아요. 백업에도 기록이 남으므로 민감한 개인정보를 입력하지 마세요.</p></details></section><div class="auth-foot"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>사진은 기기 안에서 읽고, AI에는 확인한 종목명 후보만 보내요.</div></div>
+<div class="auth-help">처음이신가요? 아이디와 비밀번호를 입력한 뒤 회원가입을 눌러주세요.<br>현재 비밀번호 자동 복구는 지원하지 않으니 안전하게 보관해 주세요.</div><details class="compact-details"><summary>더보기 · 계정과 데이터 안내</summary><p>회원가입에는 아이디와 비밀번호만 사용해요. 비밀번호 원문 대신 검증용 해시를 저장합니다.</p><p>서버에는 등록한 종목·규칙·검증·알림·가상 거래 기록과 기기 푸시 연결 정보를 보관해요.</p><p>수업 프로젝트의 이용 분석을 위해 앱 아이디·실행 횟수·만족도 평가 집계와 기준 시간을 공개 Google 스프레드시트에 반영해요. 비밀번호·세션·푸시 주소·보유 종목·자유 입력 의견은 공개하지 않습니다. 아이디에 실명이나 연락처를 넣지 마세요.</p><p>사진과 전체 OCR은 기기에서 처리합니다. AI 보정을 선택하고 동의할 때만 확인한 종목명 후보를 Google Gemini로 보내며, 무료 AI 입력은 공급사 서비스 개선에 쓰일 수 있어요.</p><p>현재 앱 내 회원 탈퇴·데이터 삭제·비밀번호 분실 복구는 지원하지 않아요. 백업에도 기록이 남으므로 민감한 개인정보를 입력하지 마세요.</p></details></section><div class="auth-foot"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>사진은 기기 안에서 읽고, AI에는 확인한 종목명 후보만 보내요.</div></div>
 </div>
 <section id="workspace-loading" class="panel" role="status" aria-live="polite" hidden><h2>내 투자 정보를 불러오는 중이에요.</h2><p>저장한 종목·규칙·알림 연결 상태를 확인하고 있어요.</p><button id="workspace-retry" type="button" class="secondary">다시 불러오기</button></section>
 <div id="workspace" hidden>
@@ -971,6 +971,7 @@ body .wizard-purpose-grid strong,body .template-tile strong{max-width:100%;overf
 <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">삭제할까요?</h2><p id="delete-name"></p><p id="delete-description"></p><div class="delete-dialog-actions"><button id="delete-cancel" type="button" class="secondary">취소</button><button id="delete-confirm" type="button" class="danger-fill">삭제하기</button></div></dialog><dialog id="presentation-picker" aria-labelledby="presentation-title"><div class="replay-heading"><h2 id="presentation-title">최근 1년 기록으로 알림 테스트</h2><button id="presentation-close" type="button" class="pixel-close" aria-label="테스트 설정 닫기">×</button></div><p id="presentation-rule-label"></p><form id="presentation-form"><input id="presentation-rule" type="hidden"><label>테스트 종목<select id="presentation-symbol"></select></label><label>알림 확인 방식<select id="presentation-push"><option value="off">화면에서 알림 시점만 확인</option><option value="on">연결된 기기에 실제 푸시도 보내기</option></select></label><label>재생 방식<select id="presentation-view"><option value="play">처음부터 빠르게 재생</option><option value="paused">일시 정지 상태로 시작</option><option value="all">전체 결과 바로 보기</option></select></label><label>재생 속도<select id="presentation-duration"><option value="12000">빠르게 · 약 15초</option><option value="30000">천천히 · 약 30초</option></select></label><div id="presentation-rule-options" hidden><label>실제 푸시 개수<select id="presentation-limit"><option value="20">전체 신호 · 최대 20건</option><option value="8">대표 신호 · 최대 8건</option><option value="4">대표 신호 · 최대 4건</option></select></label><small>전체 신호는 차트에 모두 표시해요. 개수를 넘으면 매수·매도와 기간을 고르게 나눠 실제 전송해요. 과거 시점의 테스트 알림이며 현재 매매 신호가 아닙니다.</small></div><p id="presentation-picker-status" role="status"></p><button id="presentation-run">실행</button></form><small>실제 주문과 기존 감시·매매 기록은 바뀌지 않아요.</small></dialog>
 <dialog id="rule-replay-dialog" aria-labelledby="replay-title"><div class="arcade-strip" aria-hidden="true"><span>● · · · FINTECH QUEST · · · ◆</span><span id="arcade-score">SIGNALS 0 / 0</span></div><div class="replay-heading"><h2 id="replay-title">과거 1년 알림 미리 보기</h2><button id="replay-close" type="button" aria-label="차트 닫기">×</button></div><p id="replay-status" role="status"></p><div id="replay-toolbar" hidden><label class="replay-stock-field"><span>차트 종목</span><select id="replay-stock"></select></label><button id="replay-toggle" type="button" class="secondary">일시 정지</button><button id="replay-finish" type="button" class="secondary">전체 결과 보기</button><button id="replay-sound" type="button" class="secondary" aria-pressed="true">♪ BGM 끄기</button><label class="replay-scrub">시점 이동<input id="replay-progress" type="range" min="0" max="1" value="0" step="1"></label></div><button id="replay-retry" type="button" class="secondary" hidden>다시 불러오기</button><p id="replay-complete" role="status" hidden></p><p id="arcade-toast" role="status">START! 내 룰을 따라 출발해요.</p><div class="arcade-legend"><span>● 매수 신호</span><span>◆ 매도 신호</span><span>도트를 따라 내 룰 탐험</span></div><div id="replay-chart"></div><section id="replay-assets" aria-label="과거 가상 매매 자산" hidden><div><span>기본 투자금</span><strong id="replay-initial"></strong></div><div><span>현재 총자산</span><strong id="replay-equity"></strong></div><div><span>가상 수익률</span><strong id="replay-return"></strong></div><p id="replay-account-detail"></p></section><section id="presentation-report" hidden aria-label="발표 시연 결과"><h3>알림 테스트 결과</h3><p id="presentation-report-text" role="status"></p><button id="presentation-report-refresh" type="button" class="secondary">푸시 전송 상태 새로고침</button></section><p id="replay-position" role="status"></p><p id="replay-detail" aria-live="polite">말풍선 또는 날짜를 누르면 조건 설명이 표시돼요.</p><details id="replay-event-details" open><summary>전체 신호·거래 날짜</summary><ul id="replay-events"></ul></details><p id="replay-note"></p><button id="replay-edit-return" type="button" class="secondary" hidden>조건 수정으로 돌아가기</button></dialog>
 <script src="/capture.js"></script>
+<script src="/usage.js"></script>
 <script src="/push_recovery.js"></script>
 <script src="/charts.js"></script>
 <script src="/rule_replay.js"></script>
@@ -1040,6 +1041,7 @@ document.querySelectorAll('[data-view], [data-open-view]').forEach(button => {
   button.addEventListener('click', () => setView(button.dataset.view || button.dataset.openView, true));
 });
 
+const usageTracker=UsageTracker.create(data=>api('app-open',data));
 let lastVisitRenewal=0,visitRenewalBusy=false;
 async function renewOnVisit() {
   if (!currentUser || document.visibilityState!=='visible' || visitRenewalBusy || Date.now()-lastVisitRenewal<3600000) return false;
@@ -1069,6 +1071,7 @@ updateInstallGuide();
 function showAccount(username) {
   if (username !== currentUser) { ruleReplay?.close(); for(const id of ['stock-picker','rule-survey'])if(byId(id).open)byId(id).close();manualSelection.clear();pendingSurvey=null;accountGeneration++; lastVisitRenewal=0; loadCaptureConsent(username); }
   currentUser = username;
+  if(username && document.visibilityState==='visible')void usageTracker.visit(username);
   document.body.classList.toggle('signed-in', Boolean(username));
   byId('sidebar').hidden = !username;
   byId('session-tools').hidden = !username;
@@ -2832,9 +2835,12 @@ api('session').then(async ({username}) => {
   if (username) { await renewOnVisit().catch(()=>false); await loadCatalog(); return refresh(); }
 }).catch(error => status(error.message, true));
 setInterval(() => {
+  if(currentUser && document.visibilityState==='visible')void usageTracker.retry(currentUser);
   if (currentUser) refresh().catch(error => status(error.message, true));
 }, 12000);
 document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState==='hidden' && currentUser)usageTracker.hide(currentUser);
+  if(document.visibilityState==='visible' && currentUser)void usageTracker.visit(currentUser);
   if (document.visibilityState === 'visible' && currentUser) renewOnVisit().catch(()=>false).then(()=>refresh()).catch(error => status(error.message, true));
 });
 </script>

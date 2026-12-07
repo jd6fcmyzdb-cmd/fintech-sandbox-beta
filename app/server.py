@@ -40,6 +40,7 @@ from rule_replay import replay as rule_replay, preview as rule_preview
 from rule_diagnostics import verify_rule_flow
 import presentation
 from feedback import Feedback
+from sheets_sync import SheetsSync
 
 ROOT = Path(__file__).resolve().parent
 OCR_BASE = '/assets/ocr/6.0.1/'
@@ -694,12 +695,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
         if path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
-        elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/quest-scene.svg', '/capture.js', '/push_recovery.js', '/charts.js', '/rule_replay.js',
+        elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/quest-scene.svg', '/capture.js', '/push_recovery.js', '/charts.js', '/rule_replay.js', '/usage.js',
                             '/apple-touch-icon-v2.png', '/icon-192-v2.png', '/icon-512-v2.png'):
             mime = {'/sw.js': 'text/javascript; charset=utf-8',
                     '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml',
                     '/quest-scene.svg': 'image/svg+xml',
                     '/capture.js': 'text/javascript; charset=utf-8',
+                    '/usage.js': 'text/javascript; charset=utf-8',
                     '/push_recovery.js': 'text/javascript; charset=utf-8',
                     '/charts.js': 'text/javascript; charset=utf-8',
                     '/rule_replay.js': 'text/javascript; charset=utf-8',
@@ -814,6 +816,10 @@ class Handler(BaseHTTPRequestHandler):
                 username, token = result
                 self.set_session(token, SESSION_SECONDS)
                 return self.reply({'username': username})
+            if self.path == '/api/app-open':
+                if not self.server.limits.allow(('app-open', user['id']), 60, 3600):
+                    return self.reply({'error': '실행 기록 요청이 많습니다.'}, 429)
+                return self.reply(self.server.accounts.record_open(user['id'], data.get('id')))
             app = self.server.portfolio(user['id'])
             if not self.server.limits.allow(('write-user', user['id']), 30, 60):
                 return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
@@ -1007,6 +1013,7 @@ class SandboxServer(ThreadingHTTPServer):
         # including accounts that do not log in or have no active alerts.
         for user_id in self.accounts.user_ids():
             self.portfolio(user_id)
+        self.sheets = SheetsSync(self.accounts, self.portfolio)
         bind = os.getenv('SANDBOX_BIND_HOST', '0.0.0.0' if self.public_origin else '127.0.0.1')
         if bind not in ('127.0.0.1', '0.0.0.0'):
             raise ValueError('SANDBOX_BIND_HOST must be a local bind address.')
@@ -1154,6 +1161,11 @@ class SandboxServer(ThreadingHTTPServer):
                         Worker('push', self.push.deliver, 5)]
         for worker in self.workers:
             worker.thread.start()
+        # A reporting outage must never fail the market/push health check or
+        # restart the serving container. It has its own retrying worker.
+        if self.sheets.enabled:
+            self.sheets_worker = Worker('sheets', self.sheets.cycle, 30)
+            self.sheets_worker.thread.start()
 
 
 if __name__ == '__main__':
