@@ -12,7 +12,7 @@ from indicators import calculate_series
 from market_schedule import schedule, next_settlement
 from rule_status import rule_status
 
-INTERVAL = 3600
+INTERVAL = 600
 REQUEST_GAP = 10
 
 
@@ -109,6 +109,18 @@ class SharedMarket:
                 db.execute('UPDATE market_symbols SET next_history=? WHERE symbol=? AND history_version<2 AND next_history>?',
                            (due, row['symbol'], due))
             db.execute("INSERT INTO market_clock(name,next_request) VALUES('upstream',0) ON CONFLICT(name) DO NOTHING")
+            previous=db.execute("SELECT next_request FROM market_clock WHERE name='quote-interval'").fetchone()
+            if not previous or previous[0]>INTERVAL:
+                # Bring old one-hour schedules forward once, only for markets
+                # currently open. Keep the shared request gap and closed sessions.
+                for rows in regions:
+                    if not session_open(rows[0]['symbol'],now):continue
+                    for index,stock in enumerate(rows):
+                        cached=db.execute('SELECT received_at,next_quote FROM market_symbols WHERE symbol=? AND price IS NOT NULL',(stock['symbol'],)).fetchone()
+                        if cached:
+                            due=max(cached['received_at']+INTERVAL,now+index*REQUEST_GAP)
+                            if due<cached['next_quote']:db.execute('UPDATE market_symbols SET next_quote=? WHERE symbol=?',(due,stock['symbol']))
+            db.execute("INSERT INTO market_clock(name,next_request) VALUES('quote-interval',?) ON CONFLICT(name) DO UPDATE SET next_request=excluded.next_request",(INTERVAL,))
 
     def _claim(self, now):
         with closing(self.database.connect()) as db, db:

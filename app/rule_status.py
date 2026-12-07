@@ -13,7 +13,7 @@ def rule_status(rule, market, workers, fulfilled=False, now=None):
                   evaluated_as_of=rule.get('last_quote') or None,
                   received_at=snapshot.get('received_at') if daily else market.get('received_at'),
                   next_at=market.get('next_history') if daily else market.get('next_quote'),
-                  cadence='장 마감 후 일봉으로 확인' if daily else '장중 약 1시간 간격으로 확인')
+                  cadence='장 마감 후 일봉으로 확인' if daily else '장중 약 10분 간격으로 확인')
     def status(code, label, reason):
         return dict(result, state=code, label=label, reason=reason)
     if fulfilled:
@@ -40,7 +40,7 @@ def rule_status(rule, market, workers, fulfilled=False, now=None):
     if quote.get('market',{}).get('state') != 'open' and not quote.get('eligible'):
         return status('closed','장 종료·시작 전','정규장 새 시세를 기다리고 있어요. 다음 조회 예정은 거래소 일정 기준이에요.')
     if quote.get('status')=='scheduled':
-        return status('scheduled','정기 갱신 대기','다음 1시간 주기의 시세 조회를 기다려요. 새로 받은 시세로만 조건을 판단합니다.')
+        return status('scheduled','정기 갱신 대기','다음 10분 주기의 시세 조회를 기다려요. 새로 받은 시세로만 조건을 판단합니다.')
     if not quote.get('eligible'):
         return status('waiting','새 시세 대기','현재 가격은 지연되었거나 판정 가능한 시세가 아니에요. 새 시세가 오면 다시 확인해요.')
     if not rule.get('last_quote'):

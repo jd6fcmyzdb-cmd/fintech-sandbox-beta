@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 from accounts import Accounts
 from catalog import CATALOG, supported_symbol
 from server import App
-from shared_market import SharedMarket, next_quote_time, next_history_time, session_open
+from shared_market import SharedMarket, next_quote_time, next_history_time, session_open, INTERVAL
 
 BASE = datetime(2026, 11, 23, 1, 0, tzinfo=timezone.utc).timestamp()
 
@@ -108,7 +108,7 @@ class SharedMarketTests(unittest.TestCase):
         self.assertEqual(ready['status'], 'ready')
         self.assertEqual(ready['market']['state'], 'open')
         with patch('shared_market.time.time', return_value=BASE+1801):
-            self.assertEqual(self.market.view(['005930'])['quotes'][0]['status'], 'scheduled')
+            self.assertEqual(self.market.view(['005930'])['quotes'][0]['status'], 'stale')
             self.assertFalse(self.market.view(['005930'])['quotes'][0]['eligible'])
         with patch('shared_market.time.time', return_value=BASE+3661):
             self.assertEqual(self.market.view(['005930'])['quotes'][0]['status'], 'stale')
@@ -200,7 +200,20 @@ class SharedMarketTests(unittest.TestCase):
         self.assertFalse(session_open('TSLA', BASE))
         us_open = datetime(2026, 11, 23, 14, 30, tzinfo=timezone.utc).timestamp()
         self.assertTrue(session_open('TSLA', us_open))
-        self.assertEqual(next_quote_time('TSLA', us_open), us_open + 3600)
+        self.assertEqual(INTERVAL,600)
+        self.assertEqual(next_quote_time('TSLA', us_open), us_open + 600)
+
+    def test_upgrade_shortens_only_open_market_schedule_with_stagger(self):
+        with closing(self.accounts.connect()) as db,db:
+            db.execute("DELETE FROM market_clock WHERE name='quote-interval'")
+            db.execute('UPDATE market_symbols SET price=?,received_at=?,next_quote=?',('100',BASE-1200,BASE+3600))
+        SharedMarket(self.accounts,self.feed,now=BASE)
+        with closing(self.accounts.connect()) as db:
+            rows={r['symbol']:r['next_quote'] for r in db.execute('SELECT symbol,next_quote FROM market_symbols')}
+        self.assertEqual(rows['005930'],BASE)
+        self.assertEqual(rows['000660'],BASE+10)
+        self.assertEqual(rows['TSLA'],BASE+3600)
+        self.assertEqual(next_quote_time('005930',BASE),BASE+600)
         self.assertEqual(next_history_time('005930', BASE),
                          datetime(2026, 11, 23, 7, 15, tzinfo=timezone.utc).timestamp())
 

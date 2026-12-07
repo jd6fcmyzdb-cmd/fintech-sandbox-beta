@@ -437,6 +437,20 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(json.loads(self.call('/api/capture-quota', cookie=cookie)[2])['remaining'], 0)
         self.assertEqual(state['holdings'], [])
 
+    def test_direct_image_requires_new_consent_and_auth_without_writing_holdings(self):
+        from test_capture_image import payload
+        cookie=self.signup('imagefixture');data=payload();consent={'X-AI-Consent':'gemini-stock-image-v1'}
+        self.assertEqual(self.call('/api/capture-image',data)[0],401)
+        self.assertEqual(self.call('/api/capture-image',data,cookie)[0],400)
+        self.assertEqual(self.call('/api/capture-image',data,cookie,extra_headers={'X-AI-Consent':'gemini-names-v1'})[0],400)
+        self.assertEqual(self.call('/api/capture-image',data,cookie,'https://evil.example',consent)[0],403)
+        self.assertEqual(self.call('/api/capture-image',data,cookie,extra_headers=consent)[0],503)
+        with patch.object(self.server.vision,'enabled',True),patch.object(self.server.vision,'generate_image',return_value=dict(names_only=True,matches=[dict(name='AMD',symbol='AMD',certainty='clear')])):
+            self.assertEqual(self.call('/api/capture-image',dict(data,names_only_confirmed=False),cookie,extra_headers=consent)[0],400)
+            code,_,body=self.call('/api/capture-image',data,cookie,extra_headers=consent)
+            self.assertEqual(code,200,body);self.assertEqual(json.loads(body)['rows'],[dict(symbol='AMD',name='AMD')])
+        state=json.loads(self.call('/api/state',cookie=cookie)[2]);self.assertEqual(state['holdings'],[]);self.assertEqual(state['capture_ai']['remaining'],2)
+
     def test_html_headers_and_no_secret_file_routes(self):
         status, headers, body = self.call('/')
         self.assertEqual(status, 200)

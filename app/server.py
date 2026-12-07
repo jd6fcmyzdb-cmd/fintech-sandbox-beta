@@ -33,7 +33,7 @@ from shared_market import SharedMarket, INTERVAL
 from paper import Paper, PUSH_BASE
 from indicators import validate_config, describe, matches, calculate_series, readings
 from reporting import alert_message, korea_time, WEEKLY_ID_BASE
-from capture_ai import CaptureAI, CaptureLimit, CONSENT_VERSION
+from capture_ai import CaptureAI, CaptureLimit, CONSENT_VERSION, IMAGE_CONSENT_VERSION
 from workers import Worker
 from chart_context import chart_context
 from rule_replay import replay as rule_replay, preview as rule_preview
@@ -695,12 +695,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
         if path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
-        elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/quest-scene.svg', '/capture.js', '/push_recovery.js', '/charts.js', '/rule_replay.js', '/usage.js',
+        elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/quest-scene.svg', '/capture.js', '/capture_image.js', '/push_recovery.js', '/charts.js', '/rule_replay.js', '/usage.js',
                             '/apple-touch-icon-v2.png', '/icon-192-v2.png', '/icon-512-v2.png'):
             mime = {'/sw.js': 'text/javascript; charset=utf-8',
                     '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml',
                     '/quest-scene.svg': 'image/svg+xml',
                     '/capture.js': 'text/javascript; charset=utf-8',
+                    '/capture_image.js': 'text/javascript; charset=utf-8',
                     '/usage.js': 'text/javascript; charset=utf-8',
                     '/push_recovery.js': 'text/javascript; charset=utf-8',
                     '/charts.js': 'text/javascript; charset=utf-8',
@@ -771,19 +772,21 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get('Content-Length', '0'))
             if self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length', [])) != 1:
                 raise ValueError('요청 형식을 확인하세요.')
-            limit = 8_000_000 if self.path == '/api/ocr' else 64_000
+            limit = 8_000_000 if self.path == '/api/ocr' else 1_200_000 if self.path == '/api/capture-image' else 64_000
             if not 0 < length <= limit:
                 raise ValueError('파일 또는 요청 크기를 확인하세요. 캡처는 최대 8MB입니다.')
-            if self.path == '/api/capture-ai':
-                if self.headers.get('X-AI-Consent') != CONSENT_VERSION:
-                    return self.reply({'error': 'Google Gemini로 종목명 후보를 전송하는 데 먼저 동의해 주세요.'}, 400)
+            if self.path in ('/api/capture-ai','/api/capture-image'):
+                image_route=self.path=='/api/capture-image'
+                if self.headers.get('X-AI-Consent') != (IMAGE_CONSENT_VERSION if image_route else CONSENT_VERSION):
+                    return self.reply({'error': 'Google Gemini로 '+('이미지를' if image_route else '종목명 후보를')+' 전송하는 데 먼저 동의해 주세요.'}, 400)
                 if not self.server.vision.enabled:
                     return self.reply({'error': 'AI 분석 연결을 준비 중입니다. 기본 OCR을 이용해 주세요.'}, 503)
                 if not self.server.vision.slot.acquire(blocking=False):
                     return self.reply({'error': '다른 캡처를 분석 중입니다. 잠시 후 다시 시도해 주세요.'}, 429)
                 try:
                     try:
-                        return self.reply(self.server.vision.analyze(user['id'], json.loads(self.rfile.read(length))))
+                        analyze=self.server.vision.analyze_image if image_route else self.server.vision.analyze
+                        return self.reply(analyze(user['id'], json.loads(self.rfile.read(length))))
                     except CaptureLimit as error:
                         return self.reply({'error': str(error)}, 429)
                 finally:
