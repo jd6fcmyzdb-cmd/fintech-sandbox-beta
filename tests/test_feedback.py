@@ -8,6 +8,21 @@ from test_trade_rules import trade_params
 
 
 class FeedbackTests(unittest.TestCase):
+    def test_preview_feedback_needs_owned_stock_without_creating_rule_or_trade(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app=App(Path(directory)/'owner.sqlite3');app.save_symbols([dict(symbol='005930')])
+            payload=dict(id=str(uuid4()),rule_id=None,context='rule_preview',symbol='005930',rating='neutral')
+            app.feedback.save(payload);app.feedback.save(payload)
+            with closing(app.db()) as db:
+                self.assertEqual(db.execute('SELECT count(*) FROM rule_preview_feedback').fetchone()[0],1)
+                self.assertEqual(db.execute('SELECT count(*) FROM paper_strategies').fetchone()[0],0)
+                self.assertEqual(db.execute('SELECT count(*) FROM paper_events').fetchone()[0],0)
+            for change in [dict(context=''),dict(symbol='AAPL'),dict(rating=''),dict(rule_id=True)]:
+                with self.subTest(change=change),self.assertRaises(ValueError):app.feedback.save(dict(payload,**change))
+            with self.assertRaises(ValueError):app.feedback.save(dict(payload,rating='poor'))
+            other=App(Path(directory)/'other.sqlite3')
+            with self.assertRaises(ValueError):other.feedback.save(payload)
+
     def test_feedback_is_account_private_idempotent_and_preserves_rule_history(self):
         with tempfile.TemporaryDirectory() as directory:
             app=App(Path(directory)/'owner.sqlite3');app.save_symbols([dict(symbol='005930')])

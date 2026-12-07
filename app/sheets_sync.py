@@ -48,8 +48,11 @@ class SheetsSync:
             # The account-scoped database adapter prevents cross-account joins.
             with closing(self.portfolio(user['id']).database.connect()) as db:
                 counts = {r['rating']: r['n'] for r in db.execute(
-                    'SELECT rating,count(*) AS n FROM rule_feedback GROUP BY rating')}
-                latest = db.execute('SELECT rating,created FROM rule_feedback ORDER BY created DESC,id DESC LIMIT 1').fetchone()
+                    'SELECT rating,count(*) AS n FROM (SELECT rating FROM rule_feedback UNION ALL '
+                    'SELECT rating FROM rule_preview_feedback) AS feedback GROUP BY rating')}
+                latest = db.execute('SELECT rating,created FROM (SELECT id,rating,created FROM rule_feedback UNION ALL '
+                                    'SELECT id,rating,created FROM rule_preview_feedback) AS feedback '
+                                    'ORDER BY created DESC,id DESC LIMIT 1').fetchone()
             rows.append([user['username'], user['opens'], stamp(user['last_open']), sum(counts.values()),
                          counts.get('good',0), counts.get('neutral',0), counts.get('poor',0),
                          RATINGS[latest['rating']] if latest else '', stamp(latest['created']) if latest else '',

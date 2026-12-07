@@ -48,6 +48,15 @@ class SheetsSyncTests(unittest.TestCase):
         self.assertEqual(self.accounts.setting('sheets-sync-status')['accounts'],2)
         self.assertEqual(self.sync.snapshot()['rows'][0][1],0)
 
+    def test_preview_and_saved_feedback_share_totals_without_exporting_details(self):
+        app=self.apps[1];app.save_symbols([dict(symbol='005930')])
+        rule=app.paper.start(dict(model='trade_rule',params=trade_params(),symbols=['005930']))['id']
+        app.feedback.save(dict(id=str(uuid4()),rule_id=rule,symbol='005930',rating='good'))
+        app.feedback.save(dict(id=str(uuid4()),context='rule_preview',symbol='005930',rating='neutral',feature_request='private note'))
+        snapshot=self.sync.snapshot();self.assertEqual(snapshot['rows'][0][3:8],[2,1,1,0,'보통이에요'])
+        self.assertEqual(snapshot['rows'][1][3],0)
+        self.assertNotIn('private note',json.dumps(snapshot));self.assertNotIn('005930',json.dumps(snapshot))
+
     def test_unconfigured_or_untrusted_endpoint_is_disabled(self):
         for endpoint,secret in [('', 'x'*48),('http://127.0.0.1/', 'x'*48),('https://example.com/', 'x'*48),(self.sync.endpoint,'short')]:
             mirror=SheetsSync(self.accounts,self.apps.__getitem__,endpoint=endpoint,secret=secret)
