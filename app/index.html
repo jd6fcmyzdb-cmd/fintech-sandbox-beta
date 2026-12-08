@@ -899,6 +899,16 @@ body .wizard-purpose-grid strong,body .template-tile strong{max-width:100%;overf
 
 
 .auth-wait{grid-column:1/-1;padding:16px;border:2px solid #c9a83d;background:#fff8d6;border-radius:16px;margin:12px 0;color:#292d43}.auth-wait strong{display:block;font-size:16px;line-height:1.6}.auth-wait p{font-weight:700;line-height:1.7;margin:8px 0}.auth-wait-clock{display:flex;flex-wrap:wrap;gap:8px 18px;font-variant-numeric:tabular-nums;font-weight:800}.auth-wait small{display:block;line-height:1.7;margin-top:8px}
+/* Keep action panels padded at laptop widths as well as on phones. */
+body .next-step{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-top:22px;padding:18px;border:1.5px solid #baa660;border-radius:14px;background:#fff3c6;min-width:0}
+body .next-step>span{flex:1 1 180px;min-width:0;font-size:14px;font-weight:750;line-height:1.75;color:#65532a;word-break:keep-all;overflow-wrap:anywhere}
+body .next-step>button.secondary{flex:0 1 auto;min-width:140px;max-width:100%;min-height:48px;margin:0;padding:12px 18px;white-space:normal;line-height:1.6;font-size:14px;text-align:center}
+body .portfolio-manual-entry{flex-wrap:wrap;min-width:0}body .portfolio-manual-entry>span{flex:1 1 160px;min-width:0}body .portfolio-manual-entry>button{flex:0 1 auto;max-width:100%;white-space:normal}
+body .portfolio-layout>*,body .chart-controls>*,body .paper-result-actions,body .strategy-card-actions,body .wizard-nav>*{min-width:0}
+body .notice:not(.error){position:static}
+@media(min-width:701px) and (max-width:1200px){body .chart-controls{grid-template-columns:repeat(2,minmax(0,1fr))}body .chart-controls>#chart-load{width:100%}}
+@media(max-width:700px){body .next-step{flex-direction:column;align-items:center;justify-content:center;padding:20px 16px;text-align:center}body .next-step>span{flex:none;width:100%;text-align:center}body .next-step>button.secondary{flex:none;width:100%;max-width:280px}}
+@media(max-width:600px){body .portfolio-manual-entry>span,body .portfolio-manual-entry>button{flex:none;width:100%}}
 </style>
 </head>
 <body>
