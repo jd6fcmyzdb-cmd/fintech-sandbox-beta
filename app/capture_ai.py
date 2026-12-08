@@ -204,7 +204,9 @@ class CaptureAI:
             'Extract only names actually visible. Map to the catalog; do not infer other holdings. '
             'For unsupported or unclear names use empty symbol and certainty uncertain. Copy only stock-name text in name, '
             'never financial or personal data. No tools or web searches.\nCATALOG:\n'+catalog)
-        schema={'type':'object','properties':{'names_only':{'type':'boolean'},'matches':{'type':'array','maxItems':100,'items':{
+        # Keep the provider grammar small. Bound result length in review_image_result;
+        # large bounded arrays multiply the structured-output grammar state budget.
+        schema={'type':'object','properties':{'names_only':{'type':'boolean'},'matches':{'type':'array','items':{
             'type':'object','properties':{'name':{'type':'string'},'symbol':{'type':'string'},'certainty':{'type':'string','enum':['clear','uncertain']}},
             'required':['name','symbol','certainty'],'additionalProperties':False}}},'required':['names_only','matches'],'additionalProperties':False}
         body=dict(contents=[dict(role='user',parts=[dict(text=instruction),dict(inlineData={'mimeType':'image/jpeg','data':image})])],
@@ -262,7 +264,19 @@ class CaptureAI:
                     if response.status_code != 200:
                         # Never log provider bodies, headers or exception strings: they may contain secrets.
                         status = int(response.status_code)
-                        print(f'AI provider request failed [HTTP_{status}]', flush=True)
+                        diagnostic = 'UNKNOWN'
+                        if status == 400:
+                            # Classify only; never expose the provider message or uploaded data.
+                            sample = b''
+                            for chunk in response.iter_content(2048):
+                                sample += chunk
+                                if len(sample) >= 8192: break
+                            message = sample.decode('utf-8', errors='ignore').lower()
+                            if 'schema' in message or 'states' in message: diagnostic = 'SCHEMA'
+                            elif 'api key' in message: diagnostic = 'KEY'
+                            elif 'image' in message or 'mime' in message: diagnostic = 'IMAGE'
+                            elif 'model' in message: diagnostic = 'MODEL'
+                        print(f'AI provider request failed [HTTP_{status}:{diagnostic}]', flush=True)
                         reason = ('AI 제공사의 요청 한도에 도달했습니다.' if status == 429 else
                                   'AI 제공사가 일시적으로 응답하지 못했습니다.' if status >= 500 else
                                   'AI 서비스 인증·권한을 확인해야 합니다.' if status in (401, 403) else

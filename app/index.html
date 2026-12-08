@@ -1973,7 +1973,7 @@ form('capture-form', async () => {
       let imageQuota=null;try{imageQuota=await api('capture-quota');}catch{}
       if(!isCurrent())throw new Error('계정 또는 이미지가 바뀌었습니다. 다시 선택해 주세요.');
       if(imageQuota){state.capture_ai=imageQuota;updateAiCapture();}
-      if(CaptureImage.canUseImage(imageQuota)){await captureImage.open(file);return '보낼 이미지와 전송 동의를 확인해 주세요. 아직 전송하지 않았습니다.';}
+      if(CaptureImage.canUseImage(imageQuota)){await captureImage.open(file);return '이미지 확인 창에서 전송하거나 기기 OCR을 선택해 주세요.';}
     }
     const text=await PortfolioCapture.recognize(file,progress,catalog);
     if(!isCurrent())throw new Error('계정 또는 이미지가 바뀌었습니다. 캡처를 다시 선택해 주세요.');
