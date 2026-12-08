@@ -42,7 +42,7 @@ class DatabaseSecurityTests(unittest.TestCase):
                                SANDBOX_PUBLIC_ORIGIN='https://classroom.example',
                                DATABASE_URL='postgresql://private-user:private-password@127.0.0.1:1/fixture?sslmode=disable')
             result = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / 'app/server.py')],
-                                    env=environment, capture_output=True, timeout=15, encoding='utf-8')
+                                    env=environment, capture_output=True, timeout=45, encoding='utf-8')
             self.assertNotEqual(result.returncode, 0)
             output = result.stdout + result.stderr
             self.assertRegex(output, r'\[DB_(NETWORK|TIMEOUT)\]')

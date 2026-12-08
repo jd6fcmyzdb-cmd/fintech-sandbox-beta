@@ -1173,13 +1173,25 @@ class SandboxServer(ThreadingHTTPServer):
             self.sheets_worker.thread.start()
 
 
+def create_server(port,directory):
+    # A new pod can overlap a busy old pod/DB during rollout. Initialization is
+    # idempotent, and workers only start after the whole constructor succeeds.
+    for attempt in range(1,4):
+        try:
+            return SandboxServer(port,directory)
+        except DATABASE_ERRORS + (OSError,) as error:
+            code,hint=failure_hint(error)
+            transient=code in {'DB_TIMEOUT','DB_STARTING','DB_CONNECTION_LIMIT','DB_NETWORK'} or getattr(error,'sqlstate',None) in {'55P03','40P01','40001'}
+            if not transient or attempt==3:
+                raise SystemExit(f'데이터 저장소 초기화 실패 [{code}]: {hint}') from None
+            delay=2**attempt
+            print(f'Database startup retry [{code}] attempt {attempt}/3 in {delay}s',flush=True)
+            time.sleep(delay)
+
+
 if __name__ == '__main__':
-    try:
-        server = SandboxServer(int(os.getenv('PORT') or os.getenv('SANDBOX_PORT', '8771')),
-                               os.getenv('SANDBOX_DATA_DIR', str(ROOT/'data')))
-    except DATABASE_ERRORS + (OSError,) as error:
-        code, hint = failure_hint(error)
-        raise SystemExit(f'데이터 저장소 초기화 실패 [{code}]: {hint}') from None
+    server=create_server(int(os.getenv('PORT') or os.getenv('SANDBOX_PORT', '8771')),
+                         os.getenv('SANDBOX_DATA_DIR', str(ROOT/'data')))
 
     if server.market:
         server.start_workers()
