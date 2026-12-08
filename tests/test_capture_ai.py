@@ -171,7 +171,7 @@ class CaptureAITests(unittest.TestCase):
                 self.assertIn(f'HTTP {status}', str(error.exception))
                 self.assertNotIn('fixture-key', str(error.exception))
                 self.assertNotIn('private-provider', str(error.exception))
-                log.assert_called_once_with(f'AI provider request failed [HTTP_{status}]', flush=True)
+                log.assert_called_once_with(f'AI provider request failed [HTTP_{status}:UNKNOWN]', flush=True)
 
 
 if __name__ == '__main__':

@@ -1142,8 +1142,12 @@ function status(message, error = false) {
 async function api(path, data, extraHeaders = {}) {
   const generation = accountGeneration;
   const options = data === undefined ? {} : {method: 'POST', headers: {'X-Sandbox-Request': '1', ...extraHeaders}, body: data instanceof File ? data : JSON.stringify(data)};
-  const response = await fetch('/api/' + path, options);
-  const result = await response.json();
+  let response;
+  try { response = await fetch('/api/' + path, options); }
+  catch { throw new Error('서버에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.'); }
+  let result;
+  try { result = await response.json(); }
+  catch { throw new Error('서버 연결을 준비하고 있어요. 잠시 후 다시 시도해 주세요.'); }
   if (generation !== accountGeneration) throw new Error('계정이 바뀌었습니다. 다시 시도하세요.');
   if (response.status === 401 && !['login', 'signup'].includes(path)) showAccount(null);
   if (!response.ok) throw new Error(result.error);
@@ -2772,12 +2776,15 @@ async function presentationReport(){
 }
 byId('presentation-report-refresh').onclick=event=>run(event.currentTarget,presentationReport);
 form('presentation-form',async()=>{
+  try {
+  byId('presentation-picker-status').textContent='저장된 과거 시세로 조건을 계산하고 있어요…';
   const generation=accountGeneration,push=byId('presentation-push').value==='on',options={view:byId('presentation-view').value,duration:Number(byId('presentation-duration').value)};
   ruleReplay.prime();const payload={id:Number(byId('presentation-rule').value),symbol:byId('presentation-symbol').value};
   const result=push?await api('paper/presentation',{action:'start',...payload,limit:Number(byId('presentation-limit').value),...(presentationDraft?{draft:presentationDraft}:{})}):presentationDraft?await api('paper/draft-replay',{draft:presentationDraft,symbol:payload.symbol}):await api('paper/replay',{...payload,mode:'history'});
   if(generation!==accountGeneration)return '';byId('presentation-picker').close();presentationRun=push?result.presentation.id:null;presentationResult=result;presentationChain=Promise.resolve();presentationError='';byId('presentation-report').hidden=true;const run=presentationRun,selected=new Set(result.presentation?.selected_event_ids||[]);if(!push)result.preview_only=true;
   ruleReplay.openDemo(result,{onEvents:events=>{const ids=events.filter(e=>selected.has(e.id)).map(e=>e.id);if(!ids.length)return;presentationChain=presentationChain.then(async()=>{if(presentationRun!==run||generation!==accountGeneration)return;try{await api('paper/presentation',{action:'signal',run,events:ids});}catch(error){presentationError=error.message;}});},onComplete:()=>void presentationReport()},options);
   return push?'과거 시세를 재생하며 날짜가 포함된 테스트 푸시를 보냅니다.':'실제 푸시 없이 과거 알림 시점을 재생합니다.';
+  } catch(error) { byId('presentation-picker-status').textContent=error.message; throw error; }
 });
 byId('push-test').onclick = event => run(event.currentTarget, async () => {
   await api('push/test', {});
