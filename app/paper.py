@@ -295,6 +295,67 @@ class Paper:
         return db.execute('INSERT INTO paper_events(strategy_id,symbol,kind,observed,created,details) VALUES(?,?,?,?,?,?) RETURNING id',
             (strategy,symbol,kind,observed,now,json.dumps(details,allow_nan=False))).fetchone()[0]
 
+    def update(self,data):
+        """Revise future conditions atomically; never rewrite the trading ledger."""
+        strategy_id=data.get('id');revision=data.get('revision');settings=data.get('settings')
+        sync=data.get('sync_simulations')
+        if type(strategy_id) is not int or strategy_id<1 or type(revision) is not int or revision<0 or type(sync) is not bool:
+            raise ValueError('수정할 룰과 적용 범위를 확인하세요.')
+        if not isinstance(settings,dict) or set(settings)-{'name','params','reference_average'} or not {'name','params'}<=set(settings):
+            raise ValueError('이름과 매수·매도 조건만 수정할 수 있어요.')
+        with closing(self.database.connect()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute('SELECT * FROM paper_strategies WHERE id=? AND '+ACTIVE+' AND '+VISIBLE,(strategy_id,)).fetchone()
+            if not row:raise ValueError('이 계정에서 감시 중인 룰을 선택하세요.')
+            old=json.loads(row['config'])
+            if old['model']!='trade_rule':raise ValueError('매수·매도 룰만 수정할 수 있어요.')
+            if old.get('revision',0)!=revision:raise ValueError('다른 화면에서 설정이 바뀌었어요. 다시 불러온 뒤 수정하세요.')
+            linked=[]
+            if is_alert_rule(old):
+                for other in db.execute('SELECT * FROM paper_strategies WHERE '+ACTIVE+' AND '+VISIBLE).fetchall():
+                    config=json.loads(other['config'])
+                    if config.get('simulate') and config.get('source_rule_id')==strategy_id:linked.append((other,config))
+            if sync:
+                versions=data.get('linked_versions')
+                expected=[dict(id=r['id'],revision=c.get('revision',0)) for r,c in linked]
+                if (not isinstance(versions,list) or any(not isinstance(v,dict) or set(v)!={'id','revision'} or type(v['id']) is not int or type(v['revision']) is not int for v in versions)
+                        or sorted(versions,key=lambda x:x['id'])!=sorted(expected,key=lambda x:x['id'])):
+                    raise ValueError('연결된 가상 매매가 바뀌었어요. 다시 불러온 뒤 수정하세요.')
+            targets=[(row,old)]+(linked if sync else [])
+            prepared=[]
+            source_symbols={r[0] for r in db.execute('SELECT symbol FROM paper_positions WHERE strategy_id=?',(strategy_id,))}
+            now=time.time()
+            for target,previous in targets:
+                symbols={r[0] for r in db.execute('SELECT symbol FROM paper_positions WHERE strategy_id=?',(target['id'],))}
+                if symbols!=source_symbols:raise ValueError('연결된 가상 매매의 종목이 달라 함께 수정할 수 없어요.')
+                candidate=dict(previous,**settings)
+                if is_alert_rule(previous):candidate.update(krw_budget='1000000',usd_budget='1000')
+                config=validate(candidate)
+                if len(symbols)>1:
+                    if config['params']['sell']['returns']['enabled']:raise ValueError('평단가 기준 조건은 종목을 하나만 선택했을 때 사용할 수 있어요.')
+                    config['reference_average']=None
+                if previous.get('source_rule_id'):config['source_rule_id']=previous['source_rule_id']
+                config.update(revision=previous.get('revision',0)+1,effective_after=now)
+                prepared.append((target,previous,config))
+            # All targets validate before the first write, including paired simulator conditions.
+            for target,previous,config in prepared:
+                positions=[dict(p) for p in db.execute('SELECT * FROM paper_positions WHERE strategy_id=?',(target['id'],))]
+                runtime={}
+                for position in positions:
+                    symbol=position['symbol']
+                    for prefix in ('split-plan:','return-band:','rule-monitor:'):
+                        key=prefix+str(target['id'])+':'+symbol
+                        value=db.execute('SELECT value FROM app_settings WHERE name=?',(key,)).fetchone()
+                        if value:runtime[key]=value[0]
+                        db.execute('DELETE FROM app_settings WHERE name=?',(key,))
+                    self.event(db,target['id'],symbol,'config_update',now,
+                        dict(before=previous,after=config,cancelled_pending=position['pending'],note='설정을 변경했어요. 이전 거래·현금·보유 수량은 유지하고 변경 이후 새 시세부터 적용합니다. 미체결 대기는 취소하고 분할 횟수는 남은 자산 기준으로 다시 시작해요.'),now)
+                db.execute('INSERT INTO app_settings(name,value) VALUES(?,?)',
+                    ('paper-revision:'+str(target['id'])+':'+str(config['revision']),json.dumps(dict(at=now,before=previous,after=config,positions=positions,runtime=runtime),allow_nan=False)))
+                db.execute('UPDATE paper_strategies SET config=? WHERE id=?',(json.dumps(config,allow_nan=False),target['id']))
+                db.execute("UPDATE paper_positions SET pending='',status=? WHERE strategy_id=?",('설정 변경 후 새 시세를 기다려요',target['id']))
+        return dict(id=strategy_id,revision=revision+1,synced_ids=[r['id'] for r,c in linked] if sync else [])
+
     def stop(self,strategy_id):
         if type(strategy_id) is not int:
             raise ValueError('중지할 전략을 확인하세요.')
@@ -367,7 +428,8 @@ class Paper:
         with closing(self.database.connect()) as db,db:
             db.execute('BEGIN IMMEDIATE')
             for strategy in db.execute('SELECT * FROM paper_strategies WHERE '+ACTIVE).fetchall():
-                if close <= strategy['created']:
+                config=json.loads(strategy['config'])
+                if close <= max(strategy['created'],config.get('effective_after',0)):
                     continue
                 position=db.execute('SELECT * FROM paper_positions WHERE strategy_id=? AND symbol=?',(strategy['id'],symbol)).fetchone()
                 if not position or position['last_day'] >= snapshot['day'] or position['pending']:
@@ -438,7 +500,7 @@ class Paper:
                 cash,quantity,cost=map(Decimal,(p['cash'],p['quantity'],p['cost']))
                 pending=json.loads(p['pending']) if p['pending'] else None
                 status=p['status']
-                if config['model']=='trade_rule' and observed>strategy['created']:
+                if config['model']=='trade_rule' and observed>max(strategy['created'],config.get('effective_after',0)):
                     average=(cost/quantity if quantity else None) if config.get('simulate') else (Decimal(config['reference_average']) if config.get('reference_average') else None)
                     hit,reading=signals.return_match(config['params']['sell'],price,average)
                     key='return-band:'+str(strategy['id'])+':'+symbol
@@ -540,6 +602,7 @@ class Paper:
                 pack_strategy(h)
         return dict(strategy=strategy,trash=trash,positions=positions,events=events,event_total=total,next_before=events[-1]['id'] if more else None,
             currencies=groups,history=history,active=active,active_count=len(active),max_active=MAX_STRATEGIES,progress=progress,
+            linked_simulations=[dict(id=r['id'],name=r['config'].get('name',''),revision=r['config'].get('revision',0)) for r in active if r['config'].get('simulate') and r['config'].get('source_rule_id')==strategy['id']],
             active_rule_count=sum(is_alert_rule(r['config']) for r in active),active_simulation_count=sum(not is_alert_rule(r['config']) for r in active),templates=self.templates(),template_trash=self.template_trash())
 
     def notifications(self,now=None):

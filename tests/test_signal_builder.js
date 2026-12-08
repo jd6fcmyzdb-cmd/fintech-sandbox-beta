@@ -86,7 +86,7 @@ assert.match(html,/<label id="wizard-direction" hidden/); // Saved preset direct
 context.apply('rsi');byId('trade-parts').value='3';context.switchSide('sell');byId('trade-parts').value='2';context.switchSide('buy');
 assert.equal(Number(byId('trade-parts').value),3);assert.equal(context.build().params.sell.parts,2);
 assert.doesNotMatch(html,/aria-pressed',String\(data.strategy\?\.id===strategy.id\)/);
-assert.match(html,/수정 후 재등록/);assert.match(html,/single-monitored-stock/);
+assert.match(html,/설정 확인·수정/);assert.match(html,/single-monitored-stock/);
 
 assert.match(html,/selectedRuleSymbols=new Set\(symbols\);syncRuleStocks\(\);/);
 
@@ -96,8 +96,9 @@ context.reset();context.switchSide('buy');context.apply('rsi');assert.match(cont
 context.switchSide('sell');context.apply('rsi');assert.match(context.build().name,/RSI 70 이상/);
 console.log('Side-specific template titles describe the actual applied RSI threshold');
 
-const wizardContext=vm.createContext({});vm.runInContext(html.slice(html.indexOf('function wizardPath('),html.indexOf('function wizardFocus('))+';globalThis.path=wizardPath;',wizardContext);
+const wizardContext=vm.createContext({tradeEdit:null});vm.runInContext(html.slice(html.indexOf('function wizardPath('),html.indexOf('function wizardFocus('))+';globalThis.path=wizardPath;',wizardContext);
 assert.deepEqual(Array.from(wizardContext.path('buy')),['stocks','purpose','buy-template','buy-edit','review']);
 assert.deepEqual(Array.from(wizardContext.path('sell')),['stocks','purpose','sell-template','sell-edit','review']);
 assert.deepEqual(Array.from(wizardContext.path('both')),['stocks','purpose','buy-template','buy-edit','sell-template','sell-edit','review']);
 console.log('Wizard paths: buy, sell and paired sequential editing preserve distinct steps');
+wizardContext.tradeEdit={id:1};assert.deepEqual(Array.from(wizardContext.path('both')),['buy-edit','sell-edit','review']);

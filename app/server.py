@@ -886,6 +886,8 @@ class Handler(BaseHTTPRequestHandler):
                 if app.demo or not isinstance(self.server.market, SharedMarket):
                     raise ValueError('실제 시세 캐시가 연결된 앱에서 가상 투자를 시작할 수 있습니다.')
                 return self.reply(app.paper.start(data))
+            elif self.path == '/api/paper/update':
+                return self.reply(app.paper.update(data))
             elif self.path == '/api/paper/delete':
                 events=app.paper.delete(data.get('id'))
                 self.server.push.cancel_paper_events(user['id'],events)

@@ -248,6 +248,19 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertEqual(self.call('/api/paper/stop',dict(id=strategy_id),alice)[0],200)
         self.assertEqual(self.call('/api/paper/start',request(),alice)[0],200)
 
+    def test_rule_update_auth_origin_and_account_scope(self):
+        from test_trade_rules import trade_params
+        alice,bob=self.signup('updatealice'),self.signup('updatebob')
+        self.call('/api/holdings',dict(rows=[dict(symbol='005930')]),alice)
+        code,_,body=self.call('/api/paper/start',dict(model='trade_rule',params=trade_params(),symbols=['005930']),alice)
+        self.assertEqual(code,200)
+        data=dict(id=json.loads(body)['id'],revision=0,settings=dict(name='updated',params=trade_params()),sync_simulations=False)
+        self.assertEqual(self.call('/api/paper/update',data)[0],401)
+        self.assertEqual(self.call('/api/paper/update',data,alice,'https://evil.example')[0],403)
+        self.assertEqual(self.call('/api/paper/update',data,bob)[0],400)
+        self.assertEqual(self.call('/api/paper/update',data,alice)[0],200)
+        self.assertEqual(self.call('/api/paper/update',data,alice)[0],400)
+
     def test_rearm_route_is_account_scoped_and_retry_safe(self):
         alice, bob = self.signup('alice'), self.signup('bob')
         self.call('/api/holdings', dict(rows=[dict(symbol='005930')]), alice)
