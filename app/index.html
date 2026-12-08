@@ -859,7 +859,7 @@ body .auth-intro h1{color:#27314a;font-size:clamp(36px,3.6vw,51px);letter-spacin
 body .auth-intro h1 span{color:#726027;background:linear-gradient(transparent 67%,#ffe590 67%,#ffe590 94%,transparent 94%)}
 body .auth-card{border:1.5px solid #aeb7c6;box-shadow:5px 6px 0 #d7d7cb;padding:32px;background:#fffef9}
 body .auth-card .eyebrow{color:#807035}
-body .auth-buttons button:first-child{background:var(--quest-yellow)!important;color:#303449!important;border:1px solid #bda14a!important;box-shadow:0 3px 0 #bca251!important}
+body .auth-buttons button:first-of-type{background:var(--quest-yellow)!important;color:#303449!important;border:1px solid #bda14a!important;box-shadow:0 3px 0 #bca251!important}
 body .intro-steps{gap:18px}
 body .intro-steps b{background:var(--quest-navy);color:#ffe082;border-radius:7px;font-family:ui-monospace,monospace}
 body .notification-visual{display:none}
@@ -897,6 +897,8 @@ body .wizard-purpose-grid strong,body .template-tile strong{max-width:100%;overf
 
 #capture-image-dialog{width:min(680px,calc(100vw - 24px));max-height:90dvh;overflow:auto;padding:24px;background:#fffdf4}#capture-image-dialog h2{font-size:22px;line-height:1.5}#capture-image-dialog p,#capture-image-dialog small{font-size:13px;line-height:1.75}#capture-image-canvas{display:block;max-width:100%;width:auto;height:auto;max-height:48dvh;margin:16px auto;touch-action:none;border:2px solid #64728a;background:#fff;cursor:crosshair}#capture-image-dialog .image-consent{display:flex;align-items:flex-start;gap:12px;margin:18px 0;font-size:14px;line-height:1.7}#capture-image-consent{width:22px;height:22px;min-height:22px;margin:3px 0;flex:none}.image-crop-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}.image-crop-controls label{font-size:13px}.image-crop-controls input{padding:0}#capture-image-error{color:#8d3b28;font-weight:700}#capture-ai-choice>label{display:none}@media(max-width:600px){#capture-image-dialog{padding:18px}#capture-image-dialog h2{font-size:19px}.image-crop-controls{grid-template-columns:1fr 1fr}}
 
+
+.auth-wait{grid-column:1/-1;padding:16px;border:2px solid #c9a83d;background:#fff8d6;border-radius:16px;margin:12px 0;color:#292d43}.auth-wait strong{display:block;font-size:16px;line-height:1.6}.auth-wait p{font-weight:700;line-height:1.7;margin:8px 0}.auth-wait-clock{display:flex;flex-wrap:wrap;gap:8px 18px;font-variant-numeric:tabular-nums;font-weight:800}.auth-wait small{display:block;line-height:1.7;margin-top:8px}
 </style>
 </head>
 <body>
@@ -949,7 +951,7 @@ body .wizard-purpose-grid strong,body .template-tile strong{max-width:100%;overf
 <div class="intro-steps"><span><b>01</b>종목 등록</span><span><b>02</b>규칙 설정</span><span><b>03</b>알림 확인</span></div>
 </div>
 <div><section id="account" class="auth-card"><p class="eyebrow">나만의 투자 알림</p><h2>나의 투자 원칙을 시작해요</h2><p>로그인하고 내 포트폴리오를 연결하세요.</p>
-<form id="account-form"><label>아이디<input id="username" placeholder="영문·숫자·밑줄 3~24자" autocomplete="username" pattern="[A-Za-z0-9_]{3,24}" maxlength="24" required></label><label>비밀번호<input id="password" placeholder="8자 이상 입력하세요" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label><div class="auth-buttons"><button value="login">로그인<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button><button value="signup" class="secondary">회원가입</button></div></form>
+<form id="account-form"><label>아이디<input id="username" placeholder="영문·숫자·밑줄 3~24자" autocomplete="username" pattern="[A-Za-z0-9_]{3,24}" maxlength="24" required></label><label>비밀번호<input id="password" placeholder="8자 이상 입력하세요" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label><div class="auth-buttons"><div id="auth-wait" class="auth-wait" hidden><strong>접속자가 몰려 잠시 기다리고 있어요</strong><p id="auth-wait-estimate" role="status"></p><div class="auth-wait-clock" aria-live="off"><span id="auth-wait-elapsed"></span><span id="auth-wait-next"></span></div><small>예상 시간은 접속 상황에 따라 달라져요. 창을 유지하면 자동으로 다시 시도합니다.</small></div><button value="login">로그인<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button><button value="signup" class="secondary">회원가입</button></div></form>
 <div class="auth-help">처음이신가요? 아이디와 비밀번호를 입력한 뒤 회원가입을 눌러주세요.<br>현재 비밀번호 자동 복구는 지원하지 않으니 안전하게 보관해 주세요.</div><details class="compact-details"><summary>더보기 · 계정과 데이터 안내</summary><p>회원가입에는 아이디와 비밀번호만 사용해요. 비밀번호 원문 대신 검증용 해시를 저장합니다.</p><p>서버에는 등록한 종목·규칙·검증·알림·가상 거래 기록과 기기 푸시 연결 정보를 보관해요.</p><p>수업 프로젝트의 이용 분석을 위해 앱 아이디·실행 횟수·만족도 평가 집계와 기준 시간을 공개 Google 스프레드시트에 반영해요. 비밀번호·세션·푸시 주소·보유 종목·자유 입력 의견은 공개하지 않습니다. 아이디에 실명이나 연락처를 넣지 마세요.</p><p>사진과 전체 OCR은 기기에서 처리합니다. AI 보정을 선택하고 동의할 때만 확인한 종목명 후보를 Google Gemini로 보내며, 무료 AI 입력은 공급사 서비스 개선에 쓰일 수 있어요.</p><p>현재 앱 내 회원 탈퇴·데이터 삭제·비밀번호 분실 복구는 지원하지 않아요. 백업에도 기록이 남으므로 민감한 개인정보를 입력하지 마세요.</p></details></section><div class="auth-foot"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>전송할 이미지와 동의 내용을 먼저 확인하고, 추출한 종목은 직접 확인해요.</div></div>
 </div>
 <section id="workspace-loading" class="panel" role="status" aria-live="polite" hidden><h2>내 투자 정보를 불러오는 중이에요.</h2><p>저장한 종목·규칙·알림 연결 상태를 확인하고 있어요.</p><button id="workspace-retry" type="button" class="secondary">다시 불러오기</button></section>
@@ -1135,13 +1137,43 @@ function showAccount(username) {
 
 function status(message, error = false) {
   const node = byId('status');
+  node.dataset.busyOwner='';
   const connectionFailure = error && /^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?|The network connection was lost\.|서버에 연결하지 못했어요\. 인터넷 연결을 확인한 뒤 다시 시도해 주세요\.|서버 연결을 준비하고 있어요\. 잠시 후 다시 시도해 주세요\.)$/.test(message);
   node.dataset.connectionFailure = String(connectionFailure);
   node.textContent = connectionFailure ? '서버와 연결하지 못했습니다. 연결 상태를 확인해 주세요. 다시 연결되면 안내가 갱신됩니다.' : message;
   node.classList.toggle('error', error);
 }
 
-async function api(path, data, extraHeaders = {}) {
+async function api(path,data,extraHeaders={},options={}){
+  const generation=accountGeneration,started=Date.now(),deadline=started+(path==='capture-image'?30000:90000),owner=path+'-'+Math.random();
+  let announced=false;
+  const active=()=>generation===accountGeneration&&(!options.active||options.active());
+  try{
+    for(let attempt=0;attempt<(path==='capture-image'?4:18);attempt++){
+      if(!active())throw new Error('요청을 취소했어요.');
+      try{return await apiOnce(path,data,extraHeaders);}
+      catch(error){
+        const allowed=['COMPUTE_BUSY','PORTFOLIO_BUSY','AI_BUSY'].includes(error.code)&&[429,503].includes(error.httpStatus);
+        const last=attempt===(path==='capture-image'?3:17);
+        if(!allowed||last||Date.now()>=deadline||!active())throw error;
+        const delay=Math.min(Math.max(1,Math.min(10,error.retryAfter||3))*1000+Math.random()*2500,deadline-Date.now()),next=Date.now()+delay;
+        const update=()=>{
+          if(!active())return;
+          const seconds=Math.max(0,Math.ceil((next-Date.now())/1000));
+          const text=(error.code==='AI_BUSY'?'다른 캡처를 읽고 있어요. ':error.code==='PORTFOLIO_BUSY'?'내 투자 정보를 준비하고 있어요. ':'다른 차트를 계산하고 있어요. ')+'예상 대기 약 3~'+(path==='capture-image'?30:60)+'초 · '+seconds+'초 후 자동 재시도 (상황에 따라 달라요)';
+          const modal=path==='capture-image'?'capture-image-dialog':byId('presentation-picker')?.open?'presentation-picker':'rule-replay-dialog';
+          const target=path==='capture-image'?'capture-image-error':modal==='presentation-picker'?'presentation-picker-status':'replay-status';
+          if(byId(modal)?.open)byId(target).textContent=text;
+          else{status(text);byId('status').dataset.busyOwner=owner;announced=true;}
+        };
+        update();const timer=setInterval(update,1000);
+        try{await new Promise(resolve=>setTimeout(resolve,delay));}finally{clearInterval(timer);}
+      }
+    }
+  }finally{if(announced&&byId('status').dataset.busyOwner===owner)status('');}
+}
+
+async function apiOnce(path, data, extraHeaders = {}) {
   const generation = accountGeneration;
   const options = data === undefined ? {} : {method: 'POST', headers: {'X-Sandbox-Request': '1', ...extraHeaders}, body: data instanceof File ? data : JSON.stringify(data)};
   let response;
@@ -1152,8 +1184,37 @@ async function api(path, data, extraHeaders = {}) {
   catch { throw new Error('서버 연결을 준비하고 있어요. 잠시 후 다시 시도해 주세요.'); }
   if (generation !== accountGeneration) throw new Error('계정이 바뀌었습니다. 다시 시도하세요.');
   if (response.status === 401 && !['login', 'signup'].includes(path)) showAccount(null);
-  if (!response.ok) throw new Error(result.error);
+  if (!response.ok) {
+    const error=new Error(result.error||'요청을 처리하지 못했어요. 다시 시도해 주세요.');
+    error.code=result.code;error.httpStatus=response.status;error.retryAfter=Number(response.headers?.get('Retry-After')||0);throw error;
+  }
   return result;
+}
+
+async function authenticateWithRetry(path,payload){
+  const generation=accountGeneration,started=Date.now(),deadline=started+90000;
+  let ticker=null,nextRetryAt=0;
+  const update=()=>{
+    const elapsed=Math.floor((Date.now()-started)/1000),next=Math.max(0,Math.ceil((nextRetryAt-Date.now())/1000));
+    byId('auth-wait').hidden=false;
+    byId('auth-wait-estimate').textContent=elapsed<60?'예상 남은 대기 약 '+Math.min(5,Math.max(1,next))+'~'+Math.max(10,60-elapsed)+'초 · 참고용':'예상보다 지연되고 있어요. 약 90초 동안 자동으로 재시도합니다.';
+    byId('auth-wait-elapsed').textContent='대기 '+elapsed+'초';
+    byId('auth-wait-next').textContent=nextRetryAt?'다음 재시도 '+next+'초 후':'다시 연결하는 중…';
+  };
+  try{
+  for(let attempt=0;attempt<18;attempt++){
+    if(generation!==accountGeneration)throw new Error('로그인 화면이 바뀌었습니다. 다시 시도하세요.');
+    try{return await api(path,payload);}
+    catch(error){
+      // Only a pre-authentication busy response is retryable. Never repeat
+      // wrong credentials, brute-force limits, or an ambiguous network signup.
+      if(error.httpStatus!==429||error.code!=='AUTH_BUSY'||attempt===17||Date.now()>=deadline)throw error;
+      const delay=Math.min(Math.max(1,Math.min(10,error.retryAfter||5))*1000+Math.random()*2500,deadline-Date.now());
+      nextRetryAt=Date.now()+delay;update();if(ticker===null)ticker=setInterval(update,1000);
+      await new Promise(resolve=>setTimeout(resolve,delay));nextRetryAt=0;update();
+    }
+  }
+  }finally{if(ticker!==null)clearInterval(ticker);byId('auth-wait').hidden=true;}
 }
 
 async function loadCatalog() {
@@ -2006,7 +2067,7 @@ form('capture-form', async () => {
     for(const row of result.rows)createRow({symbol:row.symbol});
     if(!result.rows.length)createRow();
     const reasons={limit:'하루 3회를 사용해 OCR만 적용했어요.',capacity:'서비스 AI 한도에 도달해 OCR만 적용했어요.',
-      consent:'이미지를 전송하지 않고 기기 OCR로 읽었어요.',unavailable:'AI 연결을 사용할 수 없어 OCR만 적용했어요.',
+      consent:'AI 분석 없이 기기 OCR로 읽었어요.',unavailable:'AI 연결을 사용할 수 없어 OCR만 적용했어요.',
       empty:'보정할 종목명 후보가 없어 OCR만 적용했어요.',failed:'AI 보정이 완료되지 않아 OCR 결과를 유지했어요.'};
     const mode=result.mode==='ai'?'AI 자동 보정 완료.':reasons[result.reason];
     byId('ai-progress').textContent=mode+(result.error?' '+result.error:'');
@@ -2833,8 +2894,9 @@ form('presentation-form',async()=>{
   byId('presentation-picker-status').textContent='저장된 과거 시세로 조건을 계산하고 있어요…';
   const generation=accountGeneration,push=byId('presentation-push').value==='on',options={view:byId('presentation-view').value,duration:Number(byId('presentation-duration').value)};
   ruleReplay.prime();const payload={id:Number(byId('presentation-rule').value),symbol:byId('presentation-symbol').value};
-  const result=push?await api('paper/presentation',{action:'start',...payload,limit:Number(byId('presentation-limit').value),...(presentationDraft?{draft:presentationDraft}:{})}):presentationDraft?await api('paper/draft-replay',{draft:presentationDraft,symbol:payload.symbol}):await api('paper/replay',{...payload,mode:'history'});
-  if(generation!==accountGeneration)return '';byId('presentation-picker').close();presentationRun=push?result.presentation.id:null;presentationResult=result;presentationChain=Promise.resolve();presentationError='';byId('presentation-report').hidden=true;const run=presentationRun,selected=new Set(result.presentation?.selected_event_ids||[]);if(!push)result.preview_only=true;
+  const pending={active:()=>byId('presentation-picker').open};
+  const result=push?await api('paper/presentation',{action:'start',...payload,limit:Number(byId('presentation-limit').value),...(presentationDraft?{draft:presentationDraft}:{})},{},pending):presentationDraft?await api('paper/draft-replay',{draft:presentationDraft,symbol:payload.symbol},{},pending):await api('paper/replay',{...payload,mode:'history'},{},pending);
+  if(generation!==accountGeneration||!byId('presentation-picker').open)return '';byId('presentation-picker').close();presentationRun=push?result.presentation.id:null;presentationResult=result;presentationChain=Promise.resolve();presentationError='';byId('presentation-report').hidden=true;const run=presentationRun,selected=new Set(result.presentation?.selected_event_ids||[]);if(!push)result.preview_only=true;
   ruleReplay.openDemo(result,{onEvents:events=>{const ids=events.filter(e=>selected.has(e.id)).map(e=>e.id);if(!ids.length)return;presentationChain=presentationChain.then(async()=>{if(presentationRun!==run||generation!==accountGeneration)return;try{await api('paper/presentation',{action:'signal',run,events:ids});}catch(error){presentationError=error.message;}});},onComplete:()=>void presentationReport()},options);
   return push?'과거 시세를 재생하며 날짜가 포함된 테스트 푸시를 보냅니다.':'실제 푸시 없이 과거 알림 시점을 재생합니다.';
   } catch(error) { byId('presentation-picker-status').textContent=error.message; throw error; }
@@ -2873,7 +2935,7 @@ byId('account-form').addEventListener('submit', event => {
   const buttons = [...event.currentTarget.querySelectorAll('button')];
   const action = event.submitter?.value || 'login';
   buttons.forEach(button => { button.disabled = true; });
-  api(action, {username: byId('username').value, password: byId('password').value})
+  authenticateWithRetry(action, {username: byId('username').value, password: byId('password').value})
     .then(async ({username}) => {
       byId('account-form').reset();
       showAccount(username);
@@ -2910,8 +2972,8 @@ byId('rule-survey-close').onclick=dismissRuleSurvey;byId('rule-survey-skip').onc
 form('rule-survey-form',async()=>{try{const survey=pendingSurvey;if(!survey||survey.generation!==accountGeneration)throw new Error('설문을 다시 열어 주세요.');const rating=byId('rule-survey-form').querySelector('input[name=rating]:checked')?.value;if(!rating)throw new Error('만족도를 선택해 주세요.');byId('rule-survey-error').textContent='';await api('rule-feedback',{id:survey.id,rule_id:survey.rule_id,context:survey.context,symbol:survey.symbol,rating,feature_request:byId('rule-survey-feature').value});dismissRuleSurvey();return '의견을 저장했어요. 앱을 개선하는 데 참고하겠습니다.';}catch(error){byId('rule-survey-error').textContent=error.message;throw error;}});
 captureImage=CaptureImage.mount({getFile:()=>byId('capture').files[0],getGeneration:()=>accountGeneration,
  onOcr:()=>{captureOcrOnlyOnce=true;byId('capture-form').requestSubmit(byId('capture-submit'));},
- onSubmit:async payload=>{
-  const result=await api('capture-image',payload,{'X-AI-Consent':'gemini-stock-image-v1'});
+ onSubmit:async (payload,isCurrent)=>{
+  const result=await api('capture-image',payload,{'X-AI-Consent':'gemini-stock-image-v1'},{active:isCurrent});
   return ()=>{clearCaptureDraft();resetAiReview();for(const row of result.rows)createRow({symbol:row.symbol});if(!result.rows.length)createRow();
    if(result.quota)state.capture_ai=result.quota;updateAiCapture();
    const message='Gemini 이미지 직접 추출 · '+result.rows.length+'개 종목을 찾았어요. 사진과 비교한 뒤 저장해 주세요.';
@@ -2927,9 +2989,10 @@ api('session').then(async ({username}) => {
   if (username) { await renewOnVisit().catch(()=>false); await loadCatalog(); return refresh(); }
 }).catch(error => status(error.message, true));
 setInterval(() => {
-  if(currentUser && document.visibilityState==='visible')void usageTracker.retry(currentUser);
+  if(document.visibilityState!=='visible')return;
+  if(currentUser)void usageTracker.retry(currentUser);
   if (currentUser) refresh().catch(error => status(error.message, true));
-}, 12000);
+}, 12000+Math.random()*6000);
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState==='hidden' && currentUser)usageTracker.hide(currentUser);
   if(document.visibilityState==='visible' && currentUser)void usageTracker.visit(currentUser);

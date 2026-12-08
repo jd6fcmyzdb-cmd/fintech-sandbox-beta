@@ -51,9 +51,12 @@
    const seq=token;
    try{
     const encoded=canvas.toDataURL('image/jpeg',.9).split(',')[1];if(encoded.length>1_100_000)throw new Error('전송 이미지가 큽니다. 영역을 더 작게 잘라 주세요.');
-    const result=await onSubmit({image:encoded,mime_type:'image/jpeg',names_only_confirmed:true});
+    const result=await onSubmit({image:encoded,mime_type:'image/jpeg',names_only_confirmed:true},()=>seq===token&&current()&&dialog.open);
     if(seq===token&&current()){close();result?.();}
-   }catch(error){if(seq===token)el('capture-image-error').textContent=error.message;}
+   }catch(error){
+    if(seq===token&&current()&&['AI_BUSY','AI_LIMIT'].includes(error.code)){const selected=file;close();if(selected===getFile())onOcr();}
+    else if(seq===token)el('capture-image-error').textContent=error.message;
+   }
    finally{busy=false;el('capture-image-send').disabled=false;}
   };
   return {open,close};

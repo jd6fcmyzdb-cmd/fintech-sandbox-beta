@@ -43,6 +43,10 @@ from feedback import Feedback
 from sheets_sync import SheetsSync
 
 ROOT = Path(__file__).resolve().parent
+READ_ONLY_POSTS=frozenset(('/api/chart','/api/paper/state','/api/paper/replay','/api/paper/draft-replay','/api/validations','/api/validations/detail','/api/indicator-state'))
+
+class PortfolioBusy(Exception):
+    pass
 OCR_BASE = '/assets/ocr/6.0.1/'
 OCR_ASSETS = {OCR_BASE + name: 'text/javascript; charset=utf-8' for name in
               ('tesseract.min.js', 'worker.min.js', 'tesseract-core-lstm.wasm.js', 'tesseract-core-simd-lstm.wasm.js')}
@@ -606,7 +610,7 @@ class Handler(BaseHTTPRequestHandler):
         # Do not log request paths, user identifiers, cookies or request bodies.
         pass
 
-    def send_data(self, status, body, content_type, cache_control='no-store'):
+    def send_data(self, status, body, content_type, cache_control='no-store',retry_after=60):
         self.send_response(status)
         self.send_header('Content-Type', content_type)
         self.send_header('Cache-Control', cache_control)
@@ -628,16 +632,16 @@ class Handler(BaseHTTPRequestHandler):
                 "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
         if self.server.public_origin:
             self.send_header('Strict-Transport-Security', 'max-age=31536000')
-        if status == 429:
-            self.send_header('Retry-After', '60')
+        if status in (429,503):
+            self.send_header('Retry-After', str(retry_after))
         if getattr(self, 'session_cookie', None):
             self.send_header('Set-Cookie', self.session_cookie)
         self.send_header('Content-Length', len(body))
         self.end_headers()
         self.wfile.write(body)
 
-    def reply(self, data, status=200):
-        self.send_data(status, json.dumps(data, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
+    def reply(self, data, status=200,retry_after=60):
+        self.send_data(status, json.dumps(data, ensure_ascii=False).encode(), 'application/json; charset=utf-8',retry_after=retry_after)
 
     def send_asset(self, path, content_type):
         # Stream OCR binaries so concurrent phone downloads do not each retain
@@ -673,6 +677,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             self.read_request()
+        except PortfolioBusy:
+            self.reply({'error':'내 투자 정보를 준비 중입니다. 잠시 기다려 주세요.','code':'PORTFOLIO_BUSY'},503,retry_after=3)
         except DATABASE_ERRORS + (OSError,):
             self.reply({'error': '데이터 저장소에 연결하지 못했습니다. 잠시 후 다시 시도하세요.'}, 503)
 
@@ -691,7 +697,8 @@ class Handler(BaseHTTPRequestHandler):
                                if self.server.accounts.database.remote else 'sqlite'})
         if not self.valid_host():
             return self.reply({'error': '허용되지 않은 주소입니다.'}, 403)
-        if not self.server.limits.allow(('read', self.client_address[0]), 600, 60):
+        read_kind='read' if path.startswith('/api/') else 'asset'
+        if not self.server.limits.allow((read_kind, self.client_address[0]), 600, 60):
             return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
         if path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
@@ -759,7 +766,8 @@ class Handler(BaseHTTPRequestHandler):
                 (None, self.server.public_origin or 'http://' + self.headers.get('Host', ''))):
             return self.reply({'error': '허용되지 않은 요청입니다.'}, 403)
         try:
-            if not self.server.limits.allow('writes', 300, 60):
+            request_key=('read',self.client_address[0]) if self.path in READ_ONLY_POSTS else 'writes'
+            if not self.server.limits.allow(request_key,600 if self.path in READ_ONLY_POSTS else 300,60):
                 return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
             if self.path == '/api/logout':
                 self.server.accounts.logout(self.token())
@@ -782,13 +790,21 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.server.vision.enabled:
                     return self.reply({'error': 'AI 분석 연결을 준비 중입니다. 기본 OCR을 이용해 주세요.'}, 503)
                 if not self.server.vision.slot.acquire(blocking=False):
-                    return self.reply({'error': '다른 캡처를 분석 중입니다. 잠시 후 다시 시도해 주세요.'}, 429)
+                    # Drain only this already size-checked upload without retaining it.
+                    # Otherwise closing a socket with an unread body can hide 429
+                    # behind a TCP reset. No image decode/quota/provider call occurs.
+                    remaining=length
+                    while remaining:
+                        chunk=self.rfile.read(min(8192,remaining))
+                        if not chunk:break
+                        remaining-=len(chunk)
+                    return self.reply({'error':'다른 캡처를 분석 중입니다. 잠시 기다려 주세요.','code':'AI_BUSY'},429,retry_after=3)
                 try:
                     try:
                         analyze=self.server.vision.analyze_image if image_route else self.server.vision.analyze
                         return self.reply(analyze(user['id'], json.loads(self.rfile.read(length))))
                     except CaptureLimit as error:
-                        return self.reply({'error': str(error)}, 429)
+                        return self.reply({'error': str(error),'code':'AI_LIMIT'}, 429)
                 finally:
                     self.server.vision.slot.release()
             content = self.rfile.read(length)
@@ -800,17 +816,19 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError('입력값을 확인하세요.')
             if auth_route:
-                if not self.server.limits.allow('auth', 60, 60):
-                    return self.reply({'error': '로그인 요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
                 username = data.get('username')
                 if not isinstance(username, str) or len(username) > 24:
                     raise ValueError('아이디를 확인하세요.')
                 identity = sha256(username.strip().lower().encode()).digest()
-                if not self.server.limits.allow(('auth-user', identity), 10, 300):
-                    return self.reply({'error': '잠시 후 다시 로그인하세요.'}, 429)
                 if not self.server.auth_slots.acquire(blocking=False):
-                    return self.reply({'error': '잠시 후 다시 시도해 주세요.'}, 429)
+                    # No password attempt was performed: do not consume the
+                    # per-user authentication budget while waiting for CPU.
+                    return self.reply({'error':'로그인 처리 중입니다. 잠시 기다려 주세요.','code':'AUTH_BUSY'},429,retry_after=5)
                 try:
+                    if not self.server.limits.allow('auth', 60, 60):
+                        return self.reply({'error': '로그인 요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
+                    if not self.server.limits.allow(('auth-user', identity), 10, 300):
+                        return self.reply({'error': '잠시 후 다시 로그인하세요.'}, 429)
                     result = self.server.accounts.authenticate(data['username'], data['password'], self.path == '/api/signup')
                 finally:
                     self.server.auth_slots.release()
@@ -824,7 +842,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply({'error': '실행 기록 요청이 많습니다.'}, 429)
                 return self.reply(self.server.accounts.record_open(user['id'], data.get('id')))
             app = self.server.portfolio(user['id'])
-            if not self.server.limits.allow(('write-user', user['id']), 30, 60):
+            user_budget='read-user' if self.path in READ_ONLY_POSTS else 'write-user'
+            if not self.server.limits.allow((user_budget,user['id']),60 if self.path in READ_ONLY_POSTS else 30,60):
                 return self.reply({'error': '요청이 많습니다. 잠시 후 다시 시도하세요.'}, 429)
             if self.path in ('/api/check', '/api/rule-preview', '/api/indicator-preview'):
                 if not self.server.limits.allow(('market-user', user['id']), 6, 60):
@@ -838,10 +857,14 @@ class Handler(BaseHTTPRequestHandler):
                 symbol=supported_symbol(data.get('symbol'))
                 if not isinstance(self.server.market,SharedMarket):
                     return self.reply({'error':'서버에 저장한 실제 일봉 차트가 아직 준비되지 않았습니다.'},503)
-                bars=self.server.market.daily_history(symbol)[-750:]
-                series=[dict(point,trading_volume=bar.get('volume'),high=bar.get('high')) for point,bar in zip(calculate_series(bars),bars)]
-                return self.reply(dict(symbol=symbol,name=BY_SYMBOL[symbol]['name'],currency=BY_SYMBOL[symbol]['currency'],
-                                       source=self.server.market.name,interval='1d',series=series,**chart_context(app,symbol)))
+                if not self.server.replay_slot.acquire(blocking=False):return self.reply({'error':'다른 차트를 계산 중입니다.','code':'COMPUTE_BUSY'},429,retry_after=3)
+                try:
+                    if not self.server.limits.allow(('chart-user',user['id']),6,60):return self.reply({'error':'차트 조회는 분당 6회까지 가능합니다.'},429)
+                    bars=self.server.market.daily_history(symbol)[-750:]
+                    series=[dict(point,trading_volume=bar.get('volume'),high=bar.get('high')) for point,bar in zip(calculate_series(bars),bars)]
+                    return self.reply(dict(symbol=symbol,name=BY_SYMBOL[symbol]['name'],currency=BY_SYMBOL[symbol]['currency'],
+                                           source=self.server.market.name,interval='1d',series=series,**chart_context(app,symbol)))
+                finally:self.server.replay_slot.release()
             elif self.path == '/api/session/renew':
                 self.server.accounts.renew(self.token())
                 self.set_session(self.token(),SESSION_SECONDS)
@@ -854,28 +877,29 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/api/paper/replay':
                 if not isinstance(self.server.market,SharedMarket):
                     return self.reply({'error':'저장된 실제 일봉이 연결되지 않았어요.'},503)
-                if not self.server.limits.allow(('replay-user',user['id']),4,60):
-                    return self.reply({'error':'차트 계산은 분당 4회까지 가능해요. 잠시 후 다시 확인하세요.'},429)
                 if not self.server.replay_slot.acquire(blocking=False):
-                    return self.reply({'error':'다른 차트를 계산 중이에요. 잠시 후 다시 시도하세요.'},429)
+                    return self.reply({'error':'다른 차트를 계산 중입니다.','code':'COMPUTE_BUSY'},429,retry_after=3)
                 try:
+                    if not self.server.limits.allow(('replay-user',user['id']),4,60):return self.reply({'error':'차트 계산은 분당 4회까지 가능해요. 잠시 후 다시 확인하세요.'},429)
                     return self.reply(rule_replay(app,data.get('id'),data.get('symbol'),data.get('mode','history')))
                 finally:
                     self.server.replay_slot.release()
             elif self.path == '/api/paper/draft-replay':
                 if not isinstance(self.server.market,SharedMarket):raise ValueError('저장된 실제 시세가 필요해요.')
-                if not self.server.limits.allow(('replay-user',user['id']),4,60):return self.reply({'error':'과거 테스트는 분당 4회까지 실행할 수 있어요.'},429)
-                if not self.server.replay_slot.acquire(blocking=False):return self.reply({'error':'다른 테스트를 계산 중이에요. 잠시 후 다시 실행하세요.'},429)
-                try:return self.reply(rule_preview(app,data.get('draft'),data.get('symbol')))
+                if not self.server.replay_slot.acquire(blocking=False):return self.reply({'error':'다른 테스트를 계산 중입니다.','code':'COMPUTE_BUSY'},429,retry_after=3)
+                try:
+                    if not self.server.limits.allow(('replay-user',user['id']),4,60):return self.reply({'error':'과거 테스트는 분당 4회까지 실행할 수 있어요.'},429)
+                    return self.reply(rule_preview(app,data.get('draft'),data.get('symbol')))
                 finally:self.server.replay_slot.release()
             elif self.path == '/api/paper/presentation':
                 action=data.get('action')
                 if action=='start':
                     if not isinstance(self.server.market,SharedMarket):raise ValueError('저장된 실제 시세가 필요해요.')
                     if not self.server.push.state(user['id'],self.token())['subscribed']:raise ValueError('먼저 이 기기의 푸시 알림을 켜주세요.')
-                    if not self.server.limits.allow(('presentation',user['id']),1,60):return self.reply({'error':'새 발표 시연은 1분에 한 번 실행할 수 있어요.'},429)
-                    if not self.server.replay_slot.acquire(blocking=False):return self.reply({'error':'다른 차트를 계산 중이에요. 잠시 후 다시 실행하세요.'},429)
-                    try:result=presentation.prepare(app,data.get('id'),data.get('symbol'),data.get('limit',20),draft=data.get('draft'))
+                    if not self.server.replay_slot.acquire(blocking=False):return self.reply({'error':'다른 차트를 계산 중입니다.','code':'COMPUTE_BUSY'},429,retry_after=3)
+                    try:
+                        if not self.server.limits.allow(('presentation',user['id']),1,60):return self.reply({'error':'새 발표 시연은 1분에 한 번 실행할 수 있어요.'},429)
+                        result=presentation.prepare(app,data.get('id'),data.get('symbol'),data.get('limit',20),draft=data.get('draft'))
                     finally:self.server.replay_slot.release()
                     self.server.accounts.save_setting('presentation-'+str(user['id']),result)
                     return self.reply(result)
@@ -970,6 +994,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self.reply({'error': '페이지가 없습니다.'}, 404)
             self.reply({'ok': True})
+        except PortfolioBusy:
+            self.reply({'error':'내 투자 정보를 준비 중입니다. 잠시 기다려 주세요.','code':'PORTFOLIO_BUSY'},503,retry_after=3)
         except ValueError as error:
             self.reply({'error': str(error)}, 400)
         except (KeyError, TypeError, AttributeError, OverflowError):
@@ -979,6 +1005,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class SandboxServer(ThreadingHTTPServer):
+    # Python 3.13's small default accept backlog loses classroom-sized bursts.
+    # Active request threads and password verification remain separately bounded.
+    request_queue_size=64
     daemon_threads = True
 
     def __init__(self, port, directory):
@@ -1010,6 +1039,8 @@ class SandboxServer(ThreadingHTTPServer):
         self.connections = threading.BoundedSemaphore(32)
         self.limits = RateLimiter()
         self.portfolios = {}
+        self.portfolio_initializing=set()
+        self.portfolio_init_slot=threading.BoundedSemaphore(1)
         self.next_daily_reconcile = 0
         self.next_weekly_scan = 0
         self.portfolio_lock = threading.Lock()
@@ -1042,12 +1073,19 @@ class SandboxServer(ThreadingHTTPServer):
 
     def portfolio(self, user_id):
         with self.portfolio_lock:
-            if user_id not in self.portfolios:
-                path = self.accounts.directory / f'portfolio-{user_id}.sqlite3'
-                database = Database(path, f'fintech_user_{int(user_id)}', self.accounts.database.url)
-                self.portfolios[user_id] = App(path, allow_mail=False, market=self.market, database=database)
-                self.portfolios[user_id].clear_holding_financials()
-            return self.portfolios[user_id]
+            if user_id in self.portfolios:return self.portfolios[user_id]
+            if user_id in self.portfolio_initializing or not self.portfolio_init_slot.acquire(blocking=False):raise PortfolioBusy()
+            self.portfolio_initializing.add(user_id)
+        try:
+            path=self.accounts.directory/f'portfolio-{user_id}.sqlite3'
+            database=Database(path,f'fintech_user_{int(user_id)}',self.accounts.database.url)
+            app=App(path,allow_mail=False,market=self.market,database=database)
+            app.clear_holding_financials()
+            with self.portfolio_lock:self.portfolios[user_id]=app
+            return app
+        finally:
+            with self.portfolio_lock:self.portfolio_initializing.discard(user_id)
+            self.portfolio_init_slot.release()
 
     def queue_alerts(self, user):
         if not self.push.enabled:
@@ -1100,7 +1138,10 @@ class SandboxServer(ThreadingHTTPServer):
         with closing(self.accounts.connect()) as db:
             users = [dict(row) for row in db.execute('SELECT id,username FROM users')]
         for user in users:
-            app = self.portfolio(user['id'])
+            # A first-time account has no ready portfolio yet. Its initialization
+            # must not interrupt delivery/evaluation for established accounts.
+            try:app = self.portfolio(user['id'])
+            except PortfolioBusy:continue
             with closing(app.db()) as db:
                 holding = db.execute('SELECT 1 FROM holdings WHERE symbol=?', (symbol,)).fetchone()
             if holding:

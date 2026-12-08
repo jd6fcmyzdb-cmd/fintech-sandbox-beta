@@ -94,6 +94,30 @@ class HttpSecurityTests(unittest.TestCase):
         self.assertIn('Secure', headers['Set-Cookie'])
         return headers['Set-Cookie'].split(';', 1)[0]
 
+    def test_auth_busy_does_not_spend_user_attempts_or_change_security_limits(self):
+        data=dict(username='queuefixture',password='queue-fixture-2026')
+        self.server.auth_slots.acquire();self.server.auth_slots.acquire()
+        try:
+            for _ in range(12):
+                code,headers,body=self.call('/api/signup',data)
+                self.assertEqual(code,429);self.assertEqual(headers['Retry-After'],'5');self.assertEqual(json.loads(body)['code'],'AUTH_BUSY')
+        finally:self.server.auth_slots.release();self.server.auth_slots.release()
+        self.assertEqual(self.call('/api/signup',data)[0],200)
+        for _ in range(9):self.assertEqual(self.call('/api/login',dict(data,password='wrong-password'),)[0],401)
+        self.assertEqual(self.call('/api/login',data)[0],429)
+
+    def test_compute_busy_does_not_consume_actual_replay_attempts(self):
+        cookie=self.signup('compute_fixture')
+        self.assertEqual(self.call('/api/state',cookie=cookie)[0],200)
+        self.server.replay_slot.acquire()
+        try:
+            for _ in range(8):
+                code,headers,body=self.call('/api/paper/draft-replay',dict(draft={}),cookie=cookie)
+                self.assertEqual(code,429);self.assertEqual(json.loads(body)['code'],'COMPUTE_BUSY');self.assertEqual(headers['Retry-After'],'3')
+        finally:self.server.replay_slot.release()
+        # Once admitted, validation runs rather than a falsely exhausted 4/min budget.
+        self.assertEqual(self.call('/api/paper/draft-replay',dict(draft={}),cookie=cookie)[0],400)
+
     def test_rule_diagnostic_is_authenticated_rate_limited_and_does_not_change_portfolio(self):
         self.assertEqual(self.call('/api/push/test',dict(scenario='rule-flow'))[0],401)
         cookie=self.signup('diagnostic_owner');other=self.signup('diagnostic_other')
@@ -463,6 +487,17 @@ class HttpSecurityTests(unittest.TestCase):
             code,_,body=self.call('/api/capture-image',data,cookie,extra_headers=consent)
             self.assertEqual(code,200,body);self.assertEqual(json.loads(body)['rows'],[dict(symbol='AMD',name='AMD')])
         state=json.loads(self.call('/api/state',cookie=cookie)[2]);self.assertEqual(state['holdings'],[]);self.assertEqual(state['capture_ai']['remaining'],2)
+
+    def test_busy_image_upload_drains_body_without_provider_or_quota_use(self):
+        from test_capture_image import payload
+        cookie=self.signup('busy_image_fixture');data=payload();consent={'X-AI-Consent':'gemini-stock-image-v1'}
+        self.server.vision.slot.acquire()
+        try:
+            with patch.object(self.server.vision,'enabled',True),patch.object(self.server.vision,'analyze_image') as analyze:
+                code,headers,body=self.call('/api/capture-image',data,cookie,extra_headers=consent)
+                self.assertEqual(code,429);self.assertEqual(json.loads(body)['code'],'AI_BUSY');self.assertEqual(headers['Retry-After'],'3');analyze.assert_not_called()
+        finally:self.server.vision.slot.release()
+        state=json.loads(self.call('/api/capture-quota',cookie=cookie)[2]);self.assertEqual(state['remaining'],3)
 
     def test_html_headers_and_no_secret_file_routes(self):
         status, headers, body = self.call('/')

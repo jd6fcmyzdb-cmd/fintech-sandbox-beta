@@ -6,6 +6,7 @@ from math import isfinite
 import time
 import json
 from zoneinfo import ZoneInfo
+import threading
 
 from catalog import CATALOG, BY_SYMBOL, supported_symbol
 from indicators import calculate_series
@@ -69,6 +70,8 @@ class SharedMarket:
         self.provider = provider
         self.name, self.source = provider.name, provider.source
         self.next_attempt = 0
+        self._cache_lock=threading.RLock()
+        self._public_cache=None
         now = time.time() if now is None else now
         with closing(self.database.connect()) as db, db:
             db.executescript('''
@@ -165,6 +168,7 @@ class SharedMarket:
                     # but must release its lease and respect the next interval.
                     db.execute('UPDATE market_symbols SET lease_until=0,next_quote=? WHERE symbol=?',
                                (next_quote_time(symbol, now), symbol))
+                self._invalidate_cache(symbol)
                 return symbol, self.quote(symbol, now=now)
             rich = callable(getattr(type(self.provider), 'daily_bars', None))
             with closing(self.database.connect()) as db:
@@ -216,6 +220,7 @@ class SharedMarket:
                 version = 2 if all(row[-1] is not None for row in validated) else 1
                 db.execute('UPDATE market_symbols SET history_error=?,next_history=?,lease_until=0,indicator_snapshot=?,history_version=? WHERE symbol=?',
                            (error, now + (3600 if repairing else 300) if partial else next_history_time(symbol, now), json.dumps(snapshot, allow_nan=False), version, symbol))
+            self._invalidate_cache(symbol)
             return symbol, dict(event='daily', snapshot=snapshot)
         except (OSError, ValueError, InvalidOperation, KeyError, TypeError):
             # Fixed errors only: provider exceptions must not become public logs.
@@ -226,6 +231,7 @@ class SharedMarket:
                 else:
                     db.execute('UPDATE market_symbols SET history_error=?,next_history=?,lease_until=0 WHERE symbol=?',
                                ('과거 일봉 조회를 재시도하고 있습니다.', now + 300, symbol))
+            self._invalidate_cache(symbol)
             return None
 
     def quote(self, symbol, now=None):
@@ -258,21 +264,33 @@ class SharedMarket:
     def daily_history(self, symbol):
         symbol = supported_symbol(symbol)
         with closing(self.database.connect()) as db:
-            rows = db.execute('SELECT day,price,high,low,volume FROM market_bars WHERE symbol=? ORDER BY day', (symbol,)).fetchall()
+            rows=db.execute('SELECT day,price,high,low,volume FROM market_bars WHERE symbol=? ORDER BY day',(symbol,)).fetchall()
         return [dict(row) for row in rows]
 
+    def _invalidate_cache(self,symbol):
+        with self._cache_lock:
+            self._public_cache=None
+
+    def _public_rows(self):
+        # UI-only public market data. Actual alert/trade evaluation continues to
+        # use fresh quote()/indicator_snapshot() reads, never this display cache.
+        with self._cache_lock:
+            now=time.time()
+            if not self._public_cache or self._public_cache[0]<=time.monotonic() or not 0<=now-self._public_cache[1]<1:
+                with closing(self.database.connect()) as db:rows=db.execute('SELECT * FROM market_symbols').fetchall()
+                self._public_cache=(time.monotonic()+1,now,tuple(dict(row) for row in rows))
+            return [dict(row) for row in self._public_cache[2]]
+
     def rule_states(self, rules, alerts, workers):
-        with closing(self.database.connect()) as db:
-            rows={r['symbol']:dict(r) for r in db.execute('SELECT * FROM market_symbols')}
+        rows={r['symbol']:r for r in self._public_rows()}
         quotes={r['symbol']:r for r in self.view({r['symbol'] for r in rules})['quotes']}
         fulfilled={r['rule_id'] for r in alerts}
         return {str(r['id']):rule_status(r,dict(rows.get(r['symbol'],{}),quote=quotes.get(r['symbol'],{})),
                                        workers,bool(r.get('fulfilled')) or r['id'] in fulfilled) for r in rules}
 
     def catalog(self):
-        with closing(self.database.connect()) as db:
-            rows = {row['symbol']: dict(row) for row in db.execute(
-                'SELECT symbol,price,timestamp,received_at,error,history_error,indicator_snapshot FROM market_symbols')}
+        keys=('symbol','price','timestamp','received_at','error','history_error','indicator_snapshot')
+        rows={row['symbol']:{key:row[key] for key in keys} for row in self._public_rows()}
         for row in rows.values():
             snapshot = json.loads(row.pop('indicator_snapshot')) if row['indicator_snapshot'] else None
             row.pop('indicator_snapshot', None)
@@ -284,8 +302,7 @@ class SharedMarket:
     def view(self, symbols):
         selected = set(symbols) & BY_SYMBOL.keys()
         now = time.time()
-        with closing(self.database.connect()) as db:
-            rows = [dict(row) for row in db.execute('SELECT * FROM market_symbols') if row['symbol'] in selected]
+        rows=[row for row in self._public_rows() if row['symbol'] in selected]
         quotes, failures, errors, skipped = [], [], {}, []
         for row in rows:
             symbol = row['symbol']

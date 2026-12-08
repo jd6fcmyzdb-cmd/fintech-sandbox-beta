@@ -33,6 +33,20 @@ class SharedMarketTests(unittest.TestCase):
             db.execute('UPDATE market_symbols SET next_quote=?,next_history=?', (BASE + 100000, BASE + 100000))
             db.execute('UPDATE market_symbols SET next_quote=? WHERE symbol=?', (BASE, '005930'))
 
+    def test_common_display_cache_shares_reads_but_returns_isolated_copies(self):
+        with patch.object(self.market.database,'connect',wraps=self.market.database.connect) as connect:
+            with ThreadPoolExecutor(10) as pool:rows=list(pool.map(lambda _:self.market._public_rows(),range(30)))
+            self.assertEqual(connect.call_count,1)
+            rows[0][0]['price']='forged'
+            self.assertNotEqual(rows[1][0]['price'],'forged')
+            self.market._invalidate_cache('005930');self.market._public_rows()
+            self.assertEqual(connect.call_count,2)
+
+    def test_display_cache_does_not_stale_actual_quote_evaluation(self):
+        self.only_samsung_due();self.market.step(now=BASE);self.market._public_rows()
+        with closing(self.accounts.connect()) as db,db:db.execute('UPDATE market_symbols SET price=? WHERE symbol=?',('123','005930'))
+        self.assertEqual(self.market.quote('005930',now=BASE)['price'],'123')
+
     def test_curated_catalog_is_exactly_50_per_market_and_rejects_other_tickers(self):
         self.assertEqual(len(CATALOG), 100)
         self.assertEqual(len({stock['symbol'] for stock in CATALOG}), 100)

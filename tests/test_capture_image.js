@@ -18,6 +18,12 @@ await ui.open(file);await get('capture-image-send').onclick();assert.equal(count
 get('capture-image-consent').checked=true;get('capture-crop-left').value=10;get('capture-crop-left').oninput();assert.equal(get('capture-image-consent').checked,false);
 get('capture-image-consent').checked=true;await get('capture-image-send').onclick();assert.equal(count,1);assert.equal(get('capture-image-dialog').open,false);
 await ui.open(file);get('capture-image-consent').checked=true;account++;await get('capture-image-send').onclick();assert.equal(count,1);
+for(const code of ['AI_BUSY','AI_LIMIT']){
+ let fallback=0;const next=mount({getFile:()=>file,getGeneration:()=>account,onOcr(){fallback++;},onSubmit:async()=>{throw Object.assign(new Error('busy'),{code});}});
+ await next.open(file);get('capture-image-consent').checked=true;await get('capture-image-send').onclick();assert.equal(fallback,1);assert.equal(get('capture-image-dialog').open,false);
+}
+let fallback=0;const cancelled=mount({getFile:()=>file,getGeneration:()=>account,onOcr(){fallback++;},onSubmit:async()=>{account++;throw Object.assign(new Error('busy'),{code:'AI_BUSY'});}});
+await cancelled.open(file);get('capture-image-consent').checked=true;await get('capture-image-send').onclick();assert.equal(fallback,0);
 const html=fs.readFileSync('app/index.html','utf8');assert.ok(html.indexOf('CaptureImage.canUseImage(imageQuota)')<html.indexOf('const text=await PortfolioCapture.recognize'));
 // The server authorizes one inline stylesheet by hash: capture layout must be inside it.
 assert.equal((html.match(/<style>/g)||[]).length,1);
