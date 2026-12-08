@@ -23,5 +23,14 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve
  const fallback=vm.createContext({api:async path=>{if(path==='state')return baseline;throw Error('detail unavailable');},byId:()=>({dataset:{}}),render:()=>{fallback.rendered++;},syncExistingPush:()=>{},status:()=>{},rendered:0});
  vm.runInContext('let refreshSequence=0,paperDeepLink=null,paperDetail={strategy:{id:1,active_slot:1}},paperViewSequence=0,paperDetailFailed=false,state,latestAlert=null;'+core+';globalThis.run=refreshState;globalThis.inspect=()=>({state,paperDetailFailed});',fallback);
  assert.equal(await fallback.run(),baseline);assert.equal(fallback.rendered,1);assert.equal(fallback.inspect().paperDetailFailed,true);assert.equal(fallback.inspect().state,baseline);
+ const statusNode={dataset:{},classList:{toggle(){}}};
+ const localized=vm.createContext({byId:()=>statusNode});
+ vm.runInContext(html.slice(html.indexOf('function status('),html.indexOf('async function api('))+';globalThis.show=status;',localized);
+ for(const message of ['Failed to fetch','서버에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.','서버 연결을 준비하고 있어요. 잠시 후 다시 시도해 주세요.']){
+  localized.show(message,true);assert.equal(statusNode.dataset.connectionFailure,'true');
+  const recovered=vm.createContext({api:async()=>baseline,byId:()=>statusNode,render(){},syncExistingPush(){},status:localized.show});
+  vm.runInContext('let refreshSequence=0,paperDeepLink=null,paperDetail=null,paperViewSequence=0,paperDetailFailed=false,state,latestAlert=null;'+core+';globalThis.run=refreshState;',recovered);
+  await recovered.run();assert.equal(statusNode.dataset.connectionFailure,'false');assert.match(statusNode.textContent,/다시 연결/);
+ }
  console.log('Refresh recovery: shared request, failure retry, account invalidation and detail-only failure passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});
