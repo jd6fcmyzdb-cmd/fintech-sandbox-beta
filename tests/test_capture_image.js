@@ -19,5 +19,8 @@ get('capture-image-consent').checked=true;get('capture-crop-left').value=10;get(
 get('capture-image-consent').checked=true;await get('capture-image-send').onclick();assert.equal(count,1);assert.equal(get('capture-image-dialog').open,false);
 await ui.open(file);get('capture-image-consent').checked=true;account++;await get('capture-image-send').onclick();assert.equal(count,1);
 const html=fs.readFileSync('app/index.html','utf8');assert.ok(html.indexOf('CaptureImage.canUseImage(imageQuota)')<html.indexOf('const text=await PortfolioCapture.recognize'));
+// The server authorizes one inline stylesheet by hash: capture layout must be inside it.
+assert.equal((html.match(/<style>/g)||[]).length,1);
+assert.ok(html.indexOf('#capture-image-canvas{')<html.indexOf('</style>'));
 delete global.document;delete global.Image;global.URL=oldURL;console.log('Direct image: crop bounds, fresh consent, zero upload before consent, quota fallback and account switch passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});
