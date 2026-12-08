@@ -29,7 +29,9 @@ class ImageCaptureTests(unittest.TestCase):
     def test_catalog_validation_filters_unrelated_guesses_numbers_and_uncertainty(self):
         response=dict(names_only=True,matches=[dict(name='엔비디아',symbol='NVDA',certainty='clear',quantity='999'),dict(name='엔비디아',symbol='TSLA',certainty='clear'),dict(name='삼성전자',symbol='005930',certainty='uncertain')])
         result=review_image_result(response);self.assertEqual(result['rows'],[dict(symbol='NVDA',name='엔비디아')]);self.assertEqual(len(result['uncertain']),2)
-        with self.assertRaises(ValueError):review_image_result(dict(names_only=False,matches=[]))
+        # Additional screen content must not veto recognizable stock names.
+        self.assertEqual(review_image_result(dict(response,names_only=False))['rows'],result['rows'])
+        self.assertEqual(review_image_result(dict(matches=[]))['rows'],[])
         self.assertNotIn('999',json.dumps(result))
 
     def test_direct_image_uses_existing_atomic_quota_and_never_saves_portfolio(self):
@@ -46,6 +48,8 @@ class ImageCaptureTests(unittest.TestCase):
             session=factory.return_value.__enter__.return_value;session.post.return_value.__enter__.return_value=response
             self.ai.analyze_image(self.user,payload())
         body=session.post.call_args.kwargs['json'];self.assertIn('inlineData',body['contents'][0]['parts'][1]);self.assertNotIn('fixture-secret',json.dumps(body));self.assertFalse(session.post.call_args.kwargs['allow_redirects']);self.assertFalse(session.trust_env)
+        self.assertNotIn('names_only',body['generationConfig']['responseJsonSchema']['properties'])
+        self.assertIn('Do not reject the image',body['contents'][0]['parts'][0]['text'])
         self.assertEqual(session.post.call_args.kwargs['headers']['x-goog-api-key'],'fixture-secret')
 
 if __name__=='__main__':unittest.main()
