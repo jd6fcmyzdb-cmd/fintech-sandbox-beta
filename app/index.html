@@ -1616,7 +1616,7 @@ function render() {
   byId('stat-push').textContent = state.push?.subscribed ? '연결됨' : '미연결';
   byId('stat-push-hint').textContent = state.push?.subscribed ? '이 기기로 알림을 보내요' : '알림·시세에서 연결하세요';
   byId('mode').textContent = demo ? '테스트 모드 · 직접 입력한 가격으로 알림을 체험합니다.'
-    : state.provider + ' · 서버가 종목별 약 ' + Math.round((state.interval || 600) / 60) + '분마다 확인합니다.'
+    : state.provider + ' · 서버가 정규장 중 종목별 약 ' + Math.round((state.interval || 600) / 60) + '분마다 확인합니다.'
       + (state.provider_id === 'yahoo' ? ' 국내 주식은 지연 시세이며, 5분봉 가격을 기준으로 판단합니다.' : '');
   const push = state.push || {};
   const reconnect = push.recovery_required || pushLocalIssue === 'key_changed' || (pushLocalIssue === 'missing' && push.subscribed);
@@ -2592,7 +2592,7 @@ function renderPaper(){
   byId('paper-active-list').replaceChildren(...active.map(strategy=>{
     const card=document.createElement('article');card.className='paper-active-strategy';
     const c=strategy.config,p=c.params;
-    const criteria=c.model==='trade_rule'?'매수·매도 조건 · '+(c.simulate?'가상 매매':'알림 룰'):c.model==='signals'?'상승·하락 신호 · '+(c.simulate?'가상 매매 함께':'알림만 받기'):c.model==='rsi'?'온도 '+p.buy+' / '+p.sell:c.model==='ma_cross'?'평균 가격 '+p.fast+'일 / '+p.slow+'일':'가격 · '+p.period+'일 평균 가격';
+    const criteria=c.model==='trade_rule'?(p.buy.enabled&&p.sell.enabled?'매수·매도 조건':p.buy.enabled?'매수 조건':'매도 조건')+' · '+(c.simulate?'가상 매매':'알림 룰'):c.model==='signals'?'상승·하락 신호 · '+(c.simulate?'가상 매매 함께':'알림만 받기'):c.model==='rsi'?'온도 '+p.buy+' / '+p.sell:c.model==='ma_cross'?'평균 가격 '+p.fast+'일 / '+p.slow+'일':'가격 · '+p.period+'일 평균 가격';
     const top=textNode('div','','strategy-card-top'),identity=textNode('div','','strategy-identity');identity.append(textNode('strong',strategyStockNames(strategy),'stock-hero'),textNode('small',paperLabel(strategy),'strategy-rule-label'));top.append(identity,deleteStrategyButton(strategy));card.append(top,textNode('small',criteria+' · '+strategy.symbols.length+'개 종목'));if(c.model==='trade_rule'&&!c.simulate){const preview=textNode('button','과거 1년 알림 확인하기','preview-card-button');preview.type='button';preview.onclick=()=>openPresentationOptions(strategy.id);card.append(preview);}
     for(const [currency,group] of Object.entries(isPaperSimulation(strategy)?strategy.currencies || {}:{}))card.append(textNode('span',currency+' '+paperPercent(group.return_pct),'paper-active-return'));
     const button=textNode('button',isPaperSimulation(strategy)?'기록·수익률 보기':'조건·알림 기록 보기','secondary');button.type='button';
