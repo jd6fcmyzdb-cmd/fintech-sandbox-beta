@@ -308,7 +308,7 @@ class Paper:
             row=db.execute('SELECT * FROM paper_strategies WHERE id=? AND '+ACTIVE+' AND '+VISIBLE,(strategy_id,)).fetchone()
             if not row:raise ValueError('이 계정에서 감시 중인 룰을 선택하세요.')
             old=json.loads(row['config'])
-            if old['model']!='trade_rule':raise ValueError('매수·매도 룰만 수정할 수 있어요.')
+            if old['model'] not in MODELS:raise ValueError('수정 가능한 룰을 선택하세요.')
             if old.get('revision',0)!=revision:raise ValueError('다른 화면에서 설정이 바뀌었어요. 다시 불러온 뒤 수정하세요.')
             linked=[]
             if is_alert_rule(old):
@@ -331,7 +331,7 @@ class Paper:
                 candidate=dict(previous,**settings)
                 if is_alert_rule(previous):candidate.update(krw_budget='1000000',usd_budget='1000')
                 config=validate(candidate)
-                if len(symbols)>1:
+                if config['model']=='trade_rule' and len(symbols)>1:
                     if config['params']['sell']['returns']['enabled']:raise ValueError('평단가 기준 조건은 종목을 하나만 선택했을 때 사용할 수 있어요.')
                     config['reference_average']=None
                 if previous.get('source_rule_id'):config['source_rule_id']=previous['source_rule_id']

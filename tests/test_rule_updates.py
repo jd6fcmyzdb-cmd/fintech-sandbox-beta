@@ -85,5 +85,16 @@ class RuleUpdateTests(unittest.TestCase):
         self.assertEqual(self.app.paper.state(self.rule)['strategy'],original)
         self.assertEqual(self.app.paper.state(self.sim)['strategy']['config']['params']['buy']['rsi']['value'],35)
 
+    def test_legacy_simulators_keep_identity_budgets_and_records(self):
+        for model,params,changed in [('rsi',dict(buy=30,sell=70),dict(buy=35,sell=75)),('ma_cross',dict(fast=3,slow=5),dict(fast=5,slow=10)),('price_ma',dict(period=5),dict(period=10))]:
+            with self.subTest(model=model):
+                strategy=self.app.paper.start(dict(model=model,params=params,symbols=['005930'],krw_budget='4321'))['id']
+                before=self.app.paper.state(strategy)
+                self.app.paper.update(dict(id=strategy,revision=0,settings=dict(name='legacy edit',params=changed),sync_simulations=False))
+                after=self.app.paper.state(strategy)
+                self.assertEqual(after['strategy']['id'],strategy);self.assertEqual(after['strategy']['created'],before['strategy']['created'])
+                self.assertEqual(after['strategy']['config']['model'],model);self.assertEqual(after['strategy']['config']['params'],changed)
+                self.assertEqual(after['positions'][0]['initial'],'4321');self.assertEqual(after['positions'][0]['cash'],'4321')
+
 
 if __name__=='__main__':unittest.main()
