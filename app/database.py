@@ -20,8 +20,9 @@ _connections = threading.BoundedSemaphore(8)
 TABLES = frozenset(('users', 'sessions', 'app_settings', 'app_opens', 'ai_usage', 'push_subscriptions', 'push_jobs',
                    'holdings', 'rules', 'quotes', 'alerts', 'rule_validations', 'market_symbols', 'market_bars', 'market_clock',
                    'paper_strategies', 'paper_positions', 'paper_events', 'rule_feedback', 'rule_preview_feedback',
-                   'research_jobs','research_observations','research_documents'))
-INDEXES = frozenset(('push_jobs_due', 'paper_events_strategy', 'paper_events_created'))
+                   'research_jobs','research_observations','research_documents','research_financials',
+                   'research_reports','research_signal_current','research_preferences','research_deliveries'))
+INDEXES = frozenset(('push_jobs_due', 'paper_events_strategy', 'paper_events_created','research_reports_symbol'))
 _objects = re.compile(r"'(?:''|[^'])*'|\b(?:" + '|'.join(sorted(TABLES | INDEXES)) + r')\b')
 
 

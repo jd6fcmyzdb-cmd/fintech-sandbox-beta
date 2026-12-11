@@ -1,5 +1,7 @@
 const assert=require('node:assert/strict');
 const {safeUrl,deltaText}=require('../app/research.js');
+const {valueText}=require('../app/research.js');
+assert.match(valueText({current:12345,basis:'CFS',change_pp:0.3}),/현재: 12,345/);assert.match(valueText({basis:'CFS'}),/연결/);
 assert.equal(safeUrl('javascript:alert(1)'),null);assert.equal(safeUrl('https://dart.fss.or.kr.evil.example/'),null);assert.equal(safeUrl('https://private:secret@dart.fss.or.kr/'),null);
 assert.equal(safeUrl('https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261211000001'),'https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261211000001');
 assert.match(deltaText('0.25','%'),/\+0.25%p/);assert.match(deltaText('-5','원\/달러'),/-5/);assert.match(deltaText(null,'%'),/이전 관측 없음/);

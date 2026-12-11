@@ -22,6 +22,7 @@ from zipfile import ZipFile
 from zoneinfo import ZoneInfo
 
 from catalog import BY_SYMBOL, CATALOG, supported_symbol
+from research_financials import reporting_period, parse_financials
 
 YAHOO = {
     '^GSPC': ('S&P 500', '지수'), '^KS11': ('코스피', '지수'),
@@ -132,6 +133,9 @@ class Research:
                     first_seen REAL NOT NULL,last_seen REAL NOT NULL,
                     PRIMARY KEY(source,document_id,symbol)
                 );
+                CREATE TABLE IF NOT EXISTS research_financials (
+                    symbol TEXT PRIMARY KEY,body TEXT NOT NULL,collected_at REAL NOT NULL
+                );
             ''')
         self.ensure_jobs()
 
@@ -163,7 +167,7 @@ class Research:
         jobs=[]
         for s in self.owned_symbols():
             if BY_SYMBOL[s]['region']=='KR':
-                if self.dart_key and s in dart:jobs.append('dart:'+s)
+                if self.dart_key and s in dart:jobs.extend(['dart:'+s,'financial:'+s])
                 elif s in DART_CODES:jobs.append('rss:'+s)
             elif self.sec_agent and s in sec:jobs.append('sec:'+s)
         with closing(self.database.connect()) as db,db:
@@ -208,6 +212,22 @@ class Research:
 
     def collect(self, job, now):
         source,series=job.split(':',1)
+        if source=='financial':
+            code=(self.accounts.setting('research-dart-codes') or DART_CODES).get(series)
+            if not code or not self.dart_key:raise SourceError('DART 기업코드·키가 필요해요.')
+            period=reporting_period(datetime.fromtimestamp(now,ZoneInfo('Asia/Seoul')).date())
+            parsed=None
+            for basis in ('CFS','OFS'):
+                query=urlencode(dict(crtfc_key=self.dart_key,corp_code=code,bsns_year=period['year'],reprt_code=period['code'],fs_div=basis))
+                result=json.loads(download('https://opendart.fss.or.kr/api/fnlttSinglAcntAll.json?'+query))
+                if result.get('status') not in ('000','013'):raise SourceError('DART 재무정보 인증·공급처 상태를 확인해 주세요.')
+                if result.get('status')=='000':
+                    parsed=parse_financials(result.get('list',[]),period,basis,now)
+                    if parsed:break
+            if not parsed:raise SourceError('같은 기간으로 비교 가능한 공시 실적을 아직 찾지 못했어요.')
+            with closing(self.database.connect()) as db,db:
+                db.execute('INSERT INTO research_financials(symbol,body,collected_at) VALUES(?,?,?) ON CONFLICT(symbol) DO UPDATE SET body=excluded.body,collected_at=excluded.collected_at',(series,json.dumps(parsed,ensure_ascii=False),now))
+            return 86400
         if source=='yahoo':
             import yfinance
             provider=getattr(self.market,'provider',None)
@@ -332,6 +352,7 @@ class Research:
         except (ValueError,AttributeError):pass
         try:
             snapshot=self.market.indicator_snapshot(symbol)
+            snapshot=snapshot.get('snapshot',snapshot) if snapshot else None
             if snapshot:evidence.append(dict(kind='daily',label='지표 계산 기준 일봉',source=self.market.name,date=snapshot.get('day'),
                                             note='현재 룰은 이 일봉의 수치로 판단해요. 공시·거시정보는 아직 매매 조건에 자동 반영하지 않아요.'))
         except (ValueError,AttributeError):pass

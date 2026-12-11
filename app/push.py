@@ -226,6 +226,10 @@ class Push:
                                   created=created, kind=kind, url=url,
                                   tag=f"{kind}-{user['id']}-{alert_id}"), ensure_ascii=False)
         with closing(self.accounts.connect()) as db, db:
+            if kind=='research':
+                db.execute('BEGIN IMMEDIATE')
+                preference=db.execute('SELECT enabled FROM research_preferences WHERE user_id=?',(user['id'],)).fetchone()
+                if not preference or not preference[0]:return 0
             cursor = db.execute("""
                 INSERT INTO push_jobs(subscription_id,alert_id,payload,due,expires)
                 SELECT p.id,?,?,?,? FROM push_subscriptions p JOIN sessions s ON p.session_digest=s.digest

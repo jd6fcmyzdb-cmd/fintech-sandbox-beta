@@ -21,6 +21,18 @@ def encode(data):
 
 
 class PushTests(unittest.TestCase):
+    def test_research_push_requires_opt_in_and_disable_cancels_pending(self):
+        from research import Research
+        from research_signals import ResearchSignals
+        from types import SimpleNamespace
+        service=ResearchSignals(Research(self.accounts,SimpleNamespace()),self.push)
+        now=time.time()+1
+        self.assertEqual(self.push.queue(self.user,4_000_000_000_001,now,'종합 신호','근거',kind='research'),0)
+        service.preference(self.user['id'],True)
+        self.assertEqual(self.push.queue(self.user,4_000_000_000_001,now,'종합 신호','근거',kind='research'),1)
+        service.preference(self.user['id'],False)
+        with closing(self.accounts.connect()) as db:self.assertEqual(db.execute('SELECT status FROM push_jobs WHERE alert_id=?',(4_000_000_000_001,)).fetchone()[0],'cancelled')
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.accounts = Accounts(self.directory.name)

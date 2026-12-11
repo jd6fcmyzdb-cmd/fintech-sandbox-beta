@@ -42,6 +42,7 @@ import presentation
 from feedback import Feedback
 from sheets_sync import SheetsSync
 from research import Research
+from research_signals import ResearchSignals
 
 ROOT = Path(__file__).resolve().parent
 READ_ONLY_POSTS=frozenset(('/api/chart','/api/paper/state','/api/paper/replay','/api/paper/draft-replay','/api/validations','/api/validations/detail','/api/indicator-state'))
@@ -744,6 +745,8 @@ class Handler(BaseHTTPRequestHandler):
             query=parse_qs(urlsplit(self.path).query)
             try:result=self.server.research.snapshot(query.get('symbol',['005930'])[0])
             except ValueError:return self.reply({'error':'지원 종목을 선택해 주세요.'},400)
+            result['analysis']=self.server.research_signals.snapshot(result['symbol'])
+            result['signal_preferences']=self.server.research_signals.preference(user['id'])
             result['collector']=self.server.research_worker.state() if getattr(self.server,'research_worker',None) else dict(healthy=False)
             self.reply(result)
         elif path == '/api/state':
@@ -859,6 +862,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path in ('/api/check', '/api/rule-preview', '/api/indicator-preview'):
                 if not self.server.limits.allow(('market-user', user['id']), 6, 60):
                     return self.reply({'error': '시세 조회는 분당 6회까지 가능합니다.'}, 429)
+            if self.path == '/api/research/preferences':
+                if set(data)!={'enabled'}:raise ValueError('종합 신호 알림 설정을 확인하세요.')
+                return self.reply(self.server.research_signals.preference(user['id'],data['enabled']))
             if self.path == '/api/holdings':
                 app.save_symbols(data['rows'])
             elif self.path == '/api/rule-feedback':
@@ -1046,6 +1052,7 @@ class SandboxServer(ThreadingHTTPServer):
         self.research=Research(self.accounts,self.market,enabled=provider!='test')
         self.push = Push(self.accounts, auto_subject=self.public_origin
                          if os.getenv('SANDBOX_AUTO_PUSH') == '1' else '')
+        self.research_signals=ResearchSignals(self.research,self.push)
         self.auth_slots = threading.BoundedSemaphore(2)
         self.replay_slot = threading.BoundedSemaphore(1)
         self.connections = threading.BoundedSemaphore(32)
@@ -1227,6 +1234,8 @@ class SandboxServer(ThreadingHTTPServer):
         # Optional external research outages never interrupt price/rule/push work.
         self.research_worker=Worker('research',self.research.step,5)
         self.research_worker.thread.start()
+        self.research_signal_worker=Worker('research_signals',self.research_signals.step,5)
+        self.research_signal_worker.thread.start()
 
 
 def create_server(port,directory):

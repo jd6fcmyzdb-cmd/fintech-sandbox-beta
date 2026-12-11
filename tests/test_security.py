@@ -115,6 +115,15 @@ class HttpSecurityTests(unittest.TestCase):
             self.assertEqual(status,200,body);self.assertNotIn(b'private-fred-fixture',body);collect.assert_not_called()
             self.assertEqual(self.call('/api/research?symbol=NOPE',cookie=cookie)[0],400)
 
+    def test_research_preferences_are_authenticated_boolean_and_account_scoped(self):
+        self.assertEqual(self.call('/api/research/preferences',dict(enabled=True))[0],401)
+        alice=self.signup('signalalice');bob=self.signup('signalbob')
+        self.assertEqual(self.call('/api/research/preferences',dict(enabled=True),cookie=alice)[0],200)
+        self.assertEqual(self.call('/api/research/preferences',dict(enabled=1),cookie=alice)[0],400)
+        self.assertEqual(self.call('/api/research/preferences',dict(enabled=True,user_id=1),cookie=alice)[0],400)
+        for cookie,enabled in [(alice,True),(bob,False)]:
+            data=json.loads(self.call('/api/research?symbol=005930',cookie=cookie)[2]);self.assertEqual(data['signal_preferences']['enabled'],enabled)
+
     def test_compute_busy_does_not_consume_actual_replay_attempts(self):
         cookie=self.signup('compute_fixture')
         self.assertEqual(self.call('/api/state',cookie=cookie)[0],200)

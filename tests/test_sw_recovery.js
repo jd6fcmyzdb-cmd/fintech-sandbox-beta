@@ -30,6 +30,7 @@ async function click(url, existing=true) {
   assert.equal((await push(async()=>({ok:true,json:async()=>({username:'alice'})}),false,'/#strategy/42'))[0].data.url,'/#strategy/42');
   assert.equal(await click('/#strategy/42'),'/#strategy/42');
   assert.equal(await click('/#strategy/42',false),'/#strategy/42');
+  assert.equal(await click('/#market'),'/#market');
   for(const invalid of ['https://evil.example/','/#strategy/0','/#strategy/01','/#strategy/../alerts','/#strategy/9999999999999999'])
     assert.equal(await click(invalid),'/#alerts');
   assert.equal((await push(async()=>({ok:true,json:async()=>({username:'alice'})}),false,'https://evil.example/'))[0].data.url,'/#alerts');
