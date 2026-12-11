@@ -17,6 +17,17 @@ from test_signals import bars
 import signals
 
 class ReplayTests(unittest.TestCase):
+    def test_buy_hold_same_window_drawdown_and_excess_are_not_alpha(self):
+        from rule_replay import portfolio_path,buy_hold_path
+        points=[dict(day=str(i),price=str(p)) for i,p in enumerate([100,120,60,150])]
+        result=portfolio_path(points,[],'USD');c=result['comparison']
+        self.assertEqual(Decimal(c['buy_hold_return_pct']),50);self.assertEqual(Decimal(c['buy_hold_max_drawdown_pct']),-50)
+        self.assertEqual(Decimal(c['strategy_return_pct']),0);self.assertEqual(Decimal(c['excess_return_pp']),-50)
+        self.assertEqual(c['start'],'0');self.assertEqual(c['end'],'3');self.assertFalse(c['dividends'])
+        self.assertEqual(Decimal(result['points'][1]['buy_hold']['return_pct']),20)
+        self.assertIsNone(buy_hold_path([],'KRW')['summary'])
+        with self.assertRaises(ValueError):buy_hold_path([dict(day='0',price='0')],'KRW')
+
     def test_virtual_assets_follow_signals_with_no_duplicate_buys_or_empty_sells(self):
         points=[dict(day=str(i),price=str(p)) for i,p in enumerate([100,110,120,90])]
         events=[dict(day=str(i),kind=k,id=str(i)) for i,k in enumerate(['signal_buy','signal_buy','signal_sell','signal_sell'])]

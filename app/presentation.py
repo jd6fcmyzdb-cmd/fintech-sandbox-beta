@@ -54,4 +54,4 @@ def report(accounts,push,user_id,run_id):
     counts={k:sum(v.get(k,0) for v in delivery.values()) for k in ('accepted','pending','sending','failed')}
     return dict(name=result['name'],rule_name=result['rule_name'],start=result['start'],end=result['end'],bars=len(result['points']),
         total=run['total'],buy=run['buy'],sell=run['sell'],selected=len(run['selected_event_ids']),delivery=counts,
-        account=result['points'][-1].get('account'),partial=result['partial'],warmup_missing=result['warmup_missing'])
+        account=result['points'][-1].get('account'),comparison=result.get('comparison'),partial=result['partial'],warmup_missing=result['warmup_missing'])

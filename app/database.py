@@ -19,7 +19,8 @@ INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
 _connections = threading.BoundedSemaphore(8)
 TABLES = frozenset(('users', 'sessions', 'app_settings', 'app_opens', 'ai_usage', 'push_subscriptions', 'push_jobs',
                    'holdings', 'rules', 'quotes', 'alerts', 'rule_validations', 'market_symbols', 'market_bars', 'market_clock',
-                   'paper_strategies', 'paper_positions', 'paper_events', 'rule_feedback', 'rule_preview_feedback'))
+                   'paper_strategies', 'paper_positions', 'paper_events', 'rule_feedback', 'rule_preview_feedback',
+                   'research_jobs','research_observations','research_documents'))
 INDEXES = frozenset(('push_jobs_due', 'paper_events_strategy', 'paper_events_created'))
 _objects = re.compile(r"'(?:''|[^'])*'|\b(?:" + '|'.join(sorted(TABLES | INDEXES)) + r')\b')
 

@@ -12,10 +12,28 @@ from paper import VISIBLE, validate
 LABELS = {'signal_buy':'매수 신호 발생', 'signal_sell':'매도 신호 발생', 'fill_buy':'가상 매수', 'fill_sell':'가상 매도'}
 
 
+def buy_hold_path(points, currency):
+    """Same first/last observations and capital as the strategy; price return only."""
+    initial=Decimal('1000000' if currency=='KRW' else '1000')
+    if not points:return dict(points=[],summary=None)
+    first=Decimal(str(points[0]['price']))
+    if not first.is_finite() or first<=0:raise ValueError('비교 가격이 올바르지 않아요.')
+    peak=initial;drawdown=Decimal(0);result=[]
+    for point in points:
+        price=Decimal(str(point['price']))
+        if not price.is_finite() or price<=0:raise ValueError('비교 가격이 올바르지 않아요.')
+        equity=initial*price/first;peak=max(peak,equity);drawdown=min(drawdown,(equity/peak-1)*100)
+        result.append(dict(equity=str(equity),return_pct=str((equity/initial-1)*100),max_drawdown_pct=str(drawdown)))
+    return dict(points=result,summary=dict(result[-1],initial=str(initial),currency=currency,
+                start=points[0]['day'],end=points[-1]['day'],bars=len(points),
+                basis='same_window_first_close',dividends=False,fees=0,fractional=True))
+
+
 def portfolio_path(points, events, currency, params=None):
     """Illustrative close-price execution, fractional units, no fees; no DB writes."""
     initial=Decimal('1000000' if currency=='KRW' else '1000')
     cash=initial;quantity=Decimal(0);cost=Decimal(0);trades=0;plan={};params=params or {}
+    benchmark=buy_hold_path(points,currency)
     by_day={}
     for event in events:by_day.setdefault(event['day'],[]).append(event)
     path=[];annotated=[];peak=initial;drawdown=Decimal(0);cycles=0
@@ -31,9 +49,19 @@ def portfolio_path(points, events, currency, params=None):
         equity=cash+quantity*price
         peak=max(peak,equity);drawdown=min(drawdown,(equity/peak-1)*100)
         account=dict(max_drawdown_pct=str(drawdown),completed_cycles=cycles,equity=str(equity),cash=str(cash),quantity=str(quantity),return_pct=str((equity/initial-1)*100),trades=trades,action=action)
-        path.append(dict(point,account=account))
+        path.append(dict(point,account=account,buy_hold=benchmark['points'][len(path)]))
         annotated.extend(dict(e,account=account) for e in daily)
-    return dict(points=path,events=annotated,simulation=dict(initial=str(initial),currency=currency,execution='signal_day_close',fractional=True,fees=0,buy_parts=params.get('buy',{}).get('parts',1),sell_parts=params.get('sell',{}).get('parts',1)))
+    comparison=None
+    if path:
+        final=path[-1]['account'];hold=benchmark['summary']
+        comparison=dict(strategy_return_pct=final['return_pct'],buy_hold_return_pct=hold['return_pct'],
+                        excess_return_pp=str(Decimal(final['return_pct'])-Decimal(hold['return_pct'])),
+                        strategy_max_drawdown_pct=final['max_drawdown_pct'],buy_hold_max_drawdown_pct=hold['max_drawdown_pct'],
+                        strategy_equity=final['equity'],buy_hold_equity=hold['equity'],
+                        completed_cycles=cycles,trades=trades,start=hold['start'],end=hold['end'],bars=hold['bars'],
+                        basis='same_window_first_close',dividends=False,fees=0,
+                        note='같은 기간·시작금으로 첫날 종가에 전량 매수해 보유한 가격 수익률과 비교해요. 배당·세금·수수료·체결 차이는 제외하며 통계적 알파를 뜻하지 않아요.')
+    return dict(points=path,events=annotated,benchmark=benchmark['summary'],comparison=comparison,simulation=dict(initial=str(initial),currency=currency,execution='signal_day_close',fractional=True,fees=0,buy_parts=params.get('buy',{}).get('parts',1),sell_parts=params.get('sell',{}).get('parts',1)))
 
 
 def replay(app, strategy_id, symbol=None, mode='history', today=None, *, draft_config=None, draft_symbols=None):

@@ -106,6 +106,15 @@ class HttpSecurityTests(unittest.TestCase):
         for _ in range(9):self.assertEqual(self.call('/api/login',dict(data,password='wrong-password'),)[0],401)
         self.assertEqual(self.call('/api/login',data)[0],429)
 
+    def test_research_is_authenticated_validated_read_only_and_secret_free(self):
+        self.assertEqual(self.call('/api/research?symbol=AAPL')[0],401)
+        cookie=self.signup('research_fixture')
+        self.server.research.fred_key='private-fred-fixture'
+        with patch.object(self.server.research,'collect') as collect:
+            status,_,body=self.call('/api/research?symbol=AAPL',cookie=cookie)
+            self.assertEqual(status,200,body);self.assertNotIn(b'private-fred-fixture',body);collect.assert_not_called()
+            self.assertEqual(self.call('/api/research?symbol=NOPE',cookie=cookie)[0],400)
+
     def test_compute_busy_does_not_consume_actual_replay_attempts(self):
         cookie=self.signup('compute_fixture')
         self.assertEqual(self.call('/api/state',cookie=cookie)[0],200)

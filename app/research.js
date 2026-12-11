@@ -1,0 +1,44 @@
+/* Read-only evidence viewer. External text is always rendered as textContent. */
+(function(root){
+ 'use strict';
+ const stamp=value=>value?new Date(value*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'미확인';
+ function safeUrl(value){try{const u=new URL(value);return u.protocol==='https:'&&['finance.yahoo.com','fred.stlouisfed.org','dart.fss.or.kr','www.sec.gov','apiportal.koreainvestment.com'].includes(u.hostname)&&!u.username&&!u.password?u.href:null;}catch{return null;}}
+ function deltaText(value,unit){if(value===null||value===undefined)return '비교할 이전 관측 없음';const n=Number(value);return (n>0?'+':'')+n.toLocaleString('ko-KR',{maximumFractionDigits:4})+(unit==='%'?'%p':' '+unit)+' · 이전 관측 대비';}
+ function mount(fetchData,generation){
+  const el=id=>document.getElementById(id),panel=el('research-panel');let token=0,loaded=false;
+  function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
+  function link(label,url){const safe=safeUrl(url);if(!safe)return node('span',label);const a=node('a',label);a.href=safe;a.target='_blank';a.rel='noopener noreferrer';return a;}
+  function details(title,lines){const d=node('details',undefined,'research-detail');d.append(node('summary',title));for(const text of lines)d.append(node('p',text));return d;}
+  function render(data){
+   el('research-status').textContent=data.enabled?'서버가 별도로 수집한 자료예요. 화면 새로고침은 저장된 결과만 읽어요.':'수집이 중지된 환경이에요. 저장된 자료만 표시해요.';
+   el('research-decision').textContent=data.analysis.decision;
+   el('research-note').textContent=data.analysis.note;
+   el('research-reference').textContent='조회 '+stamp(data.generated_at)+' · 근거 ID '+data.evidence_id;
+   const prices=el('research-price');prices.replaceChildren();
+   for(const row of data.market_evidence){const item=node('div',undefined,'research-fact');item.append(node('strong',row.label),node('p',row.value?Number(row.value).toLocaleString('ko-KR')+' · '+(row.eligible?'판정 가능':'현재 새 매매 판정은 보류'):row.date||'일봉 확인 중'),details('출처·기준 확인',[row.source,'가격 기준 '+(row.date||stamp(row.observed_at)),'서버 수신 '+stamp(row.collected_at),row.note||'가격·일봉과 현재 시각을 구분해 확인하세요.']));if(row.url)item.append(link('원문·공급처',row.url));prices.append(item);}
+   if(!data.market_evidence.length)prices.append(node('p','종목 시세 근거를 아직 수집하지 못했어요.'));
+   const cards=el('research-macro');cards.replaceChildren();
+   for(const row of data.macro){const card=node('article',undefined,'research-fact');card.append(node('span',row.source==='FRED'?'공식 경제통계':'시장 가격·지수의 일별 관측','research-tag'),node('h3',row.name));
+    const last=row.latest;card.append(node('strong',last?Number(last.value).toLocaleString('ko-KR',{maximumFractionDigits:4})+' '+row.unit:'수집 준비 중'),node('p',last?'관측일 '+last.observed_on:'아직 확인된 값이 없어요.'));
+    if(last)card.append(node('p',deltaText(row.change,row.unit)),node('small',row.stale?'최근 수집이 오래됐어요. 최신성 확인이 필요해요.':'서로 다른 발표 주기의 자료예요. 관측일을 확인하세요.'));
+    if(row.error)card.append(node('p',row.error,'research-error'));
+    card.append(details('출처·수집 시각',[row.source+' · '+row.series,'처음 확인 '+stamp(last?.first_seen),'최근 확인 '+stamp(last?.last_seen),'이전 관측일 '+(row.previous_date||'없음'),'수치는 관측 사실이며 그 자체로 매수·매도 신호를 뜻하지 않아요.']),link('공급처에서 확인',row.url));cards.append(card);
+   }
+   const docs=el('research-documents');docs.replaceChildren();
+   for(const row of data.documents){const item=node('li');item.append(link(row.title,row.url),node('small',(row.source==='dart'?'DART':'SEC EDGAR')+' · 발표 '+(row.published_at?stamp(row.published_at):row.published_on?row.published_on+' (날짜만 제공)':'정확한 시각 미제공')),details('수집 근거',['처음 확인 '+stamp(row.first_seen),'최근 확인 '+stamp(row.last_seen),'공시 제목만 수집한 항목이에요. 본문 확인 전 호재·악재를 판단하지 않아요.']));docs.append(item);}
+   if(!data.documents.length)docs.append(node('li','현재 수집 범위에서 이 종목의 공시를 찾지 못했어요. 공시가 없다는 뜻은 아니에요.'));
+   const status=el('research-sources');status.replaceChildren();
+   status.append(node('p','OpenDART API '+(data.configured.dart?'키 연결됨':'미연결 · 제한된 공개 RSS 사용')+' / FRED '+(data.configured.fred?'키 연결됨':'미연결')+' / SEC '+(data.configured.sec?'수집 설정됨':'미연결 · 서버의 SEC_USER_AGENT 설정 필요')));
+   for(const job of data.jobs)status.append(node('p',job.job+' · 최근 성공 '+stamp(job.last_success)+(job.error?' · '+job.error:'')));
+   for(const text of data.limitations)status.append(node('p',text));
+  }
+  async function load(){const seq=++token,account=generation(),symbol=el('research-symbol').value;if(!symbol)return;el('research-status').textContent='저장된 근거를 불러오는 중이에요…';el('research-load').disabled=true;
+   try{const data=await fetchData(symbol);if(seq===token&&account===generation()){render(data);loaded=true;}}
+   catch(error){if(seq===token&&account===generation())el('research-status').textContent='근거 조회를 마치지 못했어요. '+error.message;}
+   finally{if(seq===token)el('research-load').disabled=false;}
+  }
+  panel.addEventListener('toggle',()=>{if(panel.open&&!loaded)void load();});el('research-load').onclick=()=>void load();el('research-symbol').onchange=()=>{loaded=false;void load();};
+  return {setStocks(stocks){const selected=el('research-symbol').value;el('research-symbol').replaceChildren(...stocks.map(s=>new Option(s.name+' · '+s.symbol,s.symbol)));if(stocks.some(s=>s.symbol===selected))el('research-symbol').value=selected;},reset(){token++;loaded=false;panel.open=false;for(const id of ['research-price','research-macro','research-documents','research-sources'])el(id).replaceChildren();for(const id of ['research-status','research-note','research-decision','research-reference'])el(id).textContent='';el('research-load').disabled=false;}};
+ }
+ const api={mount,safeUrl,deltaText};if(typeof module!=='undefined')module.exports=api;else root.ResearchEvidence=api;
+})(typeof window==='undefined'?{}:window);

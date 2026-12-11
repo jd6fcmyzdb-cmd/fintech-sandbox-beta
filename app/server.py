@@ -41,6 +41,7 @@ from rule_diagnostics import verify_rule_flow
 import presentation
 from feedback import Feedback
 from sheets_sync import SheetsSync
+from research import Research
 
 ROOT = Path(__file__).resolve().parent
 READ_ONLY_POSTS=frozenset(('/api/chart','/api/paper/state','/api/paper/replay','/api/paper/draft-replay','/api/validations','/api/validations/detail','/api/indicator-state'))
@@ -703,7 +704,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
         elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/quest-scene.svg', '/capture.js', '/capture_image.js', '/push_recovery.js', '/charts.js', '/rule_replay.js', '/usage.js',
-                            '/apple-touch-icon-v2.png', '/icon-192-v2.png', '/icon-512-v2.png'):
+                            '/research.js', '/apple-touch-icon-v2.png', '/icon-192-v2.png', '/icon-512-v2.png'):
             mime = {'/sw.js': 'text/javascript; charset=utf-8',
                     '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml',
                     '/quest-scene.svg': 'image/svg+xml',
@@ -713,6 +714,7 @@ class Handler(BaseHTTPRequestHandler):
                     '/push_recovery.js': 'text/javascript; charset=utf-8',
                     '/charts.js': 'text/javascript; charset=utf-8',
                     '/rule_replay.js': 'text/javascript; charset=utf-8',
+                    '/research.js': 'text/javascript; charset=utf-8',
                     '/apple-touch-icon-v2.png': 'image/png', '/icon-192-v2.png': 'image/png',
                     '/icon-512-v2.png': 'image/png'}
             self.send_data(200, (ROOT / path[1:]).read_bytes(), mime[path])
@@ -735,6 +737,15 @@ class Handler(BaseHTTPRequestHandler):
             if not user:
                 return self.reply({'error': '로그인해 주세요.'}, 401)
             self.reply(self.server.vision.state(user['id']))
+        elif path == '/api/research':
+            user=self.server.accounts.session(self.token())
+            if not user:return self.reply({'error':'로그인해 주세요.'},401)
+            from urllib.parse import parse_qs
+            query=parse_qs(urlsplit(self.path).query)
+            try:result=self.server.research.snapshot(query.get('symbol',['005930'])[0])
+            except ValueError:return self.reply({'error':'지원 종목을 선택해 주세요.'},400)
+            result['collector']=self.server.research_worker.state() if getattr(self.server,'research_worker',None) else dict(healthy=False)
+            self.reply(result)
         elif path == '/api/state':
             user = self.server.accounts.session(self.token())
             if not user:
@@ -1032,6 +1043,7 @@ class SandboxServer(ThreadingHTTPServer):
         self.vision = CaptureAI(self.accounts)
         if self.market is not None:
             self.market = SharedMarket(self.accounts, self.market)
+        self.research=Research(self.accounts,self.market,enabled=provider!='test')
         self.push = Push(self.accounts, auto_subject=self.public_origin
                          if os.getenv('SANDBOX_AUTO_PUSH') == '1' else '')
         self.auth_slots = threading.BoundedSemaphore(2)
@@ -1212,6 +1224,9 @@ class SandboxServer(ThreadingHTTPServer):
         if self.sheets.enabled:
             self.sheets_worker = Worker('sheets', self.sheets.cycle, 30)
             self.sheets_worker.thread.start()
+        # Optional external research outages never interrupt price/rule/push work.
+        self.research_worker=Worker('research',self.research.step,5)
+        self.research_worker.thread.start()
 
 
 def create_server(port,directory):

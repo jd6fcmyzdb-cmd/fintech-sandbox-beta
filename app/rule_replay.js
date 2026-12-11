@@ -34,6 +34,7 @@
     return {start,stop,prepare,isPlaying:()=>Boolean(source),setEnabled(value){enabled=value;if(!value)stop();},dispose(){enabled=false;stop();if(context){void context.close();context=null;}}};
   }
   function crossedEvents(points,events,through,seen){return events.filter(e=>eventIndex(points,e)<=through&&!seen.has(e.id));}
+  function comparisonAt(data,index){const p=data.points[index];if(!p?.account||!p.buy_hold)return null;return {strategy:Number(p.account.return_pct),hold:Number(p.buy_hold.return_pct),difference:Number(p.account.return_pct)-Number(p.buy_hold.return_pct),drawdown:Number(p.buy_hold.max_drawdown_pct)};}
   function mount(fetchData,generation,onComplete){
     const el=id=>document.getElementById(id),dialog=el('rule-replay-dialog'),chart=el('replay-chart'),list=el('replay-events');
     let token=0,data=null,request=null,frame=0,position=0,playing=false,last=0,delay=0,selected=null,sound=false;
@@ -87,7 +88,21 @@
         actor.append(svgNode('rect',{x:actorX+(px-6.5)*cell,y:actorY+(py-6.5)*cell,width:cell+.05,height:cell+.05,fill}));
       }svg.append(actor);
       svg.append(svgNode('text',{x:left,y:height-6,fill:'#465a76','font-size':11},points[0].day),svgNode('text',{x:right,y:height-6,'text-anchor':'end',fill:'#465a76','font-size':11},points[points.length-1].day));
-      const account=points[through].account;
+      const account=points[through].account,comparison=comparisonAt(data,through),comparisonPanel=el('replay-benchmark');
+      if(comparisonPanel){
+        comparisonPanel.hidden=!comparison;
+        if(comparison){
+          el('replay-hold-return').textContent=(comparison.hold>=0?'+':'')+comparison.hold.toFixed(2)+'%';
+          el('replay-excess').textContent=(comparison.difference>=0?'+':'')+comparison.difference.toFixed(2)+'%p';
+          el('replay-hold-drawdown').textContent=comparison.drawdown.toFixed(2)+'%';
+          el('replay-comparison-period').textContent=points[0].day+' ~ '+points[through].day+' · 같은 시작금 · 첫 관측일 종가에 전량 매수한 경우';
+          const equityChart=el('replay-equity-chart');equityChart.replaceChildren();
+          const history=points.slice(0,through+1),values=history.flatMap(p=>[Number(p.account.return_pct),Number(p.buy_hold.return_pct)]),lo=Math.min(0,...values),hi=Math.max(1,...values),span=hi-lo||1;
+          const equitySvg=svgNode('svg',{viewBox:'0 0 600 150',role:'img','aria-label':'동일 기간 내 룰과 단순 보유의 누적 가격 수익률 비교'});
+          for(const [field,color] of [['account','#4259d4'],['buy_hold','#697586']])equitySvg.append(svgNode('polyline',{points:history.map((p,i)=>(28+i/Math.max(1,points.length-1)*550)+','+(125-(Number(p[field].return_pct)-lo)/span*105)).join(' '),fill:'none',stroke:color,'stroke-width':2.5}));
+          equitySvg.append(svgNode('text',{x:6,y:14,fill:'#52627a','font-size':11},hi.toFixed(1)+'%'),svgNode('text',{x:6,y:145,fill:'#52627a','font-size':11},lo.toFixed(1)+'%'));equityChart.append(equitySvg);
+        }
+      }
       el('replay-assets').hidden=!data.simulation;
       if(account&&data.simulation){
         el('replay-initial').textContent=amount(data.simulation.initial);el('replay-equity').textContent=amount(account.equity);
@@ -122,7 +137,7 @@
       playing=true;last=0;delay=0;updateSound();if(sound)void music.start().then(updateSound).catch(()=>{});el('replay-complete').hidden=true;frame=requestAnimationFrame(tick);
     }
     async function load(){
-      const seq=++token,account=generation();stop();completionNotified=false;data=null;position=0;selected=null;el('replay-assets').hidden=true;chart.hidden=true;chart.replaceChildren();list.replaceChildren();
+      const seq=++token,account=generation();stop();completionNotified=false;data=null;position=0;selected=null;el('replay-assets').hidden=true;if(el('replay-benchmark'))el('replay-benchmark').hidden=true;chart.hidden=true;chart.replaceChildren();list.replaceChildren();
       el('arcade-toast').textContent='START! 내 룰을 따라 출발해요.';el('replay-status').textContent='등록한 룰로 실제 저장 일봉을 확인하고 있어요…';el('replay-position').textContent='';el('replay-detail').textContent='';el('replay-complete').hidden=true;el('replay-toolbar').hidden=true;el('replay-retry').hidden=true;
       try{
         const result=request.demo||await fetchData(request);if(seq!==token||account!==generation()||!dialog.open)return;
@@ -155,5 +170,5 @@
     new ResizeObserver(()=>{if(dialog.open&&data)render();}).observe(chart);
     return {open,openDemo:(result,hooks,settings={})=>{close(true);demoHooks=hooks;demoSeen=new Set();sound=true;music.setEnabled(true);void music.prepare().catch(()=>{});request={id:result.strategy_id,symbol:result.symbol,mode:'history',demo:result,settings};dialog.showModal();el('replay-close').focus();void load();},close:()=>close(),prime:()=>{void music.prepare().catch(()=>{});}};
   }
-  const exported={mount,eventIndex,clusters,createMusic,crossedEvents};if(typeof module!=='undefined')module.exports=exported;else root.RuleReplay=exported;
+  const exported={mount,eventIndex,clusters,createMusic,crossedEvents,comparisonAt};if(typeof module!=='undefined')module.exports=exported;else root.RuleReplay=exported;
 })(typeof globalThis!=='undefined'?globalThis:this);
