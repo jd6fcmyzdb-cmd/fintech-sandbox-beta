@@ -55,8 +55,15 @@ def download(url, user_agent='FintechSandbox/1.0 (+https://github.com/jd6fcmyzdb
     if parsed.scheme!='https' or parsed.hostname not in HOSTS or parsed.username or parsed.password:
         raise SourceError('허용된 공식 데이터 주소만 조회할 수 있어요.')
     try:
+        deadline=time.monotonic()+25
         with build_opener(NoRedirect()).open(Request(url,headers={'User-Agent':user_agent,'Accept':'application/json,application/xml,text/xml'}),timeout=12) as response:
-            body=response.read(limit+1)
+            chunks=[];size=0
+            while size<=limit:
+                if time.monotonic()>deadline:raise SourceError('공급처 응답이 지연돼 다음 수집 때 다시 시도해요.')
+                chunk=response.read1(min(65536,limit+1-size))
+                if not chunk:break
+                chunks.append(chunk);size+=len(chunk)
+            body=b''.join(chunks)
     except HTTPError as error:
         raise SourceError('공급처 접근 제한 또는 오류 · HTTP '+str(error.code)) from None
     except (OSError,TimeoutError):
@@ -223,8 +230,10 @@ class Research:
                     info=archive.getinfo('CORPCODE.xml')
                     if info.file_size>60_000_000:raise SourceError('기업 목록이 너무 커요.')
                     with archive.open(info) as stream:
+                        deadline=time.monotonic()+20
                         for _,element in ET.iterparse(stream,events=('end',)):
                             if element.tag=='list':
+                                if time.monotonic()>deadline:raise SourceError('기업 목록 처리가 지연돼 다음 수집 때 다시 시도해요.')
                                 stock=(element.findtext('stock_code') or '').strip();code=element.findtext('corp_code') or ''
                                 if stock in BY_SYMBOL and re.fullmatch(r'\d{8}',code):mapping[stock]=code
                                 element.clear()
@@ -279,7 +288,8 @@ class Research:
                 self.company_jobs();self.next_companies=now+300
             with closing(self.database.connect()) as db,db:
                 db.execute('BEGIN IMMEDIATE')
-                row=db.execute('SELECT job FROM research_jobs WHERE next_run<=? AND lease_until<=? ORDER BY next_run,job LIMIT 1',(now,now)).fetchone()
+                # Small observations must not queue behind a large identifier archive.
+                row=db.execute("SELECT job FROM research_jobs WHERE next_run<=? AND lease_until<=? ORDER BY next_run,CASE WHEN job IN ('dart:codes','sec:codes') THEN 1 ELSE 0 END,job LIMIT 1",(now,now)).fetchone()
                 if not row:return
                 job=row['job'];db.execute('UPDATE research_jobs SET lease_until=?,last_attempt=? WHERE job=?',(now+90,now,job))
             try:interval=self.collect(job,now)

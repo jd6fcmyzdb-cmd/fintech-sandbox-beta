@@ -28,6 +28,19 @@ class ResearchTests(unittest.TestCase):
         for url in ['http://dart.fss.or.kr/','https://127.0.0.1/','https://dart.fss.or.kr.evil.example/','https://user:secret@dart.fss.or.kr/']:
             with self.assertRaises(SourceError):download(url)
 
+    def test_slow_stream_has_a_wall_clock_budget(self):
+        response=Mock();response.__enter__=Mock(return_value=response);response.__exit__=Mock(return_value=False)
+        with patch('research.build_opener') as opener,patch('research.time.monotonic',side_effect=[0,26]):
+            opener.return_value.open.return_value=response
+            with self.assertRaises(SourceError):download('https://api.stlouisfed.org/fred/series/observations')
+            response.read1.assert_not_called()
+
+    def test_large_identifier_job_does_not_precede_fred_first_observation(self):
+        self.research.fred_key='fixture';self.research.dart_key='fixture';self.research.ensure_jobs()
+        with closing(self.accounts.connect()) as db,db:db.execute("UPDATE research_jobs SET next_run=? WHERE job NOT IN ('fred:DGS10','dart:codes')",(NOW+1000,))
+        with patch.object(self.research,'company_jobs'),patch.object(self.research,'collect',return_value=300) as collect:
+            self.research.step(NOW);self.assertEqual(collect.call_args[0][0],'fred:DGS10')
+
     def test_revisions_keep_previous_values_and_readers_do_not_fetch(self):
         rows=[dict(date='2026-12-10',value='4.5')]
         self.research.store_observations('fred','DGS10',rows,'%',NOW)
