@@ -11,8 +11,9 @@ import time
 from catalog import CATALOG, BY_SYMBOL, supported_symbol
 from market_schedule import schedule
 from signals import _rsi, _dmi
+from research_sec import filing_url, CURRENCIES
 
-VERSION='evidence-score-v1'
+VERSION='evidence-score-v2-sec'
 LABELS={'rise':'상승 우세','fall':'하락 우세','mixed':'혼조·관망','hold':'판단 보류'}
 METHOD='검증 전 가설 모델 · 점수는 상승 확률이나 매수·매도 지시가 아니에요.'
 
@@ -115,14 +116,29 @@ def analyze(symbol,bars,series,financial,documents,now,expected_day):
     fundamental=0;financial_ready=False
     if financial and financial.get('collected_at',now+1)<=now:
         period=financial.get('period',{});end=period.get('end','')
-        if end and 0<=(today-date.fromisoformat(end)).days<=210 and now-financial['collected_at']<=7*86400:
+        sec=region=='US' and financial.get('source')=='SEC EDGAR'
+        supported=sec or (region=='KR' and financial.get('source')=='OpenDART')
+        max_age=450 if sec and period.get('kind')=='annual' else 210
+        if supported and end and 0<=(today-date.fromisoformat(end)).days<=max_age and now-financial['collected_at']<=7*86400:
             for key,row in financial.get('metrics',{}).items():
                 a,b=finite(row.get('current')),finite(row.get('previous'));receipt=row.get('receipt','')
-                if key not in ('revenue','operating_profit') or a is None or b is None or row.get('currency')!='KRW':continue
+                currency=row.get('currency')
+                if key not in ('revenue','operating_profit') or a is None or b is None:continue
+                if sec:
+                    url=filing_url(financial.get('cik',''),receipt)
+                    if currency not in CURRENCIES or currency!=financial.get('currency') or not url or url!=row.get('url'):continue
+                    if not row.get('filed') or row['filed']>datetime.fromtimestamp(now,ZoneInfo('America/New_York')).date().isoformat():continue
+                    source='SEC EDGAR · '+row.get('taxonomy','')+':'+row.get('concept','')
+                else:
+                    if currency!='KRW':continue
+                    source='OpenDART · '+row.get('account','');url='https://dart.fss.or.kr/dsaf001/main.do?rcpNo='+receipt
                 if key=='revenue':s=1 if b>0 and a/b>=1.05 else -1 if b>0 and a/b<=.95 else 0
                 else:s=-1 if a<0 else 1 if a>0 and (b<=0 or a/b>=1.1) else -1 if b>0 and a/b<=.9 else 0
                 fundamental+=s;financial_ready=True
-                fact(key,'disclosure','공시 매출 비교' if key=='revenue' else '공시 영업이익 비교',dict(current=a,previous=b,currency='KRW',period=period.get('label'),basis=financial.get('basis')),s,'전년 동일 기간 매출 ±5%, 영업이익 ±10%·흑자/적자 전환 기준 · 미래 실적 예상 아님','OpenDART · '+row.get('account',''),end,'https://dart.fss.or.kr/dsaf001/main.do?rcpNo='+receipt)
+                values=dict(current=a,previous=b,currency=currency,period=period.get('label'),basis=financial.get('basis'))
+                if sec:values.update(previous_period=row.get('previous_start','')+' ~ '+row.get('previous_end',''),filed=row['filed'],form=row.get('form',''))
+                fact(key,'disclosure','공시 매출 비교' if key=='revenue' else '공시 영업이익 비교',values,s,'전년 동일 기간 매출 ±5%, 영업이익 ±10%·흑자/적자 전환 기준 · 미래 실적 예상 아님',source,end,url)
+        if sec and period.get('kind')=='annual':warnings.append('SEC 공시 실적은 연간 비교예요. 최근 분기 실적으로 해석하지 마세요.')
     if not financial_ready:warnings.append('동일 기간 비교 공시 실적이 없어 공시 점수는 제외했어요. 공시 미발견을 중립·호재로 해석하지 않아요.')
     elif len([f for f in facts if f['group']=='disclosure'])<2:warnings.append('매출·영업이익 중 일부 항목만 비교 가능해 공시 점수에 부분 반영했어요.')
     reviews=[dict(title=d['title'],url=d['url'],published_on=d.get('published_on'),published_at=d.get('published_at')) for d in documents[:5]]

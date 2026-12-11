@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 
 from catalog import BY_SYMBOL, CATALOG, supported_symbol
 from research_financials import reporting_period, parse_financials
+from research_sec import CIKS, parse_sec_financials
 
 YAHOO = {
     '^GSPC': ('S&P 500', '지수'), '^KS11': ('코스피', '지수'),
@@ -34,9 +35,6 @@ FRED = {
     'CPIAUCSL': ('미국 소비자물가지수', '지수'), 'UNRATE': ('미국 실업률', '%'),
 }
 # Bootstrap identifiers are public SEC/DART company identifiers, not API keys.
-CIKS = {'AAPL':'0000320193','MSFT':'0000789019','AMD':'0000002488',
-        'NVDA':'0001045810','GOOGL':'0001652044','TSM':'0001046179',
-        'QCOM':'0000804328','IBM':'0000051143','TSLA':'0001318605'}
 DART_CODES = {'005930':'00126380'}
 HOSTS = frozenset(('dart.fss.or.kr','opendart.fss.or.kr','data.sec.gov','www.sec.gov','api.stlouisfed.org'))
 DC = '{http://purl.org/dc/elements/1.1/}'
@@ -167,13 +165,13 @@ class Research:
 
     def company_jobs(self):
         dart=self.accounts.setting('research-dart-codes') or DART_CODES
-        sec=self.accounts.setting('research-sec-codes') or CIKS
+        sec={**CIKS,**(self.accounts.setting('research-sec-codes') or {})}
         jobs=[]
         for s in self.owned_symbols():
             if BY_SYMBOL[s]['region']=='KR':
                 if self.dart_key and s in dart:jobs.extend(['dart:'+s,'financial:'+s])
                 elif s in DART_CODES:jobs.append('rss:'+s)
-            elif self.sec_agent and s in sec:jobs.append('sec:'+s)
+            elif self.sec_agent and s in sec:jobs.extend(['sec:'+s,'secfinancial:'+s])
         with closing(self.database.connect()) as db,db:
             for job in jobs:db.execute('INSERT INTO research_jobs(job,next_run) VALUES(?,0) ON CONFLICT(job) DO NOTHING',(job,))
 
@@ -216,6 +214,17 @@ class Research:
 
     def collect(self, job, now):
         source,series=job.split(':',1)
+        if source=='secfinancial':
+            cik={**CIKS,**(self.accounts.setting('research-sec-codes') or {})}.get(series)
+            if not self.sec_agent or not cik or not re.fullmatch(r'\d{10}',cik):raise SourceError('SEC 운영자 연락처·기업 식별 정보가 필요해요.')
+            data=json.loads(download('https://data.sec.gov/api/xbrl/companyfacts/CIK'+cik+'.json',self.sec_agent,limit=12_000_000))
+            parsed=parse_sec_financials(data,cik,now)
+            if not parsed:raise SourceError('최근 SEC 공시에서 같은 기간·통화·계정으로 비교 가능한 실적을 찾지 못했어요.')
+            with closing(self.database.connect()) as db,db:
+                db.execute('INSERT INTO research_financials(symbol,body,collected_at) VALUES(?,?,?) ON CONFLICT(symbol) DO UPDATE SET body=excluded.body,collected_at=excluded.collected_at',(series,json.dumps(parsed,ensure_ascii=False),now))
+            callback=getattr(self,'on_financial_update',None)
+            if callback:callback(series,now)
+            return 86400
         if source=='financial':
             code=(self.accounts.setting('research-dart-codes') or DART_CODES).get(series)
             if not code or not self.dart_key:raise SourceError('DART 기업코드·키가 필요해요.')
@@ -291,7 +300,7 @@ class Research:
             if not mapping:raise SourceError('SEC 기업 목록을 확인하지 못했어요.')
             self.accounts.save_setting('research-sec-codes',mapping);return 7*86400
         if source=='sec':
-            cik=(self.accounts.setting('research-sec-codes') or CIKS).get(series)
+            cik={**CIKS,**(self.accounts.setting('research-sec-codes') or {})}.get(series)
             if not cik or not self.sec_agent:raise SourceError('SEC 식별 정보·연락처 설정이 필요해요.')
             result=json.loads(download('https://data.sec.gov/submissions/CIK'+cik+'.json',self.sec_agent))
             recent=result.get('filings',{}).get('recent',{});rows=[]
@@ -315,7 +324,7 @@ class Research:
             with closing(self.database.connect()) as db,db:
                 db.execute('BEGIN IMMEDIATE')
                 # Small observations must not queue behind a large identifier archive.
-                row=db.execute("SELECT job FROM research_jobs WHERE next_run<=? AND lease_until<=? AND (job LIKE ? OR job LIKE ? OR job LIKE ? OR job LIKE ? OR job LIKE ? OR job LIKE ?) ORDER BY next_run,CASE WHEN job IN ('dart:codes','sec:codes') THEN 1 ELSE 0 END,job LIMIT 1",(now,now,'dart:%','rss:%','fred:%','yahoo:%','sec:%','financial:%')).fetchone()
+                row=db.execute("SELECT job FROM research_jobs WHERE next_run<=? AND lease_until<=? AND (job LIKE ? OR job LIKE ? OR job LIKE ? OR job LIKE ? OR job LIKE ? OR job LIKE ? OR job LIKE ?) ORDER BY next_run,CASE WHEN job IN ('dart:codes','sec:codes') THEN 1 ELSE 0 END,job LIMIT 1",(now,now,'dart:%','rss:%','fred:%','yahoo:%','sec:%','financial:%','secfinancial:%')).fetchone()
                 if not row:return
                 job=row['job'];db.execute('UPDATE research_jobs SET lease_until=?,last_attempt=? WHERE job=?',(now+90,now,job))
             try:interval=self.collect(job,now)
@@ -362,7 +371,7 @@ class Research:
             if snapshot:evidence.append(dict(kind='daily',label='지표 계산 기준 일봉',source=self.market.name,date=snapshot.get('day'),
                                             note='현재 룰은 이 일봉의 수치로 판단해요. 공시·거시정보는 아직 매매 조건에 자동 반영하지 않아요.'))
         except (ValueError,AttributeError):pass
-        related=[j for j in jobs if j['job'] in ('dart:rss','dart:'+symbol,'financial:'+symbol,'rss:'+symbol,'sec:'+symbol,'dart:codes','sec:codes')]
+        related=[j for j in jobs if j['job'] in ('dart:rss','dart:'+symbol,'financial:'+symbol,'secfinancial:'+symbol,'rss:'+symbol,'sec:'+symbol,'dart:codes','sec:codes')]
         payload=dict(symbol=symbol,name=BY_SYMBOL[symbol]['name'],generated_at=now,enabled=self.enabled,
                      configured=dict(dart=bool(self.dart_key),fred=bool(self.fred_key),sec=bool(self.sec_agent)),
                      market_evidence=evidence,macro=macros,documents=documents,jobs=related,
