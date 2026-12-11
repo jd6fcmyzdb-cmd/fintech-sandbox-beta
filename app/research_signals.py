@@ -237,9 +237,9 @@ class ResearchSignals:
                     active=db.execute('SELECT enabled,updated FROM research_preferences WHERE user_id=?',(user['id'],)).fetchone()
                 if not active or not active['enabled'] or active['updated']!=user['updated']:continue
                 positives=[f for f in result['facts'] if (f['score']>0 if state=='rise' else f['score']<0)]
-                reason=' · '.join(f['title'] for f in positives[:2])
+                reason=' · '.join(f"{f['title']} {f['score']:+d}점" for f in positives[:2])
                 body=f"{result['day']} 완료 일봉 기준 · {reason}. 합계 {result['score']:+d}점. 참고 신호이며 매매 지시가 아니에요."
-                queued=self.push.queue(user,4_000_000_000_000+report_id,now,BY_SYMBOL[symbol]['name']+' · '+LABELS[state],body,kind='research',url='/#market')
+                queued=self.push.queue(user,4_000_000_000_000+report_id,now,BY_SYMBOL[symbol]['name']+' · '+LABELS[state],body,kind='research',url='/#research/'+symbol)
                 if not queued:
                     with closing(self.database.connect()) as db:
                         queued=bool(db.execute('SELECT j.id FROM push_jobs j JOIN push_subscriptions p ON p.id=j.subscription_id WHERE p.user_id=? AND j.alert_id=?',(user['id'],4_000_000_000_000+report_id)).fetchone())

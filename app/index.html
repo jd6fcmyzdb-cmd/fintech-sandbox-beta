@@ -1043,6 +1043,8 @@ const views = {
 };
 
 function setView(view, focus = false) {
+  const researchLink=/^research\/([A-Z0-9.]{1,12})$/.exec(view);
+  if(researchLink)view='market';
   const strategyLink=/^strategy\/([1-9]\d{0,14})$/.exec(view);
   const paperShortcut=view==='strategy' || Boolean(strategyLink);
   paperDeepLink=strategyLink ? Number(strategyLink[1]) : null;
@@ -1054,7 +1056,8 @@ function setView(view, focus = false) {
     else button.removeAttribute('aria-current');
   });
   [byId('page-title').textContent, byId('page-description').textContent] = views[view];
-  history.replaceState(null, '', '#' + (paperShortcut?'strategy'+(strategyLink?'/'+strategyLink[1]:''):view));
+  history.replaceState(null, '', '#' + (researchLink?'research/'+researchLink[1]:paperShortcut?'strategy'+(strategyLink?'/'+strategyLink[1]:''):view));
+  if(researchLink)researchUI.openSymbol(researchLink[1]);
   if(paperShortcut)setRuleMode('paper');
   if(strategyLink && state)void loadPaperDetail(Number(strategyLink[1])).catch(error=>status(error.message,true));
   if (focus) {

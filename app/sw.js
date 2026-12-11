@@ -1,4 +1,4 @@
-const notificationTarget=url=>url==='/#market' || url==='/#strategy' || (typeof url==='string' && /^\/#strategy\/[1-9]\d{0,14}$/.test(url)) ? url : '/#alerts';
+const notificationTarget=url=>url==='/#market' || url==='/#strategy' || (typeof url==='string' && (/^\/#strategy\/[1-9]\d{0,14}$/.test(url) || /^\/#research\/[A-Z0-9.]{1,12}$/.test(url))) ? url : '/#alerts';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
