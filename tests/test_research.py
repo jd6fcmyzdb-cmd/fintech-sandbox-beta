@@ -108,3 +108,15 @@ class ResearchTests(unittest.TestCase):
             db.execute('UPDATE research_jobs SET next_run=?',(NOW+1000,))
             db.execute('INSERT INTO research_jobs(job,next_run) VALUES(?,0)',('future_provider:005930',))
         with patch.object(self.research,'company_jobs'),patch.object(self.research,'collect') as collect:self.research.step(NOW);collect.assert_not_called()
+
+    def test_bound_collection_queries_are_valid_postgresql_placeholder_syntax(self):
+        import ast
+        from psycopg._queries import _query2pg_nocache
+        from database import qualified_query
+        for filename in ['research.py','research_signals.py']:
+            tree=ast.parse((Path(__file__).resolve().parents[1]/'app'/filename).read_text(encoding='utf8'))
+            for call in ast.walk(tree):
+                if not isinstance(call,ast.Call) or not isinstance(call.func,ast.Attribute) or call.func.attr not in ('execute','executemany') or len(call.args)<2:continue
+                if not isinstance(call.args[0],ast.Constant) or not isinstance(call.args[0].value,str):continue
+                statement=qualified_query(call.args[0].value.replace('?','%s'),'fintech_accounts').as_string()
+                with self.subTest(filename=filename,query=statement):_query2pg_nocache(statement.encode(),'utf-8')
