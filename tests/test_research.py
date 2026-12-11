@@ -97,3 +97,14 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(result['documents'][0]['published_at'],NOW-100)
         self.assertEqual(result['documents'][0]['first_seen'],NOW)
         self.assertEqual(next(m for m in result['macro'] if m['series']=='^KS11')['latest']['observed_on'],'2026-12-11')
+
+    def test_rollout_recovers_known_new_jobs_and_ignores_future_job_types(self):
+        with closing(self.accounts.connect()) as db,db:
+            db.execute('UPDATE research_jobs SET next_run=?',(NOW+1000,))
+            db.execute('INSERT INTO research_jobs(job,next_run,error) VALUES(?,?,?)',('financial:005930',NOW+900,'지원하지 않는 수집 작업이에요.'))
+        self.research.dart_key='fixture';self.research.ensure_jobs()
+        with closing(self.accounts.connect()) as db:self.assertEqual(db.execute('SELECT next_run,error FROM research_jobs WHERE job=?',('financial:005930',)).fetchone()[0],0)
+        with closing(self.accounts.connect()) as db,db:
+            db.execute('UPDATE research_jobs SET next_run=?',(NOW+1000,))
+            db.execute('INSERT INTO research_jobs(job,next_run) VALUES(?,0)',('future_provider:005930',))
+        with patch.object(self.research,'company_jobs'),patch.object(self.research,'collect') as collect:self.research.step(NOW);collect.assert_not_called()

@@ -146,6 +146,10 @@ class Research:
         if self.sec_agent:jobs+=['sec:codes']
         with closing(self.database.connect()) as db,db:
             for job in jobs:db.execute('INSERT INTO research_jobs(job,next_run) VALUES(?,0) ON CONFLICT(job) DO NOTHING',(job,))
+            if self.dart_key:
+                # An old pod can see jobs introduced by a new pod during rollout.
+                # Recover only that fixed compatibility error, not API failures.
+                db.execute("UPDATE research_jobs SET next_run=0,lease_until=0,error='' WHERE job LIKE 'financial:%' AND error=?",('지원하지 않는 수집 작업이에요.',))
 
     def owned_symbols(self):
         # Only collect company detail for symbols actually followed by someone.
@@ -311,7 +315,7 @@ class Research:
             with closing(self.database.connect()) as db,db:
                 db.execute('BEGIN IMMEDIATE')
                 # Small observations must not queue behind a large identifier archive.
-                row=db.execute("SELECT job FROM research_jobs WHERE next_run<=? AND lease_until<=? ORDER BY next_run,CASE WHEN job IN ('dart:codes','sec:codes') THEN 1 ELSE 0 END,job LIMIT 1",(now,now)).fetchone()
+                row=db.execute("SELECT job FROM research_jobs WHERE next_run<=? AND lease_until<=? AND (job LIKE 'dart:%' OR job LIKE 'rss:%' OR job LIKE 'fred:%' OR job LIKE 'yahoo:%' OR job LIKE 'sec:%' OR job LIKE 'financial:%') ORDER BY next_run,CASE WHEN job IN ('dart:codes','sec:codes') THEN 1 ELSE 0 END,job LIMIT 1",(now,now)).fetchone()
                 if not row:return
                 job=row['job'];db.execute('UPDATE research_jobs SET lease_until=?,last_attempt=? WHERE job=?',(now+90,now,job))
             try:interval=self.collect(job,now)
