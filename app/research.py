@@ -227,6 +227,8 @@ class Research:
             if not parsed:raise SourceError('같은 기간으로 비교 가능한 공시 실적을 아직 찾지 못했어요.')
             with closing(self.database.connect()) as db,db:
                 db.execute('INSERT INTO research_financials(symbol,body,collected_at) VALUES(?,?,?) ON CONFLICT(symbol) DO UPDATE SET body=excluded.body,collected_at=excluded.collected_at',(series,json.dumps(parsed,ensure_ascii=False),now))
+            callback=getattr(self,'on_financial_update',None)
+            if callback:callback(series,now)
             return 86400
         if source=='yahoo':
             import yfinance
@@ -356,7 +358,7 @@ class Research:
             if snapshot:evidence.append(dict(kind='daily',label='지표 계산 기준 일봉',source=self.market.name,date=snapshot.get('day'),
                                             note='현재 룰은 이 일봉의 수치로 판단해요. 공시·거시정보는 아직 매매 조건에 자동 반영하지 않아요.'))
         except (ValueError,AttributeError):pass
-        related=[j for j in jobs if j['job'] in ('dart:rss','dart:'+symbol,'rss:'+symbol,'sec:'+symbol,'dart:codes','sec:codes')]
+        related=[j for j in jobs if j['job'] in ('dart:rss','dart:'+symbol,'financial:'+symbol,'rss:'+symbol,'sec:'+symbol,'dart:codes','sec:codes')]
         payload=dict(symbol=symbol,name=BY_SYMBOL[symbol]['name'],generated_at=now,enabled=self.enabled,
                      configured=dict(dart=bool(self.dart_key),fred=bool(self.fred_key),sec=bool(self.sec_agent)),
                      market_evidence=evidence,macro=macros,documents=documents,jobs=related,

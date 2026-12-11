@@ -132,3 +132,13 @@ class SignalPersistenceTests(unittest.TestCase):
     def test_persistent_lease_prevents_double_evaluation(self):
         with closing(self.accounts.connect()) as db,db:db.execute('UPDATE research_signal_current SET lease_until=?',(NOW+90,))
         with patch.object(self.service,'evaluate') as evaluate:self.service.step(NOW);evaluate.assert_not_called()
+
+    def test_new_financials_prioritize_reanalysis_and_recover_across_restart(self):
+        with closing(self.accounts.connect()) as db,db:
+            db.execute('UPDATE research_signal_current SET next_eval=?,evaluated_at=?',(NOW+600,NOW-10))
+            db.execute('INSERT INTO research_financials(symbol,body,collected_at) VALUES(?,?,?)',(self.symbol,'{}',NOW))
+        self.service.financial_updated(self.symbol,NOW)
+        with closing(self.accounts.connect()) as db:self.assertEqual(db.execute('SELECT next_eval FROM research_signal_current WHERE symbol=?',(self.symbol,)).fetchone()[0],-1)
+        with closing(self.accounts.connect()) as db,db:db.execute('UPDATE research_signal_current SET next_eval=?',(NOW+600,))
+        ResearchSignals(self.research,self.push)
+        with closing(self.accounts.connect()) as db:self.assertEqual(db.execute('SELECT next_eval FROM research_signal_current WHERE symbol=?',(self.symbol,)).fetchone()[0],-1)

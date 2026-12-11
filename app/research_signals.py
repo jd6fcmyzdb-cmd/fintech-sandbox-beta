@@ -108,6 +108,9 @@ def analyze(symbol,bars,series,financial,documents,now,expected_day):
             delta=float(a['value'])-float(b['value']);s=-1 if delta>=.3-1e-8 else 1 if delta<=-.2+1e-8 else 0;macro+=s;economic_count+=1
             fact('employment','macro','실업률의 3개월 변화',dict(value=float(a['value']),reference=float(b['value']),change_pp=round(delta,3),reference_date=b['observed_on']),s,'3개월 전보다 +0.3%p 이상 −1 / −0.2%p 이하 +1 · 경기침체 판정 공식 아님','FRED · UNRATE',a['observed_on'],'https://fred.stlouisfed.org/series/UNRATE')
     if economic_count<2:blocks.append('최신 FRED 경제지표 중 비교 가능한 항목 2개 이상이 필요해요.')
+    used={f['key'] for f in facts}
+    for key,label in [('rates','금리 변화'),('inflation','물가 상승률 변화'),('employment','실업률 변화')]:
+        if key not in used:warnings.append(label+' 비교에 필요한 관측이 부족하거나 오래돼 해당 점수에서 제외했어요.')
     if region=='KR':warnings.append('미국 금리·물가·고용을 국제 환경으로 사용해요. 국내 거시경제 전체를 반영하지 않아요.')
     fundamental=0;financial_ready=False
     if financial and financial.get('collected_at',now+1)<=now:
@@ -160,6 +163,13 @@ class ResearchSignals:
               );
             ''')
             for stock in CATALOG:db.execute('INSERT INTO research_signal_current(symbol) VALUES(?) ON CONFLICT(symbol) DO NOTHING',(stock['symbol'],))
+            # Also recover an update collected before a restart or during rollout.
+            dirty=[r[0] for r in db.execute('SELECT c.symbol FROM research_signal_current c JOIN research_financials f ON c.symbol=f.symbol WHERE f.collected_at>c.evaluated_at')]
+            for symbol in dirty:db.execute('UPDATE research_signal_current SET next_eval=-1 WHERE symbol=?',(symbol,))
+        self.research.on_financial_update=self.financial_updated
+
+    def financial_updated(self,symbol,now):
+        with closing(self.database.connect()) as db,db:db.execute('UPDATE research_signal_current SET next_eval=-1 WHERE symbol=?',(symbol,))
 
     def preference(self,user_id,enabled=None):
         with closing(self.database.connect()) as db,db:
@@ -207,7 +217,7 @@ class ResearchSignals:
             else:
                 report_id=db.execute('INSERT INTO research_reports(symbol,fingerprint,created,body,evidence) VALUES(?,?,?,?,?) RETURNING id',(symbol,fingerprint,now,json.dumps(result,ensure_ascii=False),json.dumps(evidence,ensure_ascii=False))).fetchone()[0]
                 db.execute('DELETE FROM research_reports WHERE symbol=? AND id NOT IN (SELECT id FROM research_reports WHERE symbol=? ORDER BY id DESC LIMIT 50)',(symbol,symbol))
-            db.execute('UPDATE research_signal_current SET report_id=?,evaluated_at=?,next_eval=?,lease_until=0 WHERE symbol=?',(report_id,now,now+600,symbol))
+            db.execute('UPDATE research_signal_current SET report_id=?,evaluated_at=?,next_eval=CASE WHEN next_eval<0 THEN ? ELSE ? END,lease_until=0 WHERE symbol=?',(report_id,now,now+15,now+600,symbol))
         return report_id,result
 
     def notify(self,symbol,report_id,result,now):
