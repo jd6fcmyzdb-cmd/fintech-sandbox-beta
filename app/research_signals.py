@@ -248,7 +248,8 @@ class ResearchSignals:
             from database import Database
             portfolio=Database(self.accounts.directory/f"portfolio-{user['id']}.sqlite3",f"fintech_user_{user['id']}",self.database.url)
             with closing(portfolio.connect()) as db:
-                if not db.execute('SELECT symbol FROM holdings WHERE symbol=?',(symbol,)).fetchone():continue
+                row = db.execute('SELECT * FROM holdings WHERE symbol=?',(symbol,)).fetchone()
+                if not row or dict(row).get('archived'):continue
             state=result['state'];fire=False
             with closing(self.database.connect()) as db,db:
                 db.execute('BEGIN IMMEDIATE')

@@ -74,6 +74,7 @@ class SharedMarket:
         self.next_attempt = 0
         self._cache_lock=threading.RLock()
         self._public_cache=None
+        self._bars_cache={}
         now = time.time() if now is None else now
         with closing(self.database.connect()) as db, db:
             db.executescript('''
@@ -274,9 +275,35 @@ class SharedMarket:
             rows=db.execute('SELECT day,price,high,low,volume,adjusted_close FROM market_bars WHERE symbol=? ORDER BY day',(symbol,)).fetchall()
         return [dict(row) for row in rows]
 
-    def _invalidate_cache(self,symbol):
+    def public_daily_history(self, symbol):
+        symbol = supported_symbol(symbol)
+        with self._cache_lock:
+            cached = self._bars_cache.get(symbol)
+            if cached and cached[0] > time.monotonic():
+                return cached[1]
+        rows = tuple(self.daily_history(symbol)[-750:])
+        with self._cache_lock:
+            self._bars_cache[symbol] = (time.monotonic() + 1, rows)
+        return rows
+
+    def public_snapshot(self, symbol):
+        symbol = supported_symbol(symbol)
+        for row in self._public_rows():
+            if row['symbol'] == symbol:
+                try:
+                    snap = json.loads(row['indicator_snapshot']) if row.get('indicator_snapshot') else None
+                    return snap if isinstance(snap, dict) else None
+                except (ValueError, TypeError):
+                    return None
+        return None
+
+    def _invalidate_cache(self,symbol=None):
         with self._cache_lock:
             self._public_cache=None
+            if symbol is None:
+                self._bars_cache.clear()
+            else:
+                self._bars_cache.pop(symbol, None)
 
     def _public_rows(self):
         # UI-only public market data. Actual alert/trade evaluation continues to
@@ -324,10 +351,20 @@ class SharedMarket:
                       'scheduled' if not eligible and row['eligible'] and now-row['received_at']<INTERVAL+60 and row['timestamp']>=market['opens_at'] else
                       'stale' if now - row['timestamp'] > 1800 or row['timestamp'] < market['opens_at'] else
                       'ready' if eligible else 'unconfirmed')
+            try:
+                snapshot = json.loads(row['indicator_snapshot']) if row.get('indicator_snapshot') else None
+            except (ValueError, TypeError):
+                snapshot = None
+            if not isinstance(snapshot, dict):
+                snapshot = None
+            indicators_ready = bool(snapshot and not snapshot.get('error') and all(snapshot.get(k) is not None for k in ('rsi', 'volume', 'drawdown', 'ma_distance')))
+            indicator_day = snapshot.get('day') if snapshot else None
             quotes.append(dict(symbol=symbol, mode='market', price=row['price'], timestamp=row['timestamp'],
                                received_at=row['received_at'], eligible=int(eligible), source=self.source,
                                status=status, market=market, next_quote_at=row['next_quote'], next_indicator_at=row['next_history'],
-                               error=row['error'], delay_seconds=max(0, now-row['timestamp']) if row['timestamp'] else None))
+                               error=row['error'], delay_seconds=max(0, now-row['timestamp']) if row['timestamp'] else None,
+                               indicators_ready=indicators_ready, indicator_day=indicator_day,
+                               history_error=row.get('history_error') or (snapshot.get('error') if snapshot else '') or ''))
             if not eligible:
                 skipped.append(symbol)
         stamp = max((row['received_at'] for row in rows), default=0)

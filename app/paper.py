@@ -215,7 +215,8 @@ class Paper:
                 if existing==set(symbols) and signature(json.loads(row['config']))==signature(config):
                     raise ValueError('같은 종목과 기준의 전략을 이미 운용 중입니다. 다른 기준으로 설정하세요.')
             for symbol in symbols:
-                if not db.execute('SELECT 1 FROM holdings WHERE symbol=?',(symbol,)).fetchone():
+                row = db.execute('SELECT * FROM holdings WHERE symbol=?',(symbol,)).fetchone()
+                if not row or dict(row).get('archived'):
                     raise ValueError('내 포트폴리오에 등록한 종목만 선택하세요.')
             now = time.time()
             strategy_id = db.execute('INSERT INTO paper_strategies(active_slot,created,config,enabled) VALUES(NULL,?,?,1) RETURNING id',

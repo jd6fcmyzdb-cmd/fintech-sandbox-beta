@@ -115,23 +115,30 @@ class SharedMarketTests(unittest.TestCase):
         with patch('shared_market.time.time', return_value=BASE):
             waiting = self.market.view(['005930'])['quotes'][0]
         self.assertEqual(waiting['status'], 'waiting')
+        self.assertFalse(waiting['indicators_ready'])
+        self.assertIsNone(waiting['indicator_day'])
+        self.assertFalse(waiting['history_error'])
         self.only_samsung_due()
         self.market.step(now=BASE)
         with patch('shared_market.time.time', return_value=BASE+1):
             ready = self.market.view(['005930'])['quotes'][0]
         self.assertEqual(ready['status'], 'ready')
         self.assertEqual(ready['market']['state'], 'open')
+        self.assertFalse(ready['indicators_ready'])
+        self.assertFalse(ready['history_error'])
         with patch('shared_market.time.time', return_value=BASE+1801):
             self.assertEqual(self.market.view(['005930'])['quotes'][0]['status'], 'stale')
             self.assertFalse(self.market.view(['005930'])['quotes'][0]['eligible'])
         with patch('shared_market.time.time', return_value=BASE+3661):
             self.assertEqual(self.market.view(['005930'])['quotes'][0]['status'], 'stale')
         with closing(self.accounts.connect()) as db, db:
-            db.execute('UPDATE market_symbols SET error=? WHERE symbol=?', ('fixture failure', '005930'))
+            db.execute('UPDATE market_symbols SET error=?,history_error=? WHERE symbol=?', ('fixture failure', 'history timeout', '005930'))
         with patch('shared_market.time.time', return_value=BASE+2):
             failed = self.market.view(['005930'])['quotes'][0]
         self.assertEqual(failed['status'], 'error')
         self.assertFalse(failed['eligible'])
+        self.assertFalse(failed['indicators_ready'])
+        self.assertTrue(failed['history_error'])
         holiday = datetime(2026,11,26,16,tzinfo=timezone.utc).timestamp()
         with closing(self.accounts.connect()) as db, db:
             db.execute('UPDATE market_symbols SET price=?,timestamp=?,received_at=? WHERE symbol=?', ('100',holiday-86400,holiday-86400,'AMD'))
@@ -167,6 +174,10 @@ class SharedMarketTests(unittest.TestCase):
         with closing(self.accounts.connect()) as db:
             self.assertEqual(db.execute('SELECT history_version FROM market_symbols WHERE symbol=?',('005930',)).fetchone()['history_version'],2)
         self.assertEqual(next(row for row in restarted.catalog() if row['symbol']=='005930')['indicators_ready'],True)
+        view_row = restarted.view(['005930'])['quotes'][0]
+        self.assertTrue(view_row['indicators_ready'])
+        self.assertEqual(view_row['indicator_day'], '2026-11-20')
+        self.assertFalse(view_row['history_error'])
         bars[-1]['high'] = None
         bars[-1]['low'] = None
         with closing(self.accounts.connect()) as db, db:

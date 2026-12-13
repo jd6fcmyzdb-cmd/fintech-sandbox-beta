@@ -157,7 +157,7 @@ class Research:
             from database import Database
             database=Database(self.accounts.directory/f'portfolio-{uid}.sqlite3',f'fintech_user_{uid}',self.database.url)
             with closing(database.connect()) as db:
-                try:symbols.update(r[0] for r in db.execute('SELECT symbol FROM holdings'))
+                try:symbols.update(r['symbol'] for r in db.execute('SELECT * FROM holdings') if not dict(r).get('archived'))
                 except Exception:
                     # A concurrently created account may not have its tables yet.
                     continue

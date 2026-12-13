@@ -129,7 +129,7 @@ def preview(app,data,symbol=None,today=None):
     if len(set(symbols))!=len(symbols):raise ValueError('종목을 중복 없이 선택하세요.')
     if len(symbols)>1 and config['params']['sell']['returns']['enabled']:raise ValueError('평단가 기준은 종목 하나로 테스트해 주세요.')
     with closing(app.db()) as db:
-        owned={r[0] for r in db.execute('SELECT symbol FROM holdings')}
+        owned={r['symbol'] for r in db.execute('SELECT * FROM holdings') if not dict(r).get('archived')}
     if not set(symbols)<=owned:raise ValueError('내 포트폴리오 종목만 테스트할 수 있어요.')
     result=replay(app,None,symbol,'history',today,draft_config=config,draft_symbols=symbols)
     result['draft']=True

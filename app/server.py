@@ -39,6 +39,7 @@ from chart_context import chart_context
 from rule_replay import replay as rule_replay, preview as rule_preview
 from rule_diagnostics import verify_rule_flow
 import presentation
+import signals
 from feedback import Feedback
 from sheets_sync import SheetsSync
 from research import Research
@@ -151,7 +152,7 @@ class App:
                 );
             """)
             for table, fields in {
-                'holdings': [('average_currency', "TEXT NOT NULL DEFAULT ''"), ('average_estimated', 'INTEGER NOT NULL DEFAULT 0')],
+                'holdings': [('average_currency', "TEXT NOT NULL DEFAULT ''"), ('average_estimated', 'INTEGER NOT NULL DEFAULT 0'), ('archived', 'INTEGER NOT NULL DEFAULT 0')],
                 'rules': [('config', "TEXT NOT NULL DEFAULT ''"), ('rearmed_from', 'INTEGER'), ('group_id', "TEXT NOT NULL DEFAULT ''")],
                 'quotes': [('received_at', 'REAL NOT NULL DEFAULT 0'),
                            ('eligible', 'INTEGER NOT NULL DEFAULT 1'), ('source', "TEXT NOT NULL DEFAULT 'legacy'")],
@@ -193,13 +194,13 @@ class App:
             raise ValueError('같은 종목이 중복되었습니다.')
         with closing(self.db()) as db, db:
             db.execute('BEGIN IMMEDIATE')
-            existing = {row[0] for row in db.execute('SELECT symbol FROM holdings')}
+            existing = {row[0] for row in db.execute('SELECT symbol FROM holdings WHERE archived=0')}
             if len(existing | set(symbols)) > 100:
                 raise ValueError('등록 종목은 계정당 최대 100개입니다.')
             # Ignore legacy browser payload amounts; never reintroduce removed data.
-            db.executemany('INSERT INTO holdings(symbol,name,average,quantity,average_currency,average_estimated) '
-                           "VALUES(?,?,NULL,NULL,'',0) ON CONFLICT(symbol) DO UPDATE SET "
-                           "name=excluded.name,average=NULL,quantity=NULL,average_currency='',average_estimated=0",
+            db.executemany('INSERT INTO holdings(symbol,name,average,quantity,average_currency,average_estimated,archived) '
+                           "VALUES(?,?,NULL,NULL,'',0,0) ON CONFLICT(symbol) DO UPDATE SET "
+                           "name=excluded.name,average=NULL,quantity=NULL,average_currency='',average_estimated=0,archived=0",
                            [(symbol, STOCKS[symbol]) for symbol in symbols])
 
     def save_holdings(self, rows):
@@ -226,17 +227,34 @@ class App:
                               number(row.get('quantity'), '수량', True),currency,int(bool(row.get('average_estimated',old['average_estimated'] if same_average else False)))))
         with closing(self.db()) as db, db:
             db.execute('BEGIN IMMEDIATE')
-            existing = {row[0] for row in db.execute('SELECT symbol FROM holdings')}
+            existing = {row[0] for row in db.execute('SELECT symbol FROM holdings WHERE archived=0')}
             if len(existing | symbols) > 50:
                 raise ValueError('보유 종목은 계정당 최대 50개입니다.')
-            db.executemany('INSERT INTO holdings(symbol,name,average,quantity,average_currency,average_estimated) VALUES(?,?,?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET '
-                           'name=excluded.name, average=excluded.average, quantity=excluded.quantity,average_currency=excluded.average_currency,average_estimated=excluded.average_estimated', validated)
+            db.executemany('INSERT INTO holdings(symbol,name,average,quantity,average_currency,average_estimated,archived) VALUES(?,?,?,?,?,?,0) ON CONFLICT(symbol) DO UPDATE SET '
+                           'name=excluded.name, average=excluded.average, quantity=excluded.quantity,average_currency=excluded.average_currency,average_estimated=excluded.average_estimated,archived=0', validated)
+
+    def remove_holding(self, symbol):
+        symbol = supported_symbol(symbol)
+        with closing(self.db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            if not db.execute('SELECT 1 FROM holdings WHERE symbol=? AND archived=0', (symbol,)).fetchone():
+                raise ValueError('보유 종목 목록에 없는 종목이에요.')
+            if db.execute('SELECT 1 FROM rules WHERE symbol=? AND enabled=1', (symbol,)).fetchone():
+                raise ValueError('감시 중인 이전 알림 규칙이 있어 제외할 수 없어요. 먼저 해당 규칙을 중지해 주세요.')
+            if db.execute(
+                'SELECT 1 FROM paper_positions p JOIN paper_strategies s ON s.id=p.strategy_id '
+                'WHERE p.symbol=? AND (s.enabled=1 OR s.active_slot=1)',
+                (symbol,),
+            ).fetchone():
+                raise ValueError('감시 중인 룰이나 가상 매매가 있어 제외할 수 없어요. 먼저 해당 룰을 중지해 주세요.')
+            db.execute('UPDATE holdings SET archived=1 WHERE symbol=?', (symbol,))
+        return dict(symbol=symbol, removed=True)
 
     def save_rule(self, data):
         symbol, kind = supported_symbol(data['symbol']), data['kind']
         with closing(self.db()) as db, db:
             db.execute('BEGIN IMMEDIATE')
-            holding = db.execute('SELECT * FROM holdings WHERE symbol=?', (symbol,)).fetchone()
+            holding = db.execute('SELECT * FROM holdings WHERE symbol=? AND archived=0', (symbol,)).fetchone()
             if not holding:
                 raise ValueError('보유 종목을 먼저 등록하세요.')
             config = ''
@@ -275,7 +293,7 @@ class App:
             db.execute('BEGIN IMMEDIATE')
             prepared, missing_average = [], []
             for symbol in symbols:
-                holding = db.execute('SELECT * FROM holdings WHERE symbol=?', (symbol,)).fetchone()
+                holding = db.execute('SELECT * FROM holdings WHERE symbol=? AND archived=0', (symbol,)).fetchone()
                 if not holding:
                     raise ValueError('선택한 종목이 내 포트폴리오에 없습니다. 종목 목록을 다시 확인하세요.')
                 if kind in ('stop', 'profit') and not holding['average']:
@@ -321,7 +339,7 @@ class App:
     def indicator_data(self, symbol):
         symbol = supported_symbol(symbol)
         with closing(self.db()) as db:
-            if not db.execute('SELECT 1 FROM holdings WHERE symbol=?', (symbol,)).fetchone():
+            if not db.execute('SELECT 1 FROM holdings WHERE symbol=? AND archived=0', (symbol,)).fetchone():
                 raise ValueError('보유 종목을 먼저 등록하세요.')
         if self.demo or not callable(getattr(type(self.market), 'indicator_snapshot', None)):
             raise ValueError('실제 일봉 시세를 연결해 주세요.')
@@ -342,7 +360,7 @@ class App:
                 return prior['id']  # A retry or double-click cannot create duplicate subscriptions.
             if db.execute('SELECT count(*) FROM rules WHERE enabled=1').fetchone()[0] >= 100:
                 raise ValueError('활성 룰은 최대 100개입니다.')
-            holding = db.execute('SELECT * FROM holdings WHERE symbol=?', (rule['symbol'],)).fetchone()
+            holding = db.execute('SELECT * FROM holdings WHERE symbol=? AND archived=0', (rule['symbol'],)).fetchone()
             if not holding:
                 raise ValueError('보유 종목을 먼저 등록하세요.')
             if rule['kind'] == 'indicators':
@@ -450,7 +468,7 @@ class App:
         if source not in ('market', 'sample'):
             raise ValueError('시세 종류를 선택하세요.')
         with closing(self.db()) as db:
-            holding = db.execute('SELECT * FROM holdings WHERE symbol=?', (symbol,)).fetchone()
+            holding = db.execute('SELECT * FROM holdings WHERE symbol=? AND archived=0', (symbol,)).fetchone()
         if not holding:
             raise ValueError('보유 종목을 먼저 등록하세요.')
         _, threshold = rule_values(data, holding)
@@ -558,6 +576,8 @@ class App:
             result = {}
             for table in ('holdings', 'rules', 'alerts', 'quotes'):
                 query = 'SELECT * FROM ' + table
+                if table == 'holdings':
+                    query = 'SELECT * FROM holdings WHERE archived=0'
                 if table == 'rules':
                     query = 'SELECT rules.*,EXISTS(SELECT 1 FROM alerts WHERE alerts.rule_id=rules.id) AS fulfilled FROM rules'
                 if table == 'alerts':
@@ -575,7 +595,7 @@ class App:
         now = time.time() if now is None else now
         start = now-7*86400
         with closing(self.db()) as db:
-            holdings = db.execute('SELECT count(*) FROM holdings').fetchone()[0]
+            holdings = db.execute('SELECT count(*) FROM holdings WHERE archived=0').fetchone()[0]
             active = db.execute('SELECT count(*) FROM rules WHERE enabled=1').fetchone()[0]
             new_rules = db.execute('SELECT count(*) FROM rules WHERE created>=?',(start,)).fetchone()[0]
             alerts = db.execute("SELECT count(*) FROM alerts WHERE created>=? AND mode='market'",(start,)).fetchone()[0]
@@ -771,6 +791,7 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(self.server.market, SharedMarket):
                 result['rule_monitoring']=self.server.market.rule_states(result['rules'],result['alerts'],result['monitoring'])
             result['paper'] = self.server.portfolio(user['id']).paper.state()
+            self.server.attach_paper_live(result['paper'])
             if result['paper'].get('events'):
                 result['paper']['push'] = self.server.push.alert_states(user['id'],[PUSH_BASE+e['id'] for e in result['paper']['events']])
             self.reply(result)
@@ -870,6 +891,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(self.server.research_signals.preference(user['id'],data['enabled']))
             if self.path == '/api/holdings':
                 app.save_symbols(data['rows'])
+            elif self.path == '/api/holdings/remove':
+                return self.reply(app.remove_holding(data.get('symbol')))
             elif self.path == '/api/rule-feedback':
                 if not self.server.limits.allow(('feedback',user['id']),20,3600):return self.reply({'error':'설문은 시간당 20회까지 보낼 수 있어요.'},429)
                 return self.reply(app.feedback.save(data))
@@ -953,6 +976,7 @@ class Handler(BaseHTTPRequestHandler):
                 app.cancel_rule_batch(data)
             elif self.path == '/api/paper/state':
                 result=app.paper.state(data.get('id'),data.get('before'))
+                self.server.attach_paper_live(result)
                 result['push']=self.server.push.alert_states(user['id'],[PUSH_BASE+e['id'] for e in result.get('events',[])])
                 return self.reply(result)
             elif self.path == '/api/rules/rearm':
@@ -977,7 +1001,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('테스트 시세는 테스트 모드에서만 사용할 수 있습니다.')
                 symbol = data['symbol']
                 with closing(app.db()) as db:
-                    if not db.execute('SELECT 1 FROM holdings WHERE symbol=?', (symbol,)).fetchone():
+                    if not db.execute('SELECT 1 FROM holdings WHERE symbol=? AND archived=0', (symbol,)).fetchone():
                         raise ValueError('등록 종목을 선택하세요.')
                 app.evaluate(symbol, dict(price=number(data['price'], '테스트 가격'), timestamp=time.time()))
             elif self.path == '/api/check':
@@ -1109,6 +1133,41 @@ class SandboxServer(ThreadingHTTPServer):
             with self.portfolio_lock:self.portfolio_initializing.discard(user_id)
             self.portfolio_init_slot.release()
 
+    def attach_paper_live(self, paper_state):
+        if not isinstance(self.market, SharedMarket) or not paper_state:
+            return
+        strategy = paper_state.get('strategy')
+        positions = paper_state.get('positions')
+        if not strategy or not positions:
+            return
+        config = strategy.get('config') or {}
+        quotes = {q['symbol']: q for q in self.market.view(p['symbol'] for p in positions)['quotes']}
+        simulate = bool(config.get('simulate'))
+        ref_average = None
+        if not simulate and config.get('reference_average'):
+            try:
+                ref_average = Decimal(str(config['reference_average']))
+            except (InvalidOperation, ValueError, TypeError):
+                ref_average = None
+        for p in positions:
+            sym = p['symbol']
+            avg = ref_average
+            if simulate:
+                try:
+                    qty = Decimal(str(p.get('quantity', '0')))
+                    cost = Decimal(str(p.get('cost', '0')))
+                    avg = (cost / qty) if qty > 0 else None
+                except (InvalidOperation, ValueError, TypeError):
+                    avg = None
+            p['live'] = signals.live_comparison(
+                config,
+                self.market.public_daily_history(sym),
+                snapshot=self.market.public_snapshot(sym),
+                quote=quotes.get(sym),
+                average=avg,
+                currency=BY_SYMBOL.get(sym, {}).get('currency', 'USD'),
+            )
+
     def queue_alerts(self, user):
         if not self.push.enabled:
             return
@@ -1165,7 +1224,7 @@ class SandboxServer(ThreadingHTTPServer):
             try:app = self.portfolio(user['id'])
             except PortfolioBusy:continue
             with closing(app.db()) as db:
-                holding = db.execute('SELECT 1 FROM holdings WHERE symbol=?', (symbol,)).fetchone()
+                holding = db.execute('SELECT 1 FROM holdings WHERE symbol=? AND archived=0', (symbol,)).fetchone()
             if holding:
                 if quote.get('event') == 'daily':
                     app.evaluate_indicators(symbol, quote['snapshot'])

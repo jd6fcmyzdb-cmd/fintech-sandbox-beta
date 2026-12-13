@@ -280,3 +280,205 @@ def decision(params, snapshot, bars):
     if None in hits:
         readings['reason'] = '선택한 조건의 이전·현재 일봉이 모두 준비될 때까지 기다려요.'
     return *hits, readings
+
+
+def live_comparison(config, bars, snapshot=None, quote=None, average=None, currency='KRW'):
+    """UI-only comparison of latest daily/quote observations vs user criteria."""
+    if not isinstance(config, dict):
+        return None
+
+    def fmt(val):
+        if val is None or not isfinite(val):
+            return '—'
+        return f'{round(val):,}원' if currency == 'KRW' else f'${val:,.2f}'
+
+    snap_day = snapshot.get('day') if isinstance(snapshot, dict) else None
+    rows = [bar for bar in (bars or ()) if not snap_day or bar['day'] <= snap_day]
+    prices = []
+    for row in rows:
+        try:
+            px = float(row['price'])
+            if not isfinite(px) or px <= 0:
+                raise ValueError()
+            prices.append(px)
+        except (KeyError, ValueError, TypeError, OverflowError):
+            rows = []
+            prices = []
+            break
+
+    latest_day = rows[-1]['day'] if rows else None
+    latest_close = prices[-1] if prices else None
+    quote_price = None
+    if quote and quote.get('price') is not None:
+        try:
+            qp = float(quote['price'])
+            if isfinite(qp) and qp > 0:
+                quote_price = qp
+        except (ValueError, TypeError, OverflowError):
+            pass
+
+    model = config.get('model')
+    params = config.get('params', {})
+    sides = []
+
+    def eval_tech(c, side_dir, trend, end):
+        p = prices[:end]
+        compare = (lambda a, b: a > b) if side_dir == 'rise' else (lambda a, b: a < b)
+        items = []
+        if c.get('price_ma', {}).get('enabled'):
+            period = c['price_ma']['period']
+            target = f"종가 {'>' if side_dir == 'rise' else '<'} {period}일 평균"
+            if len(p) >= period:
+                mean = sum(p[-period:]) / period
+                items.append(dict(metric='price_ma', label=f'{period}일 평균선 (SMA)', current=f'종가 {fmt(p[-1])} · 평균 {fmt(mean)}', target=target, met=compare(p[-1], mean), basis='daily', as_of_day=latest_day))
+            else:
+                items.append(dict(metric='price_ma', label=f'{period}일 평균선 (SMA)', current=f'일봉 {len(p)}/{period}일 수집 중', target=target, met=None, basis='daily', as_of_day=latest_day))
+        if c.get('rsi', {}).get('enabled'):
+            threshold = c['rsi']['value']
+            target = f"{threshold:g}점 {'이상' if side_dir == 'rise' else '이하'}"
+            val = _rsi(p)
+            if val is not None:
+                items.append(dict(metric='rsi', label='주가 온도 (RSI 14)', current=f'{val:.1f}점', target=target, met=(val >= threshold if side_dir == 'rise' else val <= threshold), basis='daily', as_of_day=latest_day))
+            else:
+                items.append(dict(metric='rsi', label='주가 온도 (RSI 14)', current=f'일봉 {len(p)}/15일 수집 중', target=target, met=None, basis='daily', as_of_day=latest_day))
+        if c.get('ma_cross', {}).get('enabled'):
+            fast, slow = c['ma_cross']['fast'], c['ma_cross']['slow']
+            target = f"{fast}일 평균 {'>' if side_dir == 'rise' else '<'} {slow}일 평균"
+            if len(p) >= slow:
+                f_avg, s_avg = sum(p[-fast:]) / fast, sum(p[-slow:]) / slow
+                items.append(dict(metric='ma_cross', label=f'평균선 배열 ({fast}일·{slow}일)', current=f'{fast}일 {fmt(f_avg)} · {slow}일 {fmt(s_avg)}', target=target, met=compare(f_avg, s_avg), basis='daily', as_of_day=latest_day))
+            else:
+                items.append(dict(metric='ma_cross', label=f'평균선 배열 ({fast}일·{slow}일)', current=f'일봉 {len(p)}/{slow}일 수집 중', target=target, met=None, basis='daily', as_of_day=latest_day))
+        if c.get('volume', {}).get('enabled'):
+            ratio_target = c['volume']['ratio']
+            target = f'{ratio_target:g}배 이상'
+            ratio = None
+            if end >= 21:
+                try:
+                    volumes = [float(r['volume']) for r in rows[end - 21:end]]
+                    if not any(not isfinite(v) or v < 0 for v in volumes) and sum(volumes[:-1]) > 0:
+                        ratio = volumes[-1] / (sum(volumes[:-1]) / 20)
+                except (KeyError, ValueError, TypeError, OverflowError):
+                    ratio = None
+            if ratio is not None:
+                items.append(dict(metric='volume', label='거래량 배수 (20일 평균)', current=f'{ratio:.2f}배', target=target, met=ratio >= ratio_target, basis='daily', as_of_day=latest_day))
+            else:
+                items.append(dict(metric='volume', label='거래량 배수 (20일 평균)', current=f'일봉 {end}/21일 수집 중', target=target, met=None, basis='daily', as_of_day=latest_day))
+        if c.get('adx', TREND_DEFAULT).get('enabled'):
+            adx_target = c['adx']['value']
+            target = f"ADX {adx_target:g} 이상 · " + ('+DI > −DI' if side_dir == 'rise' else '−DI > +DI')
+            dmi = trend[end - 1] if trend and end > 0 else None
+            if dmi is not None:
+                items.append(dict(metric='adx', label='추세 강도·방향 (ADX 14)', current=f"ADX {dmi['adx']:.1f} (+DI {dmi['plus_di']:.1f} / −DI {dmi['minus_di']:.1f})", target=target, met=dmi['adx'] >= adx_target and compare(dmi['plus_di'], dmi['minus_di']), basis='daily', as_of_day=latest_day))
+            else:
+                items.append(dict(metric='adx', label='추세 강도·방향 (ADX 14)', current='고가·저가 포함 28일 일봉 준비 중', target=target, met=None, basis='daily', as_of_day=latest_day))
+        return items
+
+    if model in ('trade_rule', 'signals'):
+        side_specs = (
+            [('buy', '매수 조건', params.get('buy', {}).get('direction', 'rise')),
+             ('sell', '매도 조건', params.get('sell', {}).get('direction', 'fall'))]
+            if model == 'trade_rule' else
+            [('rise', '상승 신호', 'rise'), ('fall', '하락 신호', 'fall')]
+        )
+        need_adx = any(params.get(k, {}).get('enabled') and params[k].get('adx', TREND_DEFAULT).get('enabled') for k, _, _ in side_specs)
+        trend = _dmi(rows) if rows and need_adx else None
+        for side_key, label, side_dir in side_specs:
+            c = params.get(side_key, {})
+            if not c.get('enabled'):
+                continue
+            checks = eval_tech(c, side_dir, trend, len(rows))
+            has_tech = bool(checks)
+            tech_met_now = bool(checks and all(item['met'] is True for item in checks))
+            already_met_prev = False
+            if has_tech and len(rows) >= 2:
+                prev_checks = eval_tech(c, side_dir, trend, len(rows) - 1)
+                already_met_prev = bool(prev_checks and all(item['met'] is True for item in prev_checks))
+            ret_met_now = False
+            if model == 'trade_rule' and side_key == 'sell' and c.get('returns', {}).get('enabled'):
+                band = c['returns']
+                pct_parts = []
+                if band.get('profit_enabled'):
+                    pct_parts.append(f"+{band['take_profit']:g}%")
+                if band.get('loss_enabled'):
+                    pct_parts.append(f"−{band['stop_loss']:g}%")
+                target_pct = ' / '.join(pct_parts)
+                avg_val = float(average) if average is not None and float(average) > 0 else None
+                if avg_val is not None:
+                    px_targets = []
+                    if band.get('profit_enabled'):
+                        px_targets.append(fmt(avg_val * (1 + band['take_profit'] / 100)))
+                    if band.get('loss_enabled'):
+                        px_targets.append(fmt(avg_val * (1 - band['stop_loss'] / 100)))
+                    ret_target = f"{target_pct} ({' / '.join(px_targets)})"
+                else:
+                    ret_target = f'{target_pct} (평단가·가상 체결가 필요)'
+                if avg_val is not None and quote_price is not None:
+                    hit, info = return_match(c, quote_price, average)
+                    pct = info['return_pct']
+                    sign = '+' if pct >= 0 else '−'
+                    ret_current = f"{sign}{abs(pct):.2f}% ({fmt(quote_price)} / 평단 {fmt(avg_val)})"
+                    ret_met = bool(hit)
+                    ret_met_now = ret_met
+                elif quote_price is not None:
+                    ret_current = f"시세 {fmt(quote_price)} · " + ('가상 보유 없음 (체결 후 계산)' if config.get('simulate') else '평단가 미설정')
+                    ret_met = None
+                else:
+                    ret_current = '최신 시세·평단가 대기 중'
+                    ret_met = None
+                checks.append(dict(metric='returns', label='평단가 대비 수익·손실', current=ret_current, target=ret_target, met=ret_met, basis='quote', as_of_ts=quote.get('timestamp') if quote else None))
+            all_met_now = (tech_met_now or ret_met_now) if (has_tech and model == 'trade_rule' and side_key == 'sell' and c.get('returns', {}).get('enabled')) else (tech_met_now if has_tech else ret_met_now)
+            sides.append(dict(
+                side=side_key, label=label, all_met_now=all_met_now,
+                already_met_prev=bool(has_tech and tech_met_now and already_met_prev and not ret_met_now),
+                checks=checks,
+            ))
+    elif model in ('rsi', 'ma_cross', 'price_ma'):
+        if model == 'rsi':
+            val = _rsi(prices)
+            prev_val = _rsi(prices[:-1]) if len(prices) >= 16 else None
+            for side_key, label, op_text, cmp_fn in (('buy', '매수 조건', '이하', lambda v, t: v <= t), ('sell', '매도 조건', '이상', lambda v, t: v >= t)):
+                th = params[side_key]
+                met = cmp_fn(val, th) if val is not None else None
+                prev_met = bool(prev_val is not None and cmp_fn(prev_val, th))
+                sides.append(dict(
+                    side=side_key, label=label, all_met_now=bool(met),
+                    already_met_prev=bool(met and prev_met),
+                    checks=[dict(metric='rsi', label='주가 온도 (RSI 14)', current=f'{val:.1f}점' if val is not None else f'일봉 {len(prices)}/15일 수집 중', target=f'{th:g}점 {op_text}', met=met, basis='daily', as_of_day=latest_day)],
+                ))
+        elif model == 'ma_cross':
+            fast, slow = params['fast'], params['slow']
+            f_now = sum(prices[-fast:]) / fast if len(prices) >= slow else None
+            s_now = sum(prices[-slow:]) / slow if len(prices) >= slow else None
+            f_prev = sum(prices[-fast - 1:-1]) / fast if len(prices) >= slow + 1 else None
+            s_prev = sum(prices[-slow - 1:-1]) / slow if len(prices) >= slow + 1 else None
+            for side_key, label, gt in (('buy', '매수 조건', True), ('sell', '매도 조건', False)):
+                met = (f_now > s_now if gt else f_now < s_now) if f_now is not None else None
+                prev_met = bool(f_prev is not None and (f_prev > s_prev if gt else f_prev < s_prev))
+                sides.append(dict(
+                    side=side_key, label=label, all_met_now=bool(met), already_met_prev=bool(met and prev_met),
+                    checks=[dict(metric='ma_cross', label=f'평균선 배열 ({fast}일·{slow}일)', current=f'{fast}일 {fmt(f_now)} · {slow}일 {fmt(s_now)}' if f_now is not None else f'일봉 {len(prices)}/{slow}일 수집 중', target=f"{fast}일 {'>' if gt else '<'} {slow}일", met=met, basis='daily', as_of_day=latest_day)],
+                ))
+        else:
+            period = params['period']
+            m_now = sum(prices[-period:]) / period if len(prices) >= period else None
+            m_prev = sum(prices[-period - 1:-1]) / period if len(prices) >= period + 1 else None
+            for side_key, label, gt in (('buy', '매수 조건', True), ('sell', '매도 조건', False)):
+                met = (prices[-1] > m_now if gt else prices[-1] < m_now) if m_now is not None else None
+                prev_met = bool(m_prev is not None and (prices[-2] > m_prev if gt else prices[-2] < m_prev))
+                sides.append(dict(
+                    side=side_key, label=label, all_met_now=bool(met), already_met_prev=bool(met and prev_met),
+                    checks=[dict(metric='price_ma', label=f'{period}일 평균선 (SMA)', current=f'종가 {fmt(prices[-1])} · 평균 {fmt(m_now)}' if m_now is not None else f'일봉 {len(prices)}/{period}일 수집 중', target=f"종가 {'>' if gt else '<'} {period}일 평균", met=met, basis='daily', as_of_day=latest_day)],
+                ))
+
+    return dict(
+        bar_day=latest_day,
+        bar_close=latest_close,
+        bar_as_of=snapshot.get('as_of') if isinstance(snapshot, dict) and snapshot.get('day') == latest_day else None,
+        quote_price=quote_price,
+        quote_as_of=quote.get('timestamp') if quote else None,
+        next_indicator_at=quote.get('next_indicator_at') if quote else None,
+        next_quote_at=quote.get('next_quote_at') if quote else None,
+        sides=sides,
+    )
+
