@@ -22,6 +22,8 @@ def rule_status(rule, market, workers, fulfilled=False, now=None):
         return status('stopped','감시 종료','중지된 규칙이에요. 다시 등록하면 새 시세부터 확인해요.')
     if rule['mode'] != 'market':
         return status('test','테스트 규칙','실제 시장 시세를 감시하는 규칙이 아니에요.')
+    if market.get('quote',{}).get('market',{}).get('state')=='preparing':
+        return status('waiting','거래 시간 준비 중','저장된 자료를 표시하고 있어요. 거래 시간 확인이 끝나기 전에는 조건 충족으로 처리하지 않아요.')
     if any(name in workers and (not workers[name]['healthy'] or workers[name].get('retrying')) for name in ('market','reconcile')):
         return status('waiting','감시 복구 중','서버 감시 작업을 재시도하고 있어요. 확인하지 못한 조건을 충족으로 처리하지 않아요.')
     if daily:

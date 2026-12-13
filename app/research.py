@@ -361,7 +361,7 @@ class Research:
                                    stale=bool(latest and now-latest['last_seen']>86400)))
         evidence=[]
         try:
-            q=self.market.quote(symbol);evidence.append(dict(kind='price',label='저장된 종목 가격',value=q['price'],source=self.market.name,
+            q=(self.market.view([symbol])['quotes'][0] if hasattr(self.market,'view') else self.market.quote(symbol));evidence.append(dict(kind='price',label='저장된 종목 가격',value=q['price'],source=self.market.name,
                 observed_at=q.get('timestamp'),collected_at=q.get('received_at'),eligible=bool(q.get('eligible')),
                 url='https://finance.yahoo.com/quote/'+BY_SYMBOL[symbol]['ticker']+'/' if getattr(self.market,'source','')=='yahoo' else 'https://apiportal.koreainvestment.com/'))
         except (ValueError,AttributeError):pass

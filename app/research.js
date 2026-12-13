@@ -8,14 +8,14 @@
  const pct=(v,unit='%')=>v===null||v===undefined?'평가 대기':(v>0?'+':'')+Number(v).toLocaleString('ko-KR',{maximumFractionDigits:2})+unit;
  function forwardSummary(f){return !f?'성과 기록 준비 중':f.total?`방향 신호 ${f.total}건 누적 · 기간이 지난 기록만 평가해요.`:'성과 검증 시작 · 아직 관측된 상승·하락 신호가 없어요.';}
  function mount(fetchData,generation,savePreference){
-  const el=id=>document.getElementById(id),panel=el('research-panel');let token=0,loaded=false,pendingSymbol='';
+  const el=id=>document.getElementById(id),panel=el('research-panel'),cache=new Map();let token=0,loaded=false,pendingSymbol='';
   function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
   function link(label,url){const safe=safeUrl(url);if(!safe)return node('span',label);const a=node('a',label);a.href=safe;a.target='_blank';a.rel='noopener noreferrer';return a;}
   function details(title,lines){const d=node('details',undefined,'research-detail');d.append(node('summary',title));for(const text of lines)d.append(node('p',text));return d;}
   function renderAnalysis(a){
    el('research-signal').dataset.signal=a.state||'hold';
    const coverage=a.coverage||{},count=Object.values(coverage).filter(Boolean).length;
-   el('research-score').textContent=a.score===undefined?'자료 준비 중':`관측 점수 ${a.score>0?'+':''}${a.score} · 자료 범위 ${count}/4`;
+   el('research-score').textContent=a.score===undefined?'자료 준비 중':`참고 점수 ${a.score>0?'+':''}${a.score} · 자료 4종류 중 ${count}종류 확인`;
    el('research-signal-date').textContent=a.day?`완료 일봉 ${a.day} · 최근 점검 ${stamp(a.evaluated_at||a.generated_at)} · ${a.version}`:'서버가 저장된 자료로 순서대로 분석해요.';
    el('research-coverage').textContent=(a.blocks||[]).length?a.blocks.slice(0,2).join(' '):!coverage.disclosure?'공시 실적 미반영 · 시세·시장·거시 기준의 부분 분석이에요.':'시세·시장·거시·공시 실적을 반영했어요.';
    const summary=el('research-signal-summary');summary.replaceChildren();
@@ -82,10 +82,11 @@
    for(const job of data.jobs)status.append(node('p',job.job+' · 최근 성공 '+stamp(job.last_success)+(job.error?' · '+job.error:'')));
    for(const text of data.limitations)status.append(node('p',text));
   }
-  async function load(){const seq=++token,account=generation(),symbol=el('research-symbol').value;if(!symbol)return;el('research-status').textContent='저장된 근거를 불러오는 중이에요…';el('research-load').disabled=true;el('research-signal').hidden=true;el('research-price').replaceChildren();el('research-documents').replaceChildren();
-   try{const data=await fetchData(symbol);if(seq===token&&account===generation()){render(data);loaded=true;}}
-   catch(error){if(seq===token&&account===generation())el('research-status').textContent='근거 조회를 마치지 못했어요. '+error.message;}
-   finally{if(seq===token)el('research-load').disabled=false;}
+  async function load(){const seq=++token,account=generation(),symbol=el('research-symbol').value;if(!symbol)return;const saved=cache.get(symbol);if(saved)render(saved);else{el('research-signal').hidden=true;el('research-price').replaceChildren();el('research-documents').replaceChildren();}el('research-status').textContent=saved?'이전에 확인한 자료를 표시하고 새 자료를 확인하고 있어요.':'저장된 근거를 불러오는 중이에요…';el('research-load').disabled=true;
+   const started=Date.now(),timer=setInterval(()=>{if(seq===token&&account===generation()&&Date.now()-started>5000)el('research-status').textContent=(saved?'이전 자료를 유지하고 있어요. ':'')+'조회가 지연되고 있어요 · '+Math.floor((Date.now()-started)/1000)+'초 경과. 서버가 준비되면 다시 불러올 수 있어요.';},1000);
+   try{const data=await fetchData(symbol);if(seq===token&&account===generation()){cache.set(symbol,data);render(data);loaded=true;}}
+   catch(error){if(seq===token&&account===generation())el('research-status').textContent=(saved?'이전 자료를 표시하고 있어요. 갱신을 마치지 못했어요. ':'근거 조회를 마치지 못했어요. ')+error.message;}
+   finally{clearInterval(timer);if(seq===token)el('research-load').disabled=false;}
   }
   panel.addEventListener('toggle',()=>{if(panel.open&&!loaded)void load();});el('research-load').onclick=()=>void load();el('research-symbol').onchange=()=>{loaded=false;void load();};
   el('research-signal-save').onclick=async()=>{if(!savePreference)return;const account=generation(),button=el('research-signal-save');button.disabled=true;
@@ -94,7 +95,7 @@
    finally{button.disabled=false;}
   };
   function openSymbol(symbol){pendingSymbol=symbol;const select=el('research-symbol');if(!Array.from(select.options).some(o=>o.value===symbol))return;pendingSymbol='';select.value=symbol;loaded=false;const wasOpen=panel.open;panel.open=true;if(wasOpen)void load();}
-  return {openSymbol,setStocks(stocks){const selected=el('research-symbol').value;el('research-symbol').replaceChildren(...stocks.map(s=>new Option(s.name+' · '+s.symbol,s.symbol)));if(stocks.some(s=>s.symbol===selected))el('research-symbol').value=selected;if(pendingSymbol)openSymbol(pendingSymbol);},reset(){token++;loaded=false;pendingSymbol='';panel.open=false;for(const id of ['research-price','research-macro','research-documents','research-sources','research-signal-summary','research-signal-cautions','research-signal-facts','research-signal-history','research-forward'])el(id).replaceChildren();for(const id of ['research-status','research-note','research-decision','research-reference','research-score','research-signal-date','research-coverage','research-method','research-signal-push-note'])el(id).textContent='';el('research-signal-push').checked=false;el('research-load').disabled=false;}};
+  return {openSymbol,setStocks(stocks){const selected=el('research-symbol').value;el('research-symbol').replaceChildren(...stocks.map(s=>new Option(s.name+' · '+s.symbol,s.symbol)));if(stocks.some(s=>s.symbol===selected))el('research-symbol').value=selected;if(pendingSymbol)openSymbol(pendingSymbol);},reset(){token++;cache.clear();loaded=false;pendingSymbol='';panel.open=false;for(const id of ['research-price','research-macro','research-documents','research-sources','research-signal-summary','research-signal-cautions','research-signal-facts','research-signal-history','research-forward'])el(id).replaceChildren();for(const id of ['research-status','research-note','research-decision','research-reference','research-score','research-signal-date','research-coverage','research-method','research-signal-push-note'])el(id).textContent='';el('research-signal-push').checked=false;el('research-load').disabled=false;}};
  }
  const api={mount,safeUrl,deltaText,valueText,pct,forwardSummary};if(typeof module!=='undefined')module.exports=api;else root.ResearchEvidence=api;
 })(typeof window==='undefined'?{}:window);

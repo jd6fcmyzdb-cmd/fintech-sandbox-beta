@@ -35,6 +35,13 @@
   }
   function crossedEvents(points,events,through,seen){return events.filter(e=>eventIndex(points,e)<=through&&!seen.has(e.id));}
   function comparisonAt(data,index){const p=data.points[index];if(!p?.account||!p.buy_hold)return null;return {strategy:Number(p.account.return_pct),hold:Number(p.buy_hold.return_pct),difference:Number(p.account.return_pct)-Number(p.buy_hold.return_pct),drawdown:Number(p.buy_hold.max_drawdown_pct)};}
+  function takeaway(data,index){
+    const events=data.events.filter(e=>eventIndex(data.points,e)<=index),buy=events.filter(e=>e.kind==='signal_buy').length,sell=events.filter(e=>e.kind==='signal_sell').length,comparison=comparisonAt(data,index);
+    const lines=[`여기까지 매수 조건 ${buy}번 · 매도 조건 ${sell}번을 확인했어요.`];
+    if(comparison&&Number.isFinite(comparison.difference))lines.push(`같은 기간 그냥 보유했을 때보다 ${Math.abs(comparison.difference).toFixed(2)}%p ${comparison.difference>0?'높았어요':comparison.difference<0?'낮았어요':'같았어요'}.`);
+    else lines.push('매수·매도 조건과 가상 거래가 함께 있어야 수익률을 비교할 수 있어요.');
+    lines.push(data.mode==='records'?'저장된 실제 신호·가상 거래 기록이에요. 실제 주식 주문을 뜻하지 않아요.':'과거 가격으로 시험한 결과이며 앞으로의 수익을 보장하지 않아요.');return lines;
+  }
   function mount(fetchData,generation,onComplete){
     const el=id=>document.getElementById(id),dialog=el('rule-replay-dialog'),chart=el('replay-chart'),list=el('replay-events');
     let token=0,data=null,request=null,frame=0,position=0,playing=false,last=0,delay=0,selected=null,sound=false;
@@ -89,6 +96,7 @@
       }svg.append(actor);
       svg.append(svgNode('text',{x:left,y:height-6,fill:'#465a76','font-size':11},points[0].day),svgNode('text',{x:right,y:height-6,'text-anchor':'end',fill:'#465a76','font-size':11},points[points.length-1].day));
       const account=points[through].account,comparison=comparisonAt(data,through),comparisonPanel=el('replay-benchmark');
+      if(el('replay-takeaway'))el('replay-takeaway').textContent=takeaway(data,through).join(' ');
       if(comparisonPanel){
         comparisonPanel.hidden=!comparison;
         if(comparison){
@@ -170,5 +178,5 @@
     new ResizeObserver(()=>{if(dialog.open&&data)render();}).observe(chart);
     return {open,openDemo:(result,hooks,settings={})=>{close(true);demoHooks=hooks;demoSeen=new Set();sound=true;music.setEnabled(true);void music.prepare().catch(()=>{});request={id:result.strategy_id,symbol:result.symbol,mode:'history',demo:result,settings};dialog.showModal();el('replay-close').focus();void load();},close:()=>close(),prime:()=>{void music.prepare().catch(()=>{});}};
   }
-  const exported={mount,eventIndex,clusters,createMusic,crossedEvents,comparisonAt};if(typeof module!=='undefined')module.exports=exported;else root.RuleReplay=exported;
+  const exported={mount,eventIndex,clusters,createMusic,crossedEvents,comparisonAt,takeaway};if(typeof module!=='undefined')module.exports=exported;else root.RuleReplay=exported;
 })(typeof globalThis!=='undefined'?globalThis:this);

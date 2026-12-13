@@ -10,7 +10,7 @@ import threading
 
 from catalog import CATALOG, BY_SYMBOL, supported_symbol
 from indicators import calculate_series
-from market_schedule import schedule, next_settlement
+from market_schedule import schedule, display_schedule, next_settlement
 from rule_status import rule_status
 
 INTERVAL = 600
@@ -51,10 +51,12 @@ def next_history_time(symbol, now):
     return next_settlement(symbol, now)
 
 
-def quote_eligible(symbol, observed, received, permitted, now):
+def quote_eligible(symbol, observed, received, permitted, now, market=None):
     if not all(isfinite(value) for value in (observed, received)) or not 0 < observed <= received <= now + 60:
         return False
-    info = schedule(symbol, now)
+    if now-observed > 5400 or now-received > 1800:
+        return False
+    info = market if market is not None else schedule(symbol, now)
     if info['state'] == 'open':
         return bool(permitted and info['opens_at'] <= observed <= now and now-observed <= 1800)
     # Delayed bars near today's close may be received after trading stops.
@@ -314,8 +316,8 @@ class SharedMarket:
             if row['error'] or row['price'] is None:
                 failures.append(symbol)
                 errors[symbol] = row['error'] or '첫 시세를 준비 중입니다.'
-            eligible = bool(not row['error'] and row['price'] is not None and quote_eligible(symbol, row['timestamp'], row['received_at'], row['eligible'], now))
-            market = schedule(symbol, now)
+            market = display_schedule(symbol, now)
+            eligible = bool(market['state']!='preparing' and not row['error'] and row['price'] is not None and quote_eligible(symbol, row['timestamp'], row['received_at'], row['eligible'], now,market=market))
             status = ('waiting' if row['price'] is None else 'error' if row['error'] else
                       'closing' if eligible and market['state'] == 'closed' else
                       market['state'] if market['state'] != 'open' else

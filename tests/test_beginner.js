@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const {explain,parse}=require('../app/beginner.js');
+const current={direction:'rise',enabled:true,parts:3,price_ma:{enabled:true,period:20},rsi:{enabled:true,value:55},ma_cross:{enabled:true,fast:20,slow:60},volume:{enabled:false,ratio:1.5},adx:{enabled:true,value:25},returns:{enabled:true,take_profit:10,stop_loss:5,profit_enabled:true,loss_enabled:true}};
+const frozen=JSON.stringify(current);
+const draft=parse('20일 평균선 위 그리고 RSI 55 이상 그리고 거래량 2배 이상',current);
+assert.equal(draft.price_ma.period,20);assert.equal(draft.rsi.value,55);assert.equal(draft.volume.ratio,2);
+assert.equal(draft.ma_cross.enabled,false);assert.equal(draft.adx.enabled,false);assert.equal(draft.returns.enabled,false);
+assert.equal(draft.parts,3);assert.equal(draft.direction,'rise');assert.equal(JSON.stringify(current),frozen);
+assert.equal(parse('RSI 30 이하',current).direction,'fall');
+assert.match(explain(draft).join(' '),/55점 이상/);assert.match(explain(parse('RSI 30 이하',current))[0],/30점 이하/);
+for(const bad of ['','RSI 101 이상','RSI 55.5 이상','RSI 30 이하 그리고 20일 평균선 위','RSI 55 이상 또는 거래량 2배 이상','RSI 55 이상 그리고 실적 좋을 때','RSI 55 이상 아니다','RSI 55 이상 그리고 RSI 60 이상','거래량 2.55배 이상','1일 평균선 위','ADX 61 이상'])assert.throws(()=>parse(bad,current),bad);
+const {takeaway}=require('../app/rule_replay.js');
+const data={points:[{day:'2026-01-01',account:{return_pct:0},buy_hold:{return_pct:0}},{day:'2026-01-02',account:{return_pct:2},buy_hold:{return_pct:3}}],events:[{day:'2026-01-02',kind:'signal_buy'}]};
+assert.match(takeaway(data,0)[0],/매수 조건 0번/);assert.match(takeaway(data,1)[0],/매수 조건 1번/);assert.match(takeaway(data,1)[1],/1.00%p 낮았어요/);
+assert.match(takeaway({points:[{day:'2026-01-01'}],events:[]},0)[1],/함께 있어야/);
+console.log('Beginner summaries preserve all conditions; supported-language drafts reject ambiguity, do not mutate saved rules, and keep replay summaries time-aligned');

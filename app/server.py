@@ -705,7 +705,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/':
             self.send_data(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
         elif path in ('/sw.js', '/manifest.webmanifest', '/icon.svg', '/quest-scene.svg', '/capture.js', '/capture_image.js', '/push_recovery.js', '/charts.js', '/rule_replay.js', '/usage.js',
-                            '/research.js', '/apple-touch-icon-v2.png', '/icon-192-v2.png', '/icon-512-v2.png'):
+                            '/research.js', '/beginner.js', '/apple-touch-icon-v2.png', '/icon-192-v2.png', '/icon-512-v2.png'):
             mime = {'/sw.js': 'text/javascript; charset=utf-8',
                     '/manifest.webmanifest': 'application/manifest+json', '/icon.svg': 'image/svg+xml',
                     '/quest-scene.svg': 'image/svg+xml',
@@ -716,6 +716,7 @@ class Handler(BaseHTTPRequestHandler):
                     '/charts.js': 'text/javascript; charset=utf-8',
                     '/rule_replay.js': 'text/javascript; charset=utf-8',
                     '/research.js': 'text/javascript; charset=utf-8',
+                    '/beginner.js': 'text/javascript; charset=utf-8',
                     '/apple-touch-icon-v2.png': 'image/png', '/icon-192-v2.png': 'image/png',
                     '/icon-512-v2.png': 'image/png'}
             self.send_data(200, (ROOT / path[1:]).read_bytes(), mime[path])
