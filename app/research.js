@@ -59,6 +59,7 @@
    el('research-decision').textContent=data.analysis.decision;
    el('research-note').textContent=data.analysis.note||'분석에 필요한 저장 자료를 확인 중이에요.';
    renderAnalysis(data.analysis);
+   if(data.analysis.forward&&el('research-forward')){for(const [name,worker] of Object.entries(data.analysis_workers||{}))if(worker.retrying||!worker.healthy)el('research-forward').prepend(node('p',(name==='signals'?'신호 기록':'성과 평가')+' 작업이 지연되어 재시도 중이에요. 마지막 확인 '+stamp(worker.last_success),'research-error'));}
    el('research-signal').hidden=false;
    el('research-signal-push').checked=Boolean(data.signal_preferences?.enabled);
    el('research-signal-push-note').textContent=data.signal_preferences?.note||'';

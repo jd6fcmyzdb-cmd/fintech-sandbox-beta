@@ -748,6 +748,8 @@ class Handler(BaseHTTPRequestHandler):
             result['analysis']=self.server.research_signals.snapshot(result['symbol'])
             result['signal_preferences']=self.server.research_signals.preference(user['id'])
             result['collector']=self.server.research_worker.state() if getattr(self.server,'research_worker',None) else dict(healthy=False)
+            result['analysis_workers']={name:getattr(self.server,attribute).state() for name,attribute in
+                [('signals','research_signal_worker'),('outcomes','research_outcome_worker')] if hasattr(self.server,attribute)}
             self.reply(result)
         elif path == '/api/state':
             user = self.server.accounts.session(self.token())
