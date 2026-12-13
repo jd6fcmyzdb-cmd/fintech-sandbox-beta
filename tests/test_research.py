@@ -113,7 +113,7 @@ class ResearchTests(unittest.TestCase):
         import ast
         from psycopg._queries import _query2pg_nocache
         from database import qualified_query
-        for filename in ['research.py','research_signals.py']:
+        for filename in ['research.py','research_signals.py','research_forward.py']:
             tree=ast.parse((Path(__file__).resolve().parents[1]/'app'/filename).read_text(encoding='utf8'))
             for call in ast.walk(tree):
                 if not isinstance(call,ast.Call) or not isinstance(call.func,ast.Attribute) or call.func.attr not in ('execute','executemany') or len(call.args)<2:continue

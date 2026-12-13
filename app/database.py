@@ -21,7 +21,8 @@ TABLES = frozenset(('users', 'sessions', 'app_settings', 'app_opens', 'ai_usage'
                    'holdings', 'rules', 'quotes', 'alerts', 'rule_validations', 'market_symbols', 'market_bars', 'market_clock',
                    'paper_strategies', 'paper_positions', 'paper_events', 'rule_feedback', 'rule_preview_feedback',
                    'research_jobs','research_observations','research_documents','research_financials',
-                   'research_reports','research_signal_current','research_preferences','research_deliveries'))
+                   'research_reports','research_signal_current','research_preferences','research_deliveries',
+                   'research_forward_models','research_forward_state','research_forward_signals','research_forward_outcomes'))
 INDEXES = frozenset(('push_jobs_due', 'paper_events_strategy', 'paper_events_created','research_reports_symbol'))
 _objects = re.compile(r"'(?:''|[^'])*'|\b(?:" + '|'.join(sorted(TABLES | INDEXES)) + r')\b')
 

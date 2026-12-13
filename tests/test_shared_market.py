@@ -143,6 +143,7 @@ class SharedMarketTests(unittest.TestCase):
         last = date(2026,11,20)
         bars = [dict(day=(last-timedelta(days=499-i)).isoformat(),price='100',high='200',low='50',volume='100') for i in range(500)]
         bars[-1]['volume'] = '300'
+        bars[-1]['adjusted_close'] = '97'
         close = datetime(2026,11,20,4,0,tzinfo=timezone.utc).timestamp()  # Explicit early-close fixture.
         bars[-1]['as_of'] = close
         class RichFeed:
@@ -161,6 +162,7 @@ class SharedMarketTests(unittest.TestCase):
         restarted = SharedMarket(self.accounts,RichFeed(),now=BASE+1)
         self.assertEqual(restarted.indicator_snapshot('005930')['snapshot']['volume'],3)
         self.assertEqual(len(restarted.daily_history('005930')),500)
+        self.assertEqual(restarted.daily_history('005930')[-1]['adjusted_close'],'97')
         self.assertEqual(restarted.daily_history('005930')[-1]['low'],'50')
         with closing(self.accounts.connect()) as db:
             self.assertEqual(db.execute('SELECT history_version FROM market_symbols WHERE symbol=?',('005930',)).fetchone()['history_version'],2)

@@ -12,6 +12,7 @@ from catalog import CATALOG, BY_SYMBOL, supported_symbol
 from market_schedule import schedule
 from signals import _rsi, _dmi
 from research_sec import filing_url, CURRENCIES
+from research_forward import ResearchForward
 
 VERSION='evidence-score-v2-sec'
 LABELS={'rise':'상승 우세','fall':'하락 우세','mixed':'혼조·관망','hold':'판단 보류'}
@@ -183,6 +184,7 @@ class ResearchSignals:
             dirty=[r[0] for r in db.execute('SELECT c.symbol FROM research_signal_current c JOIN research_financials f ON c.symbol=f.symbol WHERE f.collected_at>c.evaluated_at')]
             for symbol in dirty:db.execute('UPDATE research_signal_current SET next_eval=-1 WHERE symbol=?',(symbol,))
         self.research.on_financial_update=self.financial_updated
+        self.forward=ResearchForward(research,VERSION,(analyze,classify,_rsi,_dmi))
 
     def financial_updated(self,symbol,now):
         with closing(self.database.connect()) as db,db:db.execute('UPDATE research_signal_current SET next_eval=-1 WHERE symbol=?',(symbol,))
@@ -208,6 +210,7 @@ class ResearchSignals:
         # A stopped worker must not leave a directional cached signal presented as current.
         if not current or time.time()-current['evaluated_at']>1800:
             result=dict(result,state='hold',decision='판단 보류 · 분석 갱신 지연',blocks=result['blocks']+['최근 30분 이내 종합 점검이 완료되지 않았어요. 아래 수치는 마지막 분석 기록이에요.'])
+        result['forward']=self.forward.snapshot(symbol)
         return result
 
     def evaluate(self,symbol,now):
@@ -234,6 +237,7 @@ class ResearchSignals:
                 report_id=db.execute('INSERT INTO research_reports(symbol,fingerprint,created,body,evidence) VALUES(?,?,?,?,?) RETURNING id',(symbol,fingerprint,now,json.dumps(result,ensure_ascii=False),json.dumps(evidence,ensure_ascii=False))).fetchone()[0]
                 db.execute('DELETE FROM research_reports WHERE symbol=? AND id NOT IN (SELECT id FROM research_reports WHERE symbol=? ORDER BY id DESC LIMIT 50)',(symbol,symbol))
             db.execute('UPDATE research_signal_current SET report_id=?,evaluated_at=?,next_eval=CASE WHEN next_eval<0 THEN ? ELSE ? END,lease_until=0 WHERE symbol=?',(report_id,now,now+15,now+600,symbol))
+            self.forward.record(db,symbol,report_id,result,evidence,now)
         return report_id,result
 
     def notify(self,symbol,report_id,result,now):

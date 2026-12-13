@@ -1236,6 +1236,8 @@ class SandboxServer(ThreadingHTTPServer):
         self.research_worker.thread.start()
         self.research_signal_worker=Worker('research_signals',self.research_signals.step,5)
         self.research_signal_worker.thread.start()
+        self.research_outcome_worker=Worker('research_outcomes',self.research_signals.forward.step,5)
+        self.research_outcome_worker.thread.start()
 
 
 def create_server(port,directory):

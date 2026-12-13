@@ -9,3 +9,6 @@ const {comparisonAt}=require('../app/rule_replay.js');
 const data={points:[{account:{return_pct:'0'},buy_hold:{return_pct:'0',max_drawdown_pct:'0'}},{account:{return_pct:'10'},buy_hold:{return_pct:'20',max_drawdown_pct:'-5'}}]};
 assert.deepEqual(comparisonAt(data,0),{strategy:0,hold:0,difference:0,drawdown:0});assert.deepEqual(comparisonAt(data,1),{strategy:10,hold:20,difference:-10,drawdown:-5});assert.equal(comparisonAt({points:[{}]},0),null);
 console.log('Evidence links reject injected/credential URLs; rate deltas use percentage points; benchmark follows current replay position');
+
+const {pct,forwardSummary}=require('../app/research.js');
+assert.equal(pct(null),'평가 대기');assert.equal(pct(0),'0%');assert.equal(pct(-5),'-5%');assert.equal(pct(2,'%p'),'+2%p');assert.match(forwardSummary({total:0}),/아직/);assert.match(forwardSummary({total:3}),/3건/);

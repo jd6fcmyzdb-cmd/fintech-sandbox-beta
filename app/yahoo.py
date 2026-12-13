@@ -99,12 +99,16 @@ class YahooClient:
                         raise ValueError
                     high, volume = optional_number(row.get('High'), close), optional_number(row.get('Volume'), 0)
                     low = optional_number(row.get('Low'), 0)
+                    adjusted = optional_number(row.get('Adj Close'), 0)
+                    if adjusted is not None and adjusted <= 0:
+                        adjusted = None
                     if low is not None and (low <= 0 or low > close):
                         low = None
                     bar = dict(day=stamp.date().isoformat(), price=str(close),
                                high=str(high) if high is not None else None,
                                low=str(low) if low is not None else None,
                                volume=str(volume) if volume is not None else None)
+                    bar['adjusted_close'] = str(adjusted) if adjusted is not None else None
                     if end and datetime.fromtimestamp(end, series.index.tz).date() == stamp.date():
                         bar['as_of'] = end
                     rows.append(bar)
