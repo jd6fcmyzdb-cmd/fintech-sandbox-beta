@@ -1,5 +1,6 @@
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from contextlib import closing
+from datetime import datetime, timedelta
 from hashlib import sha256
 import json
 import os
@@ -10,6 +11,7 @@ import tempfile
 import time
 import secrets
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 
 # Chromium also issues subscriptions on its Google staging push service.
@@ -78,6 +80,53 @@ def validate_subscription(data):
     return dict(endpoint=endpoint, keys={name: keys[name] for name in ('p256dh', 'auth')})
 
 
+KST = ZoneInfo('Asia/Seoul')
+
+
+def _kst_text(stamp):
+    return datetime.fromtimestamp(stamp, KST).strftime('%m/%d %H:%M KST')
+
+QUIET_DEFAULT = dict(enabled=False, start='23:00', end='07:00', weekends=False)
+# Only condition/signal alerts wait for the user's quiet hours. Connection tests and
+# login-expiry notices are time-critical or explicitly requested, so they never wait.
+DEFERRABLE_KINDS = frozenset(('rule', 'paper', 'research'))
+
+
+def _clock(value):
+    if type(value) is not str or len(value) != 5 or value[2] != ':' or not (value[:2] + value[3:]).isdigit():
+        raise ValueError('방해금지 시간은 HH:MM 형식으로 입력하세요.')
+    hour, minute = int(value[:2]), int(value[3:])
+    if not (0 <= hour < 24 and 0 <= minute < 60):
+        raise ValueError('방해금지 시간은 00:00~23:59 사이여야 해요.')
+    return hour * 60 + minute
+
+
+def _clock_text(minutes):
+    return f'{minutes // 60:02d}:{minutes % 60:02d}'
+
+
+def quiet_release(settings, stamp):
+    """First moment at or after `stamp` that is outside the user's quiet window (KST)."""
+    if not settings or not settings['enabled']:
+        return stamp
+    start, end = settings['start_min'], settings['end_min']
+    local = datetime.fromtimestamp(stamp, KST)
+    for _ in range(10):
+        minute = local.hour * 60 + local.minute
+        if settings['weekends'] and local.weekday() >= 5:
+            local = (local + timedelta(days=7 - local.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+            continue
+        wraps = start > end
+        inside = (minute >= start or minute < end) if wraps else (start <= minute < end)
+        if not inside:
+            break
+        target = local.replace(hour=end // 60, minute=end % 60, second=0, microsecond=0)
+        if target <= local:
+            target += timedelta(days=1)
+        local = target
+    return local.timestamp()
+
+
 class Push:
     def __init__(self, accounts, auto_subject=''):
         self.accounts = accounts
@@ -128,6 +177,12 @@ class Push:
                     UNIQUE(subscription_id, alert_id)
                 );
                 CREATE INDEX IF NOT EXISTS push_jobs_due ON push_jobs(status,due);
+                CREATE TABLE IF NOT EXISTS push_quiet (
+                    user_id INTEGER PRIMARY KEY REFERENCES users(id),
+                    enabled INTEGER NOT NULL DEFAULT 0, start_min INTEGER NOT NULL DEFAULT 1380,
+                    end_min INTEGER NOT NULL DEFAULT 420, weekends INTEGER NOT NULL DEFAULT 0,
+                    updated REAL NOT NULL DEFAULT 0
+                );
             """)
             if 'expires' not in db.columns('push_jobs'):
                 db.execute('ALTER TABLE push_jobs ADD COLUMN expires REAL NOT NULL DEFAULT 0')
@@ -200,10 +255,45 @@ class Push:
         last_test = dict(test) if test else None
         if last_test:
             last_test['requested_at'] = json.loads(last_test.pop('payload')).get('created')
-        return dict(enabled=self.enabled, public_key=self.public_key, subscribed=bool(subscribed), jobs=counts,
+        quiet = self.quiet(user_id)
+        quiet.pop('start_min'), quiet.pop('end_min')
+        return dict(enabled=self.enabled, public_key=self.public_key, subscribed=bool(subscribed), jobs=counts, quiet=quiet,
                     recovery_required=not subscribed and any(row['last_error'] == 'expired' for row in connections),
                     last_error=next((row['last_error'] for row in connections if row['last_error'] and (row['active'] or not subscribed)), ''),
                     last_success=max((row['last_success'] for row in connections), default=0), last_test=last_test)
+
+    def quiet(self, user_id, data=None):
+        """Read or save this account's quiet hours. Alerts are delayed, never dropped."""
+        with closing(self.accounts.connect()) as db, db:
+            if data is not None:
+                if set(data) != {'enabled', 'start', 'end', 'weekends'} or type(data['enabled']) is not bool or type(data['weekends']) is not bool:
+                    raise ValueError('방해금지 설정을 확인해 주세요.')
+                start, end = _clock(data['start']), _clock(data['end'])
+                if data['enabled'] and start == end:
+                    raise ValueError('시작과 종료 시각이 같으면 하루 종일 막혀요. 시각을 다르게 입력해 주세요.')
+                db.execute('BEGIN IMMEDIATE')
+                db.execute('INSERT INTO push_quiet(user_id,enabled,start_min,end_min,weekends,updated) VALUES(?,?,?,?,?,?) '
+                           'ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled,start_min=excluded.start_min,'
+                           'end_min=excluded.end_min,weekends=excluded.weekends,updated=excluded.updated',
+                           (user_id, int(data['enabled']), start, end, int(data['weekends']), time.time()))
+            row = db.execute('SELECT enabled,start_min,end_min,weekends FROM push_quiet WHERE user_id=?', (user_id,)).fetchone()
+            if data is not None:
+                # Re-time waiting alerts so a changed or disabled quiet window takes effect at once.
+                now, settings = time.time(), self._quiet_row(row)
+                waiting = db.execute("SELECT j.id,j.due,j.expires,j.payload FROM push_jobs j JOIN push_subscriptions p ON p.id=j.subscription_id "
+                                     "WHERE p.user_id=? AND j.status='pending' AND j.due>?", (user_id, now)).fetchall()
+                for job in waiting:
+                    if json.loads(job['payload']).get('kind') in DEFERRABLE_KINDS:
+                        release = quiet_release(settings, now)
+                        db.execute('UPDATE push_jobs SET due=?,expires=? WHERE id=?', (release, max(job['expires'], release + 900), job['id']))
+        return self._quiet_row(row)
+
+    @staticmethod
+    def _quiet_row(row):
+        if not row:
+            return dict(QUIET_DEFAULT, start_min=_clock(QUIET_DEFAULT['start']), end_min=_clock(QUIET_DEFAULT['end']))
+        return dict(enabled=bool(row[0]), start=_clock_text(row[1]), end=_clock_text(row[2]), weekends=bool(row[3]),
+                    start_min=row[1], end_min=row[2])
 
     def alert_states(self, user_id, alert_ids, *, include_tests=False):
         ids = [value for value in alert_ids[:100] if type(value) is int and (0 < value < 2**63 or include_tests and -2**63 < value < 0)]
@@ -222,6 +312,13 @@ class Push:
     def queue(self, user, alert_id, created, title, body, *, session_digest=None, expires=None, kind='rule', url='/#alerts'):
         if not self.enabled:
             return 0
+        now = time.time()
+        due, deferred = now, False
+        if kind in DEFERRABLE_KINDS:
+            release = quiet_release(self._quiet_row(self._quiet_lookup(user['id'])), now)
+            if release > now + 1:
+                due, deferred = release, True
+                body += '\n방해금지 시간이라 ' + _kst_text(now) + '에 확인한 알림을 지금 전달해요. 확인 시각은 위 기록을 기준으로 봐 주세요.'
         payload = json.dumps(dict(account=user['username'], title=title, body=body,
                                   created=created, kind=kind, url=url,
                                   tag=f"{kind}-{user['id']}-{alert_id}"), ensure_ascii=False)
@@ -230,6 +327,7 @@ class Push:
                 db.execute('BEGIN IMMEDIATE')
                 preference=db.execute('SELECT enabled FROM research_preferences WHERE user_id=?',(user['id'],)).fetchone()
                 if not preference or not preference[0]:return 0
+            deadline = min(due + 900, created + 259200) if deferred else (min(expires,created+86400) if expires is not None else created+900)
             cursor = db.execute("""
                 INSERT INTO push_jobs(subscription_id,alert_id,payload,due,expires)
                 SELECT p.id,?,?,?,? FROM push_subscriptions p JOIN sessions s ON p.session_digest=s.digest
@@ -237,9 +335,13 @@ class Push:
                 AND (?=0 OR p.session_digest=?)
                 ON CONFLICT(subscription_id,alert_id) DO NOTHING
                 RETURNING id
-            """, (alert_id, payload, time.time(), min(expires,created+86400) if expires is not None else created+900,
+            """, (alert_id, payload, due, deadline,
                   user['id'], created, time.time(), int(session_digest is not None), session_digest))
             return len(cursor.fetchall())
+
+    def _quiet_lookup(self, user_id):
+        with closing(self.accounts.connect()) as db:
+            return db.execute('SELECT enabled,start_min,end_min,weekends FROM push_quiet WHERE user_id=?', (user_id,)).fetchone()
 
     def cancel_paper_events(self,user_id,event_ids):
         with closing(self.accounts.connect()) as db,db:

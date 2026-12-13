@@ -17,7 +17,7 @@ from psycopg.conninfo import conninfo_to_dict
 DATABASE_ERRORS = (sqlite3.Error, psycopg.Error)
 INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
 _connections = threading.BoundedSemaphore(8)
-TABLES = frozenset(('users', 'sessions', 'app_settings', 'app_opens', 'ai_usage', 'push_subscriptions', 'push_jobs',
+TABLES = frozenset(('users', 'sessions', 'app_settings', 'app_opens', 'ai_usage', 'push_subscriptions', 'push_jobs', 'push_quiet',
                    'holdings', 'rules', 'quotes', 'alerts', 'rule_validations', 'market_symbols', 'market_bars', 'market_clock',
                    'paper_strategies', 'paper_positions', 'paper_events', 'rule_feedback', 'rule_preview_feedback',
                    'research_jobs','research_observations','research_documents','research_financials',

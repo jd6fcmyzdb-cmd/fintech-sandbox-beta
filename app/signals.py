@@ -282,6 +282,11 @@ def decision(params, snapshot, bars):
     return *hits, readings
 
 
+def _gap(met, text):
+    """Plain-language distance to a criterion. Only shown while not yet met."""
+    return text if met is False else None
+
+
 def live_comparison(config, bars, snapshot=None, quote=None, average=None, currency='KRW'):
     """UI-only comparison of latest daily/quote observations vs user criteria."""
     if not isinstance(config, dict):
@@ -330,7 +335,8 @@ def live_comparison(config, bars, snapshot=None, quote=None, average=None, curre
             target = f"종가 {'>' if side_dir == 'rise' else '<'} {period}일 평균"
             if len(p) >= period:
                 mean = sum(p[-period:]) / period
-                items.append(dict(metric='price_ma', label=f'{period}일 평균선 (SMA)', current=f'종가 {fmt(p[-1])} · 평균 {fmt(mean)}', target=target, met=compare(p[-1], mean), basis='daily', as_of_day=latest_day))
+                items.append(dict(metric='price_ma', label=f'{period}일 평균선 (SMA)', current=f'종가 {fmt(p[-1])} · 평균 {fmt(mean)}', target=target, met=compare(p[-1], mean), basis='daily', as_of_day=latest_day,
+                                  gap=_gap(compare(p[-1], mean), f"기준까지 종가가 약 {abs(mean - p[-1]) / mean * 100:.1f}% 더 {'올라야' if side_dir == 'rise' else '내려야'} 해요")))
             else:
                 items.append(dict(metric='price_ma', label=f'{period}일 평균선 (SMA)', current=f'일봉 {len(p)}/{period}일 수집 중', target=target, met=None, basis='daily', as_of_day=latest_day))
         if c.get('rsi', {}).get('enabled'):
@@ -338,7 +344,9 @@ def live_comparison(config, bars, snapshot=None, quote=None, average=None, curre
             target = f"{threshold:g}점 {'이상' if side_dir == 'rise' else '이하'}"
             val = _rsi(p)
             if val is not None:
-                items.append(dict(metric='rsi', label='주가 온도 (RSI 14)', current=f'{val:.1f}점', target=target, met=(val >= threshold if side_dir == 'rise' else val <= threshold), basis='daily', as_of_day=latest_day))
+                rsi_met = (val >= threshold if side_dir == 'rise' else val <= threshold)
+                items.append(dict(metric='rsi', label='주가 온도 (RSI 14)', current=f'{val:.1f}점', target=target, met=rsi_met, basis='daily', as_of_day=latest_day,
+                                  gap=_gap(rsi_met, f"기준까지 {abs(threshold - val):.1f}점 더 {'올라야' if side_dir == 'rise' else '내려야'} 해요")))
             else:
                 items.append(dict(metric='rsi', label='주가 온도 (RSI 14)', current=f'일봉 {len(p)}/15일 수집 중', target=target, met=None, basis='daily', as_of_day=latest_day))
         if c.get('ma_cross', {}).get('enabled'):
@@ -346,7 +354,8 @@ def live_comparison(config, bars, snapshot=None, quote=None, average=None, curre
             target = f"{fast}일 평균 {'>' if side_dir == 'rise' else '<'} {slow}일 평균"
             if len(p) >= slow:
                 f_avg, s_avg = sum(p[-fast:]) / fast, sum(p[-slow:]) / slow
-                items.append(dict(metric='ma_cross', label=f'평균선 배열 ({fast}일·{slow}일)', current=f'{fast}일 {fmt(f_avg)} · {slow}일 {fmt(s_avg)}', target=target, met=compare(f_avg, s_avg), basis='daily', as_of_day=latest_day))
+                items.append(dict(metric='ma_cross', label=f'평균선 배열 ({fast}일·{slow}일)', current=f'{fast}일 {fmt(f_avg)} · {slow}일 {fmt(s_avg)}', target=target, met=compare(f_avg, s_avg), basis='daily', as_of_day=latest_day,
+                                  gap=_gap(compare(f_avg, s_avg), f"{fast}일 평균이 {slow}일 평균보다 {abs(s_avg - f_avg) / s_avg * 100:.1f}% 더 {'높아져야' if side_dir == 'rise' else '낮아져야'} 해요")))
             else:
                 items.append(dict(metric='ma_cross', label=f'평균선 배열 ({fast}일·{slow}일)', current=f'일봉 {len(p)}/{slow}일 수집 중', target=target, met=None, basis='daily', as_of_day=latest_day))
         if c.get('volume', {}).get('enabled'):
@@ -361,7 +370,8 @@ def live_comparison(config, bars, snapshot=None, quote=None, average=None, curre
                 except (KeyError, ValueError, TypeError, OverflowError):
                     ratio = None
             if ratio is not None:
-                items.append(dict(metric='volume', label='거래량 배수 (20일 평균)', current=f'{ratio:.2f}배', target=target, met=ratio >= ratio_target, basis='daily', as_of_day=latest_day))
+                items.append(dict(metric='volume', label='거래량 배수 (20일 평균)', current=f'{ratio:.2f}배', target=target, met=ratio >= ratio_target, basis='daily', as_of_day=latest_day,
+                                  gap=_gap(ratio >= ratio_target, f'기준까지 거래량이 {ratio_target - ratio:.2f}배 더 늘어야 해요')))
             else:
                 items.append(dict(metric='volume', label='거래량 배수 (20일 평균)', current=f'일봉 {end}/21일 수집 중', target=target, met=None, basis='daily', as_of_day=latest_day))
         if c.get('adx', TREND_DEFAULT).get('enabled'):
@@ -369,7 +379,14 @@ def live_comparison(config, bars, snapshot=None, quote=None, average=None, curre
             target = f"ADX {adx_target:g} 이상 · " + ('+DI > −DI' if side_dir == 'rise' else '−DI > +DI')
             dmi = trend[end - 1] if trend and end > 0 else None
             if dmi is not None:
-                items.append(dict(metric='adx', label='추세 강도·방향 (ADX 14)', current=f"ADX {dmi['adx']:.1f} (+DI {dmi['plus_di']:.1f} / −DI {dmi['minus_di']:.1f})", target=target, met=dmi['adx'] >= adx_target and compare(dmi['plus_di'], dmi['minus_di']), basis='daily', as_of_day=latest_day))
+                adx_met = dmi['adx'] >= adx_target and compare(dmi['plus_di'], dmi['minus_di'])
+                adx_parts = []
+                if dmi['adx'] < adx_target:
+                    adx_parts.append(f"추세 강도가 {adx_target - dmi['adx']:.1f}점 더 올라야 해요")
+                if not compare(dmi['plus_di'], dmi['minus_di']):
+                    adx_parts.append('상승 방향 우위가 필요해요' if side_dir == 'rise' else '하락 방향 우위가 필요해요')
+                items.append(dict(metric='adx', label='추세 강도·방향 (ADX 14)', current=f"ADX {dmi['adx']:.1f} (+DI {dmi['plus_di']:.1f} / −DI {dmi['minus_di']:.1f})", target=target, met=adx_met, basis='daily', as_of_day=latest_day,
+                                  gap=_gap(adx_met, ' · '.join(adx_parts))))
             else:
                 items.append(dict(metric='adx', label='추세 강도·방향 (ADX 14)', current='고가·저가 포함 28일 일봉 준비 중', target=target, met=None, basis='daily', as_of_day=latest_day))
         return items
@@ -426,7 +443,15 @@ def live_comparison(config, bars, snapshot=None, quote=None, average=None, curre
                 else:
                     ret_current = '최신 시세·평단가 대기 중'
                     ret_met = None
-                checks.append(dict(metric='returns', label='평단가 대비 수익·손실', current=ret_current, target=ret_target, met=ret_met, basis='quote', as_of_ts=quote.get('timestamp') if quote else None))
+                ret_gap = None
+                if ret_met is False:
+                    parts = []
+                    if band.get('profit_enabled'):
+                        parts.append(f"익절까지 {max(band['take_profit'] - pct, 0):.2f}%p")
+                    if band.get('loss_enabled'):
+                        parts.append(f"손절까지 {max(pct + band['stop_loss'], 0):.2f}%p")
+                    ret_gap = '남은 폭: ' + ' · '.join(parts) if parts else None
+                checks.append(dict(metric='returns', label='평단가 대비 수익·손실', current=ret_current, target=ret_target, met=ret_met, basis='quote', as_of_ts=quote.get('timestamp') if quote else None, gap=ret_gap))
             all_met_now = (tech_met_now or ret_met_now) if (has_tech and model == 'trade_rule' and side_key == 'sell' and c.get('returns', {}).get('enabled')) else (tech_met_now if has_tech else ret_met_now)
             sides.append(dict(
                 side=side_key, label=label, all_met_now=all_met_now,
@@ -444,7 +469,8 @@ def live_comparison(config, bars, snapshot=None, quote=None, average=None, curre
                 sides.append(dict(
                     side=side_key, label=label, all_met_now=bool(met),
                     already_met_prev=bool(met and prev_met),
-                    checks=[dict(metric='rsi', label='주가 온도 (RSI 14)', current=f'{val:.1f}점' if val is not None else f'일봉 {len(prices)}/15일 수집 중', target=f'{th:g}점 {op_text}', met=met, basis='daily', as_of_day=latest_day)],
+                    checks=[dict(metric='rsi', label='주가 온도 (RSI 14)', current=f'{val:.1f}점' if val is not None else f'일봉 {len(prices)}/15일 수집 중', target=f'{th:g}점 {op_text}', met=met, basis='daily', as_of_day=latest_day,
+                                 gap=_gap(met, f"기준까지 {abs(th - val):.1f}점 더 {'내려야' if side_key == 'buy' else '올라야'} 해요") if val is not None else None)],
                 ))
         elif model == 'ma_cross':
             fast, slow = params['fast'], params['slow']
@@ -457,7 +483,8 @@ def live_comparison(config, bars, snapshot=None, quote=None, average=None, curre
                 prev_met = bool(f_prev is not None and (f_prev > s_prev if gt else f_prev < s_prev))
                 sides.append(dict(
                     side=side_key, label=label, all_met_now=bool(met), already_met_prev=bool(met and prev_met),
-                    checks=[dict(metric='ma_cross', label=f'평균선 배열 ({fast}일·{slow}일)', current=f'{fast}일 {fmt(f_now)} · {slow}일 {fmt(s_now)}' if f_now is not None else f'일봉 {len(prices)}/{slow}일 수집 중', target=f"{fast}일 {'>' if gt else '<'} {slow}일", met=met, basis='daily', as_of_day=latest_day)],
+                    checks=[dict(metric='ma_cross', label=f'평균선 배열 ({fast}일·{slow}일)', current=f'{fast}일 {fmt(f_now)} · {slow}일 {fmt(s_now)}' if f_now is not None else f'일봉 {len(prices)}/{slow}일 수집 중', target=f"{fast}일 {'>' if gt else '<'} {slow}일", met=met, basis='daily', as_of_day=latest_day,
+                                 gap=_gap(met, f"{fast}일 평균이 {slow}일 평균보다 {abs(s_now - f_now) / s_now * 100:.1f}% 더 {'높아져야' if gt else '낮아져야'} 해요") if f_now is not None else None)],
                 ))
         else:
             period = params['period']
@@ -468,7 +495,8 @@ def live_comparison(config, bars, snapshot=None, quote=None, average=None, curre
                 prev_met = bool(m_prev is not None and (prices[-2] > m_prev if gt else prices[-2] < m_prev))
                 sides.append(dict(
                     side=side_key, label=label, all_met_now=bool(met), already_met_prev=bool(met and prev_met),
-                    checks=[dict(metric='price_ma', label=f'{period}일 평균선 (SMA)', current=f'종가 {fmt(prices[-1])} · 평균 {fmt(m_now)}' if m_now is not None else f'일봉 {len(prices)}/{period}일 수집 중', target=f"종가 {'>' if gt else '<'} {period}일 평균", met=met, basis='daily', as_of_day=latest_day)],
+                    checks=[dict(metric='price_ma', label=f'{period}일 평균선 (SMA)', current=f'종가 {fmt(prices[-1])} · 평균 {fmt(m_now)}' if m_now is not None else f'일봉 {len(prices)}/{period}일 수집 중', target=f"종가 {'>' if gt else '<'} {period}일 평균", met=met, basis='daily', as_of_day=latest_day,
+                                 gap=_gap(met, f"기준까지 종가가 약 {abs(m_now - prices[-1]) / m_now * 100:.1f}% 더 {'올라야' if gt else '내려야'} 해요") if m_now is not None else None)],
                 ))
 
     return dict(

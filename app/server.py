@@ -1033,6 +1033,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.push.queue(user, -time.time_ns(), time.time(), 'Fintech Sandbox 연결 확인',
                                        '휴대폰 수신 확인용 테스트입니다.\n요청 시각 '+korea_time(time.time()),
                                        session_digest=sha256(self.token().encode()).digest(),kind='test')
+            elif self.path == '/api/push/quiet':
+                return self.reply(dict(quiet={k: v for k, v in self.server.push.quiet(user['id'], data).items() if k not in ('start_min', 'end_min')}))
             elif self.path == '/api/push/confirm-test':
                 self.server.push.confirm_test(user['id'],self.token(),int(data['id']))
             else:
